@@ -98,9 +98,8 @@ Item {
             text: footer.parts.scheme
             visible: footer.parts.scheme !== ""
             color: footer.textFaint
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
         }
 
         Text {
@@ -109,9 +108,8 @@ Item {
             text: footer.parts.hostOrDir
             visible: footer.parts.hostOrDir !== ""
             color: footer.textStrong
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
             width: footer.wrapping
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth
@@ -125,9 +123,8 @@ Item {
             text: footer.parts.middle
             visible: footer.parts.middle !== "" && !footer.collapsed
             color: footer.textFaint
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
             width: footer.wrapping
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth
@@ -158,9 +155,8 @@ Item {
             visible: footer.collapsed && !footer.middleDoomed
                 && footer.parts.middle !== ""
             color: footer.textFaint
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
         }
 
         Text {
@@ -169,9 +165,8 @@ Item {
             text: " … "
             visible: footer.collapsed && footer.parts.middle !== ""
             color: footer.accent
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
         }
 
         TextMetrics {
@@ -194,9 +189,8 @@ Item {
             visible: footer.collapsed && !footer.middleDoomed
                 && footer.parts.middle !== ""
             color: footer.textFaint
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
         }
 
         Text {
@@ -205,9 +199,8 @@ Item {
             text: footer.parts.tail
             visible: footer.parts.tail !== ""
             color: footer.textFaint
-            font.family: "Jura"
+            font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
-            font.weight: Font.Light
             width: footer.wrapping
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth

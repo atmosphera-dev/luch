@@ -56,25 +56,30 @@ Window {
     // is the whole difference: the MAIN PANEL (the furniture's face)
     // ends up centered on screen.
     readonly property int panelBias:
-        Math.max(0, dissectionPeek - lightsPeek)
+        Math.round(Math.max(0, dissectionPeek - lightsPeek))
+    // Integer sizes/positions — fractional pixels smear borders and
+    // arcs even with antialiasing on.
+    readonly property int stageW:
+        Math.round(chrome + pillOverhang
+                   + (queued ? 2 * satelliteOverhang : 0)
+                   + Math.max(stripWidth,
+                              Math.min(footerBar.naturalWidth
+                                       + footerBar.dotShift + 2,
+                                       widthCap),
+                              lightsVisible
+                                  ? lightsStrip.implicitWidth
+                                    + 2 * (drawerInset + drawerHPad)
+                                  : 0))
 
-    width: chrome + pillOverhang + (queued ? 2 * satelliteOverhang : 0)
-           + Math.ceil(Math.max(stripWidth,
-                                Math.min(footerBar.naturalWidth
-                                         + footerBar.dotShift + 2,
-                                         widthCap),
-                                lightsVisible
-                                    ? lightsStrip.implicitWidth
-                                      + 2 * (drawerInset + drawerHPad)
-                                      : 0))
-    height: chrome + panelBias
+    width: stageW
+    height: Math.round(chrome + panelBias
             + (queued ? 2 * badgeOverhang : 0) + cellHeight
             + (footerBar.height > 0 ? footerSpacing + footerBar.height : 0)
             + (launchError !== "" ? errorLabel.height + 10 : 0)
             + (redVerdict ? warningLine.height + 10 : 0)
             + (queued ? 10 + dotsRowHeight : 0)
             + (lightsVisible ? lightsPeek : 0)
-            + (dissectionVisible ? dissectionPeek : 0)
+            + (dissectionVisible ? dissectionPeek : 0))
     visible: false
     color: "transparent"
 
@@ -321,6 +326,7 @@ Window {
                 anchors.top: parent.top
                 height: parent.height + root.drawerRadius
                 radius: root.drawerRadius
+                antialiasing: true
                 color: "#cc1e293b"
                 border.width: 1
                 border.color: "#1af2f4f6"
@@ -360,6 +366,7 @@ Window {
                 anchors.bottom: parent.bottom
                 height: parent.height + root.drawerRadius
                 radius: root.drawerRadius
+                antialiasing: true
                 color: "#cc1e293b"
                 border.width: 1
                 border.color: "#1af2f4f6"
@@ -395,6 +402,7 @@ Window {
                 + (root.queued ? root.badgeOverhang : 0)
                 + (root.dissectionVisible ? root.dissectionPeek : 0)
             radius: 16
+            antialiasing: true
             color: "#cc1e293b"
             border.width: 1
             border.color: "#26f2f4f6"
@@ -437,9 +445,8 @@ Window {
                     visible: browserView.count === 0
                     text: qsTr("No browsers found")
                     color: root.textFaint
-                    font.family: "Jura"
+                    font.family: "Inter"
                     font.pixelSize: 14
-                    font.weight: Font.Light
                     horizontalAlignment: Text.AlignHCenter
                 }
 
@@ -450,9 +457,8 @@ Window {
                     visible: root.launchError !== ""
                     text: root.launchError
                     color: "#f87171"
-                    font.family: "Jura"
+                    font.family: "Inter"
                     font.pixelSize: 12
-                    font.weight: Font.Light
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                     Accessible.role: Accessible.Alert
@@ -480,9 +486,9 @@ Window {
                     visible: root.redVerdict
                     text: qsTr("flagged by %1").arg(root.verdictSource)
                     color: "#f87171"
-                    font.family: "Jura"
+                    font.family: "Inter"
                     font.pixelSize: 12
-                    font.weight: Font.Light
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     width: parent.width
                     Accessible.role: Accessible.Alert

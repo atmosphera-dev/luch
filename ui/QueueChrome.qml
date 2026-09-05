@@ -29,9 +29,9 @@ Item {
             anchors.centerIn: parent
             text: (queue.cursor + 1) + "/" + queue.count
             color: chrome.textStrong
-            font.family: "Jura"
-            font.pixelSize: 13
-            font.weight: Font.Light
+            font.family: "Inter"
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
         }
     }
 
@@ -57,9 +57,9 @@ Item {
             anchors.centerIn: parent
             text: "\u2039"
             color: chrome.textStrong
-            font.family: "Jura"
+            font.family: "Inter"
             font.pixelSize: 15
-            font.weight: Font.Light
+            font.weight: Font.DemiBold
         }
 
         MouseArea {
@@ -92,9 +92,9 @@ Item {
             anchors.centerIn: parent
             text: "\u203a"
             color: chrome.textStrong
-            font.family: "Jura"
+            font.family: "Inter"
             font.pixelSize: 15
-            font.weight: Font.Light
+            font.weight: Font.DemiBold
         }
 
         MouseArea {

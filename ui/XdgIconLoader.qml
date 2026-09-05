@@ -32,9 +32,9 @@ Item {
             anchors.centerIn: parent
             text: iconRoot.fallbackText
             color: "#475569"
-            font.family: "Jura"
+            font.family: "Inter"
             font.pixelSize: 18
-            font.weight: Font.Light
+            font.weight: Font.DemiBold
         }
     }
 }

@@ -2,7 +2,9 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QFontDatabase>
 #include <QGuiApplication>
+#include <QSurfaceFormat>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -218,6 +220,33 @@ const QString priorShellIntegration =
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
+
+    // Multisample the picker's surface: vertex AA does not reach the
+    // rounded-rectangle path, so arcs render stepped without it. 4x
+    // MSAA costs nothing at this window size and makes corners/borders
+    // read like modern UI. Falls back gracefully where unsupported.
+    {
+        QSurfaceFormat format;
+        format.setSamples(4);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
+
+    // Bundled typography (OFL): Inter for UI/labels, JetBrains Mono for
+    // URL/anatomy data — identical rendering on every machine.
+    for (const char *font : {"Inter-Regular.ttf", "Inter-Medium.ttf",
+                             "Inter-SemiBold.ttf",
+                             "JetBrainsMono-Regular.ttf",
+                             "JetBrainsMono-Medium.ttf"}) {
+        if (QFontDatabase::addApplicationFont(
+                QStringLiteral(":/Luch/assets/fonts/%1").arg(font)) == -1)
+            qWarning() << "luch: bundled font failed to load:" << font;
+    }
+    // TEMP DEBUG (font comparison iteration): did the families resolve?
+    qInfo() << "luch fonts: Inter:"
+            << QFontDatabase::families().contains(QStringLiteral("Inter"))
+            << "JetBrains Mono:"
+            << QFontDatabase::families().contains(
+                   QStringLiteral("JetBrains Mono"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(

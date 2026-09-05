@@ -88,6 +88,12 @@ qt_add_qml_module(luch
         ui/VariantPills.qml
         ui/XdgIconLoader.qml
         ui/decompose.js
+    RESOURCES
+        assets/fonts/Inter-Regular.ttf
+        assets/fonts/Inter-Medium.ttf
+        assets/fonts/Inter-SemiBold.ttf
+        assets/fonts/JetBrainsMono-Regular.ttf
+        assets/fonts/JetBrainsMono-Medium.ttf
 )
 
 target_include_directories(luch PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})

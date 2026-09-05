@@ -151,6 +151,7 @@ Item {
                               ? pills.mergeDepth + pills.pillRadius : 0)
                     height: slot.height
                     radius: pills.pillRadius
+                    antialiasing: true
                     // Active: exactly the panel's frosted surface (the
                     // merge reads as one page). Inactive: a hair
                     // darker — recessed behind.
@@ -167,9 +168,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: slot.modelData.label
                         color: slot.active ? "#cbd5e1" : "#94a3b8"
-                        font.family: "Jura"
+                        font.family: "Inter"
                         font.pixelSize: pills.fontPx
-                        font.weight: Font.Light
                         elide: Text.ElideRight
                         width: Math.min(implicitWidth,
                                         pills.maxLabelWidth)

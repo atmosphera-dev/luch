@@ -22,9 +22,8 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         text: model.shortcutHint
         color: delegateRoot.selected ? root.accent : root.textFaint
-        font.family: "Jura"
+        font.family: "Inter"
         font.pixelSize: 12
-        font.weight: Font.Light
         horizontalAlignment: Text.AlignHCenter
         Accessible.ignored: true // the tile button already announces both
     }
@@ -68,9 +67,9 @@ Item {
                     anchors.centerIn: parent
                     text: model.name.charAt(0).toUpperCase()
                     color: "#475569"
-                    font.family: "Jura"
+                    font.family: "Inter"
                     font.pixelSize: 18
-                    font.weight: Font.Light
+                    font.weight: Font.DemiBold
                 }
             }
         }
@@ -85,9 +84,9 @@ Item {
         anchors.right: parent.right
         text: model.name
         color: delegateRoot.selected ? root.textStrong : root.textSoft
-        font.family: "Jura"
-        font.pixelSize: 11
-        font.weight: Font.Light
+        font.family: "Inter"
+        font.pixelSize: 12
+        font.weight: Font.Medium
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
         Accessible.ignored: true // announced via the tile button

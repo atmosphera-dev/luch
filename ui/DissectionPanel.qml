@@ -119,9 +119,8 @@ Item {
                     height: dissection.rowHeight
                     text: row.modelData.label
                     color: "#64748b"
-                    font.family: "Jura"
+                    font.family: "JetBrains Mono"
                     font.pixelSize: dissection.fontPx
-                    font.weight: Font.Light
                     horizontalAlignment: Text.AlignRight
                 }
 
@@ -132,9 +131,8 @@ Item {
                     text: row.modelData.value !== ""
                           ? row.modelData.value : "—"
                     color: row.modelData.dim ? "#64748b" : "#cbd5e1"
-                    font.family: "Jura"
+                    font.family: "JetBrains Mono"
                     font.pixelSize: dissection.fontPx
-                    font.weight: Font.Light
                     elide: Text.ElideMiddle
                 }
             }
