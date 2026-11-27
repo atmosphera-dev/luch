@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTextStream>
 
@@ -38,7 +39,7 @@ QVariant BrowserRegistry::data(const QModelIndex &index, int role) const
     case ExecRole:
         return item.exec;
     case ShortcutHintRole:
-        return index.row() < 9 ? QString::number(index.row() + 1) : QString();
+        return item.shortcut;
     default:
         return {};
     }
@@ -67,6 +68,48 @@ QString BrowserRegistry::idAt(int row) const
                                               : QString();
 }
 
+int BrowserRegistry::indexForShortcutHint(const QString &hint) const
+{
+    if (hint.size() != 1)
+        return -1;
+    const QString wanted = hint.toUpper();
+    for (int i = 0; i < m_items.size(); ++i)
+        if (m_items.at(i).shortcut == wanted)
+            return i;
+    return -1;
+}
+
+// Mnemonic launch letters, assigned in display order: word-initial
+// letters of the name first (splitting on non-letters and camelCase
+// boundaries, so "LibreWolf" tries L then W), then every letter of the
+// name left to right, then the first free A–Z. Deterministic per list.
+void BrowserRegistry::assignShortcuts()
+{
+    QSet<QString> taken;
+    static const QRegularExpression wordBoundary(
+        QStringLiteral("(?<=[a-z])(?=[A-Z])|[^A-Za-z]+"));
+    for (Item &item : m_items) {
+        QStringList candidates;
+        for (const QString &word :
+             item.name.split(wordBoundary, Qt::SkipEmptyParts))
+            candidates << word.left(1).toUpper();
+        for (const QChar &c : item.name) {
+            const QChar up = c.toUpper();
+            if (up >= QLatin1Char('A') && up <= QLatin1Char('Z'))
+                candidates << QString(up);
+        }
+        for (char16_t u = u'A'; u <= u'Z'; ++u)
+            candidates << QString(QChar(u));
+        for (const QString &c : candidates) {
+            if (!taken.contains(c)) {
+                taken.insert(c);
+                item.shortcut = c;
+                break;
+            }
+        }
+    }
+}
+
 void BrowserRegistry::setMimeMatches(const QStringList &mimeMatches)
 {
     if (mimeMatches == m_mimeMatches)
@@ -91,9 +134,10 @@ void BrowserRegistry::rebuild()
         if (seenIds.contains(entry.id))
             continue;
         seenIds.insert(entry.id);
-        m_items.append({entry.id, entry.name, entry.icon, entry.exec});
+        m_items.append({entry.id, entry.name, entry.icon, entry.exec, {}});
     }
 
+    assignShortcuts();
     endResetModel();
 }
 

@@ -19,25 +19,38 @@ Item {
 
     readonly property int dotSize: 6
 
-    readonly property int copySize: 26
-    readonly property int copyGap: 10
-    readonly property int fontPx: 12
-    // Below this, a middle fragment is illegible — fall back to the bare
-    // " … " marker instead of a sliver of path.
-    readonly property int minMiddleWidth: 48
+    readonly property int copyGlyphSize: 16
+    readonly property int copyPadding: 5
+    readonly property int copyGap: 8 + copyPadding
+    readonly property int fontPx: 13
 
     // The leading verdict indicator shifts the URL right so the dot
     // sits INSIDE the panel's content frame, not in its padding.
     readonly property int dotShift: verdict !== "" ? dotSize + 8 : 0
 
+    readonly property real naturalMiddleWidth: Math.ceil(middleMetrics.advanceWidth)
     readonly property real naturalWidth: schemeText.implicitWidth
-        + hostText.implicitWidth + midText.implicitWidth
-        + tailText.implicitWidth + copyControl.width + copyGap
+        + hostText.implicitWidth + naturalMiddleWidth
+        + tailText.implicitWidth + copyControl.width + copyGap + 1
 
     // Stub line with the whole middle behind the marker — the degenerate
     // fallback, and the yardstick for when wrapping is unavoidable.
     readonly property real stubWidth: naturalWidth
-        - midText.implicitWidth + markerText.implicitWidth
+        - naturalMiddleWidth + (parts.middle === "" ? 0 : Math.ceil(ellipsisWidth.advanceWidth))
+
+    TextMetrics {
+        id: ellipsisWidth
+        font: midText.font
+        text: "…"
+    }
+
+    TextMetrics {
+        id: middleMetrics
+        font: midText.font
+        text: footer.parts.middle
+        elide: Text.ElideMiddle
+        elideWidth: Math.floor(Math.max(0, footer.midAvail))
+    }
 
     readonly property real textAvailWidth:
         width - copyControl.width - copyGap - dotShift
@@ -51,23 +64,10 @@ Item {
     property bool widthCapped: false
 
     readonly property bool overflow: naturalWidth + dotShift > width
-    readonly property bool wrapping: widthCapped
-        && stubWidth + dotShift > width
+    readonly property bool wrapping: widthCapped && stubWidth + dotShift > width
     // The container pushed back: elide the middle — only as much as
-    // needed to fit, no more. The middle renders as two fragments split
-    // around a visibly separated marker.
+    // needed to fit, leaving the same inline ellipsis as the anatomy.
     readonly property bool collapsed: overflow && !wrapping
-
-    // Room for the two fragments once the marker takes its seat.
-    readonly property real fragBudget: Math.max(
-        0, midAvail - markerText.implicitWidth)
-    readonly property real headFragWidth: Math.floor(fragBudget / 2)
-    readonly property real tailFragWidth: fragBudget - headFragWidth
-
-    // host+tail+marker alone fill the line: no useful sliver of middle
-    // to show.
-    readonly property bool middleDoomed: collapsed
-        && fragBudget < minMiddleWidth
 
     implicitHeight: Math.max(segFlow.height, copyControl.height)
 
@@ -89,7 +89,7 @@ Item {
         // 1px of slack so rounding never wraps the tail onto a new row.
         width: footer.overflow
                ? footer.textAvailWidth
-               : footer.naturalWidth - footer.copySize - footer.copyGap + 1
+               : footer.naturalWidth - copyControl.width - footer.copyGap + 1
         spacing: 0
 
         Text {
@@ -116,12 +116,13 @@ Item {
             wrapMode: footer.wrapping ? Text.WrapAnywhere : Text.NoWrap
         }
 
-        // Full middle — shown only when it fits as-is (or wraps).
         Text {
             id: midText
 
-            text: footer.parts.middle
-            visible: footer.parts.middle !== "" && !footer.collapsed
+            // Size from the elided glyph run rather than its budget, so the
+            // next segment follows directly even with fractional advances.
+            text: footer.collapsed ? middleMetrics.elidedText : footer.parts.middle
+            visible: footer.parts.middle !== ""
             color: footer.textFaint
             font.family: "JetBrains Mono"
             font.pixelSize: footer.fontPx
@@ -129,68 +130,6 @@ Item {
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth
             wrapMode: footer.wrapping ? Text.WrapAnywhere : Text.NoWrap
-        }
-
-        // Collapsed: the middle renders as two plain fragments around a
-        // spaced, dimmed marker. TextMetrics pre-elides each fragment to
-        // its half of the leftover room; the elide glyph is stripped so
-        // the marker stays the only "…" on the line.
-        TextMetrics {
-            id: headMetrics
-
-            font: midHeadText.font
-            text: footer.parts.middle
-            elide: Text.ElideRight
-            elideWidth: footer.headFragWidth
-        }
-
-        Text {
-            id: midHeadText
-
-            text: {
-                const t = headMetrics.elidedText
-                return t !== footer.parts.middle && t.endsWith("…")
-                       ? t.slice(0, -1) : t
-            }
-            visible: footer.collapsed && !footer.middleDoomed
-                && footer.parts.middle !== ""
-            color: footer.textFaint
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
-        }
-
-        Text {
-            id: markerText
-
-            text: " … "
-            visible: footer.collapsed && footer.parts.middle !== ""
-            color: footer.accent
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
-        }
-
-        TextMetrics {
-            id: tailMetrics
-
-            font: midTailText.font
-            text: footer.parts.middle
-            elide: Text.ElideLeft
-            elideWidth: footer.tailFragWidth
-        }
-
-        Text {
-            id: midTailText
-
-            text: {
-                const t = tailMetrics.elidedText
-                return t !== footer.parts.middle && t.startsWith("…")
-                       ? t.slice(1) : t
-            }
-            visible: footer.collapsed && !footer.middleDoomed
-                && footer.parts.middle !== ""
-            color: footer.textFaint
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
         }
 
         Text {
@@ -239,8 +178,10 @@ Item {
     Item {
         id: copyControl
 
-        width: footer.copySize
-        height: footer.copySize
+        // The glyph shares the URL's content edge; the padded interaction
+        // surface extends around it into the surrounding face padding.
+        width: footer.copyGlyphSize
+        height: footer.copyGlyphSize + 2 * footer.copyPadding
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         Accessible.role: Accessible.Button
@@ -250,12 +191,12 @@ Item {
         XdgIcon {
             id: copyIcon
 
-            name: "edit-copy"
-            size: 16
+            name: "edit-copy-symbolic"
+            size: footer.copyGlyphSize
         }
 
         Rectangle {
-            anchors.fill: parent
+            anchors.fill: copyMouse
             radius: 8
             color: copyMouse.pressed ? Qt.alpha(footer.accent, 0.3)
                  : copyMouse.containsMouse ? "#26f2f4f6"
@@ -264,8 +205,8 @@ Item {
 
         Image {
             anchors.centerIn: parent
-            width: 16
-            height: 16
+            width: footer.copyGlyphSize
+            height: footer.copyGlyphSize
             source: copyIcon.path
             visible: copyIcon.found
             smooth: true
@@ -310,6 +251,8 @@ Item {
             id: copyMouse
 
             anchors.fill: parent
+            anchors.leftMargin: -footer.copyPadding
+            anchors.rightMargin: -footer.copyPadding
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
 

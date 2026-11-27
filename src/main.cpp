@@ -232,21 +232,15 @@ const QString priorShellIntegration =
     }
 
     // Bundled typography (OFL): Inter for UI/labels, JetBrains Mono for
-    // URL/anatomy data — identical rendering on every machine.
+    // URL/anatomy data. Luch Labels covers the lamp labels and ordinals.
     for (const char *font : {"Inter-Regular.ttf", "Inter-Medium.ttf",
                              "Inter-SemiBold.ttf",
                              "JetBrainsMono-Regular.ttf",
-                             "JetBrainsMono-Medium.ttf"}) {
+                             "JetBrainsMono-Medium.ttf", "Luch.ttf"}) {
         if (QFontDatabase::addApplicationFont(
                 QStringLiteral(":/Luch/assets/fonts/%1").arg(font)) == -1)
             qWarning() << "luch: bundled font failed to load:" << font;
     }
-    // TEMP DEBUG (font comparison iteration): did the families resolve?
-    qInfo() << "luch fonts: Inter:"
-            << QFontDatabase::families().contains(QStringLiteral("Inter"))
-            << "JetBrains Mono:"
-            << QFontDatabase::families().contains(
-                   QStringLiteral("JetBrains Mono"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
@@ -289,11 +283,19 @@ const QString priorShellIntegration =
     pipeline.setMaxHops(settings.maxHops());
     pipeline.discoverAndLoad();
 
-    target.pluginData = pipeline.run(target.toMap());
-    if (settings.logPayload())
-        logPayload(target.pluginData);
     Luch::TargetQueue queue;
-    queue.append(target);
+    const auto enqueue = [&queue, &pipeline, &settings](Luch::Target t) {
+        const auto identity = queue.reserveIdentity();
+        t.pluginData = pipeline.run(t.toMap(), identity);
+        if (settings.logPayload())
+            logPayload(t.pluginData);
+        queue.append(identity, t, pipeline.processingStage(identity));
+    };
+    QObject::connect(&pipeline, &Luch::AugmentationPipeline::payloadUpdated,
+                     &queue, &Luch::TargetQueue::updatePayload);
+    QObject::connect(&queue, &Luch::TargetQueue::targetRemoved,
+                     &pipeline, &Luch::AugmentationPipeline::discardTarget);
+    enqueue(target);
 
     const QStringList mimeMatches =
         target.kind == Luch::Target::HtmlFile
@@ -311,23 +313,14 @@ const QString priorShellIntegration =
     // dropped — they must not kill the owner. Forwarded targets run the
     // augmentation pipeline too, before they join the queue.
     QObject::connect(&single, &Luch::SingleInstance::targetArrived, &app,
-                     [&queue, &pipeline, &settings](const QString &raw) {
+                     [enqueue](const QString &raw) {
                          Luch::Target t;
                          QString err;
-                         if (Luch::Target::parse(raw, t, &err)) {
-                             t.pluginData = pipeline.run(t.toMap());
-                             if (settings.logPayload())
-                                 logPayload(t.pluginData);
-                             queue.append(t);
-                         } else {
+                         if (Luch::Target::parse(raw, t, &err))
+                             enqueue(t);
+                         else
                              qWarning().noquote() << err;
-                         }
                      });
-    // Late slices from inet plugins land as trace entries on the
-    // current target; results for gone targets are dropped by the
-    // queue (patchSlice no-ops without a current item).
-    QObject::connect(&pipeline, &Luch::AugmentationPipeline::sliceLanded,
-                     &queue, &Luch::TargetQueue::patchSlice);
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("queue"),
@@ -338,8 +331,6 @@ const QString priorShellIntegration =
                                              &launcher);
     engine.rootContext()->setContextProperty(QStringLiteral("pluginRoster"),
                                              pipeline.roster());
-    engine.rootContext()->setContextProperty(QStringLiteral("pipeline"),
-                                             &pipeline);
     Luch::UrlTools urlTools;
     engine.rootContext()->setContextProperty(QStringLiteral("urlTools"),
                                              &urlTools);
@@ -348,7 +339,18 @@ const QString priorShellIntegration =
     BackgroundEffect backgroundEffect;
     engine.rootContext()->setContextProperty(QStringLiteral("backgroundEffect"),
                                              &backgroundEffect);
+    // Qt Quick's distance-field renderer defaults to LCD coverage on
+    // desktop GL. That coverage assumes an opaque backdrop. The first
+    // QQuickWindow constructs the scene-graph context and reads this option;
+    // restore the caller's environment before any external app can launch.
+    constexpr auto textAntialiasing = "QSG_DISTANCEFIELD_ANTIALIASING";
+    const QByteArray previousTextAntialiasing = qgetenv(textAntialiasing);
+    qputenv(textAntialiasing, "gray");
     engine.load(QUrl(QStringLiteral("qrc:/Luch/ui/Main.qml")));
+    if (previousTextAntialiasing.isNull())
+        qunsetenv(textAntialiasing);
+    else
+        qputenv(textAntialiasing, previousTextAntialiasing);
     if (engine.rootObjects().isEmpty()) {
         qCritical() << "luch: QML root failed to load";
         return 1;
@@ -366,8 +368,8 @@ const QString priorShellIntegration =
         launcher.setActivationSource(&activationRequester, window);
     launcher.setDbusTransport(&dbusTransport);
 
-    // Picker surface exists once the scene renders; the effect client
-    // retries its pending blur region until then.
+    // Submit the desired region at scene-graph synchronization, once
+    // protocol and surface readiness have both been established.
     backgroundEffect.setWindow(window);
 
     // Queue cursor → per-item target/launcher/registry repopulation.

@@ -33,6 +33,7 @@ public:
 
     Q_INVOKABLE QString execAt(int row) const;
     Q_INVOKABLE QString idAt(int row) const;
+    Q_INVOKABLE int indexForShortcutHint(const QString &hint) const;
 
     void setMimeMatches(const QStringList &mimeMatches);
 
@@ -42,9 +43,11 @@ private:
         QString name;
         QString iconName;
         QString exec;
+        QString shortcut; // mnemonic launch letter (A–Z), assigned in rebuild()
     };
 
     void rebuild();
+    void assignShortcuts();
     void scanDesktopEntries(QSet<QString> &seenIds);
     static bool parseDesktopEntry(const QString &path, Item &item,
                                   const QStringList &mimeMatches,

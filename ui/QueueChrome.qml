@@ -1,109 +1,58 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Shapes
 
 Item {
     id: chrome
 
-    property Item surface
-    property color accent
-    property color textStrong
-    property color textFaint
+    required property int cursor
+    required property int count
+    required property color ink
+    signal moveRequested(int delta)
 
-    // cur/total badge — oval, half outside the surface's top-right edge
-    Rectangle {
-        id: badge
+    Repeater {
+        model: [-1, 1]
+        delegate: Rectangle {
+            id: arrow
+            required property int modelData
+            readonly property bool back: modelData < 0
+            width: 16
+            height: 24
+            radius: 6
+            anchors.left: back ? chrome.left : undefined
+            anchors.right: back ? undefined : chrome.right
+            anchors.verticalCenter: parent.verticalCenter
+            enabled: back ? chrome.cursor > 0 : chrome.cursor < chrome.count - 1
+            opacity: enabled ? 1 : .35
+            color: mouse.containsMouse ? "#26f2f4f6" : "transparent"
+            Accessible.role: Accessible.Button
+            Accessible.name: back ? qsTr("Previous target") : qsTr("Next target")
+            Accessible.onPressAction: if (enabled) chrome.moveRequested(modelData)
 
-        width: badgeText.implicitWidth + 18
-        height: badgeText.implicitHeight + 10
-        radius: height / 2
-        x: chrome.surface.x + chrome.surface.width - width + 6
-        y: chrome.surface.y - height / 2
-        color: "#e61e293b"
-        border.width: 1
-        border.color: "#26f2f4f6"
-        Accessible.role: Accessible.StaticText
-        Accessible.name: badgeText.text
+            Shape {
+                anchors.centerIn: parent
+                width: 4
+                height: 10
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: chrome.ink
+                    strokeWidth: 1.25
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    startX: arrow.back ? 4 : 0
+                    startY: 0
+                    PathLine { x: arrow.back ? 0 : 4; y: 5 }
+                    PathLine { x: arrow.back ? 4 : 0; y: 10 }
+                }
+            }
 
-        Text {
-            id: badgeText
-
-            anchors.centerIn: parent
-            text: (queue.cursor + 1) + "/" + queue.count
-            color: chrome.textStrong
-            font.family: "Inter"
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
-        }
-    }
-
-    // chevrons — circled, half outside the surface's side edges, fading
-    // at the queue ends (no wrap)
-    Rectangle {
-        id: chevLeft
-
-        width: 28
-        height: 28
-        radius: 14
-        x: chrome.surface.x - width / 2
-        y: chrome.surface.y + 18 + 52 - 14
-        color: chevLeftMouse.containsMouse ? "#26f2f4f6" : "#e61e293b"
-        border.width: 1
-        border.color: "#26f2f4f6"
-        opacity: queue.cursor > 0 ? 1 : 0.35
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Previous target")
-        Accessible.onPressAction: queue.moveCursor(-1)
-
-        Text {
-            anchors.centerIn: parent
-            text: "\u2039"
-            color: chrome.textStrong
-            font.family: "Inter"
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
-        }
-
-        MouseArea {
-            id: chevLeftMouse
-
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: queue.cursor > 0
-            onClicked: queue.moveCursor(-1)
-        }
-    }
-
-    Rectangle {
-        id: chevRight
-
-        width: 28
-        height: 28
-        radius: 14
-        x: chrome.surface.x + chrome.surface.width - width / 2
-        y: chrome.surface.y + 18 + 52 - 14
-        color: chevRightMouse.containsMouse ? "#26f2f4f6" : "#e61e293b"
-        border.width: 1
-        border.color: "#26f2f4f6"
-        opacity: queue.cursor < queue.count - 1 ? 1 : 0.35
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Next target")
-        Accessible.onPressAction: queue.moveCursor(1)
-
-        Text {
-            anchors.centerIn: parent
-            text: "\u203a"
-            color: chrome.textStrong
-            font.family: "Inter"
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
-        }
-
-        MouseArea {
-            id: chevRightMouse
-
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: queue.cursor < queue.count - 1
-            onClicked: queue.moveCursor(1)
+            MouseArea {
+                id: mouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: chrome.moveRequested(arrow.modelData)
+            }
         }
     }
 }

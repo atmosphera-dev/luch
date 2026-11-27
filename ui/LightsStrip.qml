@@ -19,54 +19,41 @@ Item {
     property var roster: []
     // current payload trace entries [{plugin, iteration, data}]
     property var trace: []
-    // ids dispatched with no slice landed yet (async stages)
-    property var dispatched: ({})
+    // Active async stage of the currently selected target, if any.
+    property string processing: ""
 
     readonly property var chain: roster.filter(
         function (plugin) { return plugin.loaded === true })
+    readonly property bool hasStages: chain.length > 0
 
     readonly property real lightSize: 12
     readonly property real labelGap: 5
     readonly property int fontPx: 9
     // Conservative natural slot width — used for implicit sizing when
-    // the parent lets us choose our own width.
-    readonly property real slotMin: 96
+    // the parent lets us choose our own width. Kept tight so a long
+    // roster doesn't balloon the drawer.
+    readonly property real slotMin: 72
 
     // Clusters spread evenly across the given width (equal slots); the
     // implicit width covers every slot at its natural minimum.
-    // TEMP DEBUG (font comparison iteration, removed before commit):
-    // Tabler letterform icons below the labels for side-by-side
-    // comparison against the picker's bundled fonts.
-    readonly property int debugIconSize: 14
-
     implicitWidth: chain.length * slotMin
-    implicitHeight: clusterRow.implicitHeight + debugRow.height + 4
+    implicitHeight: clusterRow.implicitHeight
 
 
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Plugin lights")
-
-    function reset() {
-        dispatched = {}
-    }
-
-    // Parent passes dispatch events through; the component stays
-    // unaware of where they come from.
-    function noteDispatch(id) {
-        const next = Object.assign({}, dispatched)
-        next[id] = true
-        dispatched = next
-    }
 
     // Per-plugin resting state — the stage's outcome across ALL its
     // trace entries (a fixpoint's last entry is always the noop; the
     // resting color reflects whether the stage ever changed or found
     // anything).
     function stateFor(id) {
+        if (processing === id)
+            return "shimmer"
         const entries = trace.filter(
             function (entry) { return entry.plugin === id })
         if (entries.length === 0)
-            return dispatched[id] ? "shimmer" : "dim"
+            return "dim"
         let changed = false
         let verdict = ""
         for (let i = 0; i < entries.length; i++) {
@@ -128,13 +115,16 @@ Item {
 
             model: lightsStrip.chain
 
-            Item {
+            delegate: Item {
                 id: cluster
 
                 required property var modelData
                 readonly property string pluginId: modelData.id
                 readonly property string lightState:
                     lightsStrip.stateFor(pluginId)
+                // Glow level: 1 when lit and steady; while the plugin
+                // is processing (shimmer) the glow breathes 0→1→0.
+                property real glowLevel: 1.0
                 // trace-driven bulb: a new entry pulses the light
                 property int lastSeen: 0
                 readonly property int entryCount: {
@@ -147,18 +137,23 @@ Item {
                 }
 
                 onEntryCountChanged: {
-                    if (entryCount > lastSeen && lastSeen >= 0) {
+                    if (entryCount > lastSeen && lastSeen >= 0)
                         pulseAnimation.restart()
-                        const next = Object.assign(
-                            {}, lightsStrip.dispatched)
-                        delete next[pluginId]
-                        lightsStrip.dispatched = next
-                    }
                     lastSeen = entryCount
                 }
 
                 width: clusterRow.width / (clusterRepeater.count || 1)
-                height: lightRow.height + labelText.height
+                implicitHeight: contentCol.implicitHeight
+
+                // One content column owns the bead, the gap, and the
+                // label — the cluster's bounds ARE the content's
+                // bounds, so the label can never fall outside them.
+                Column {
+                    id: contentCol
+
+                    width: parent.width
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: lightsStrip.labelGap
 
                 Item {
                     id: lightRow
@@ -180,7 +175,12 @@ Item {
                         width: parent.width * 1.1
                         height: parent.height * 1.1
                         radius: width / 2
-                        color: Qt.alpha(lightRow.baseColor, 0.22)
+                        // Processing breathes in a bright working
+                        // white-blue (grey-on-grey would be invisible);
+                        // steady lights glow in their own state color.
+                        color: cluster.lightState === "shimmer"
+                               ? Qt.alpha("#dfe7ee", 0.3)
+                               : Qt.alpha(lightRow.baseColor, 0.22)
                         visible: false // render source only
                     }
 
@@ -194,7 +194,7 @@ Item {
                         blur: 1.0
                         blurMax: 10
                         blurMultiplier: 0
-                        opacity: gel.opacity
+                        opacity: gel.opacity * cluster.glowLevel
                     }
 
                     // The marble: dissected from the Panther reference
@@ -204,13 +204,13 @@ Item {
                     // specular line at the very top edge, dark contact
                     // rim. Lit from below, not from above. Translucent
                     // so the frosted drawer shows through.
-                    Rectangle {
-                        id: gel
+                Rectangle {
+                    id: gel
 
-                        anchors.fill: parent
-                        radius: width / 2
-                        antialiasing: true
-                        gradient: Gradient {
+                    anchors.fill: parent
+                    radius: width / 2
+                    antialiasing: true
+                    gradient: Gradient {
                             GradientStop {
                                 position: 0.0
                                 color: Qt.alpha(
@@ -275,22 +275,26 @@ Item {
                             }
                         }
 
+                        // Processing: the glow breathes — off → full →
+                        // off, smooth ramp. The bead stays steady.
                         SequentialAnimation {
                             running:
                                 cluster.lightState === "shimmer"
                             loops: Animation.Infinite
                             NumberAnimation {
-                                target: gel
-                                property: "opacity"
-                                from: 1.0
-                                to: 0.3
-                                duration: 450
+                                target: cluster
+                                property: "glowLevel"
+                                from: 0.0
+                                to: 1.0
+                                duration: 550
+                                easing.type: Easing.InOutSine
                             }
                             NumberAnimation {
-                                target: gel
-                                property: "opacity"
-                                to: 1.0
-                                duration: 450
+                                target: cluster
+                                property: "glowLevel"
+                                to: 0.0
+                                duration: 550
+                                easing.type: Easing.InOutSine
                             }
                         }
                     }
@@ -299,15 +303,19 @@ Item {
                 Text {
                     id: labelText
 
-                    anchors.top: lightRow.bottom
-                    anchors.topMargin: lightsStrip.labelGap
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: cluster.modelData.title
+                    // Luch Labels is uppercase-only — shout the titles.
+                    text: String(cluster.modelData.title).toUpperCase()
                     color: cluster.lightState === "dim"
                            || cluster.lightState === "shimmer"
                            ? "#94a3b8" : "#cbd5e1"
-                    font.family: "Inter"
+                    font.family: "Luch Labels"
                     font.pixelSize: lightsStrip.fontPx
+                    width: parent.width - 6
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
                 }
 
                 Accessible.role: Accessible.Indicator
@@ -318,33 +326,4 @@ Item {
             }
         }
     }
-
-    // TEMP DEBUG (font comparison iteration, removed before commit) —
-    // Tabler letterform icons below the labels for side-by-side
-    // comparison against the picker's bundled fonts.
-    Row {
-        id: debugRow
-
-        anchors.top: clusterRow.bottom
-        anchors.topMargin: 4
-        anchors.horizontalCenter: parent.horizontalCenter
-        height: lightsStrip.debugIconSize
-        spacing: 6
-
-        Repeater {
-            model: ["letter-a", "letter-b", "letter-c", "letter-t",
-                    "letter-x", "square-letter-a", "square-letter-b",
-                    "file-type-txt", "toml"]
-
-            Image {
-                required property string modelData
-                width: lightsStrip.debugIconSize
-                height: lightsStrip.debugIconSize
-                sourceSize: Qt.size(width * 2, height * 2)
-                source: "file:///home/tester/tabler-debug/"
-                        + modelData + ".svg"
-            }
-        }
-    }
-
 }

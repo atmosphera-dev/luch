@@ -1,5 +1,7 @@
 #include "queue.h"
 
+#include <utility>
+
 namespace Luch {
 
 TargetQueue::TargetQueue(QObject *parent)
@@ -17,49 +19,73 @@ int TargetQueue::cursor() const
     return m_cursor;
 }
 
-void TargetQueue::append(const Target &target)
+void TargetQueue::append(quint64 identity, const Target &target,
+                         const QString &processing)
 {
-    m_items.append(target);
+    const bool first = m_items.isEmpty();
+    m_items.append(Entry{identity, target, processing});
     Q_EMIT countChanged();
+    if (first) {
+        Q_EMIT currentChanged();
+        Q_EMIT payloadChanged();
+    }
 }
 
 bool TargetQueue::removeCurrent()
 {
     if (m_cursor < 0 || m_cursor >= m_items.size())
         return false;
-    m_items.removeAt(m_cursor);
+    const auto identity = m_items.takeAt(m_cursor).identity;
     if (m_cursor >= m_items.size())
         m_cursor = qMax(0, m_items.size() - 1);
+    Q_EMIT targetRemoved(identity);
     Q_EMIT countChanged();
     Q_EMIT cursorChanged();
     Q_EMIT currentChanged();
+    Q_EMIT payloadChanged();
     return true;
 }
 
 void TargetQueue::moveCursor(int delta)
 {
+    if (m_items.isEmpty())
+        return;
     const int next = qBound(0, m_cursor + delta, m_items.size() - 1);
     if (next == m_cursor)
         return;
     m_cursor = next;
     Q_EMIT cursorChanged();
     Q_EMIT currentChanged();
+    Q_EMIT payloadChanged();
 }
 
 void TargetQueue::clear()
 {
-    m_items.clear();
+    const auto removed = std::exchange(m_items, QList<Entry>{});
     m_cursor = 0;
+    for (const auto &item : removed)
+        Q_EMIT targetRemoved(item.identity);
     Q_EMIT countChanged();
     Q_EMIT cursorChanged();
     Q_EMIT currentChanged();
+    Q_EMIT payloadChanged();
 }
 
 const Target *TargetQueue::current() const
 {
     if (m_cursor < 0 || m_cursor >= m_items.size())
         return nullptr;
-    return &m_items.at(m_cursor);
+    return &m_items.at(m_cursor).target;
+}
+
+QString TargetQueue::currentIdentity() const
+{
+    return current() ? QString::number(m_items.at(m_cursor).identity) : QString{};
+}
+
+QString TargetQueue::currentProcessing() const
+{
+    return current() ? m_items.at(m_cursor).processing : QString{};
 }
 
 QString TargetQueue::currentRaw() const
@@ -98,43 +124,19 @@ QVariantMap TargetQueue::currentPayload() const
     return t ? t->pluginData : QVariantMap{};
 }
 
-void TargetQueue::patchSlice(const QString &id, const QVariantMap &slice)
+void TargetQueue::updatePayload(quint64 identity, const QVariantMap &payload,
+                                const QString &processing)
 {
-    if (m_cursor < 0 || m_cursor >= m_items.size())
+    for (qsizetype i = 0; i < m_items.size(); ++i) {
+        auto &entry = m_items[i];
+        if (entry.identity != identity)
+            continue;
+        entry.target.pluginData = payload;
+        entry.processing = processing;
+        if (i == m_cursor)
+            Q_EMIT payloadChanged();
         return;
-    QVariantMap payload = m_items[m_cursor].pluginData;
-
-    QVariantList trace = payload.value(QStringLiteral("trace")).toList();
-    // Iteration number: this plugin's existing entries + 1.
-    int iteration = 1;
-    for (const QVariant &entry : trace) {
-        const QVariantMap e = entry.toMap();
-        if (e.value(QStringLiteral("plugin")).toString() == id)
-            iteration = e.value(QStringLiteral("iteration")).toInt() + 1;
     }
-    trace.append(QVariantMap{{QStringLiteral("plugin"), id},
-                             {QStringLiteral("iteration"), iteration},
-                             {QStringLiteral("data"), slice}});
-    payload.insert(QStringLiteral("trace"), trace);
-
-    // A late slice that produced a URL moves the effective URL.
-    const QString out = slice.value(QStringLiteral("url")).toString();
-    if (!out.isEmpty())
-        payload.insert(QStringLiteral("url"), out);
-
-    if (!slice.value(QStringLiteral("verdict")).isNull()) {
-        QVariantList detected =
-            payload.value(QStringLiteral("detected")).toList();
-        detected.append(QVariantMap{{QStringLiteral("plugin"), id},
-                                    {QStringLiteral("verdict"),
-                                     slice.value(QStringLiteral("verdict"))},
-                                    {QStringLiteral("source"),
-                                     slice.value(QStringLiteral("source"))}});
-        payload.insert(QStringLiteral("detected"), detected);
-    }
-
-    m_items[m_cursor].pluginData = payload;
-    Q_EMIT payloadChanged();
 }
 
 } // namespace Luch

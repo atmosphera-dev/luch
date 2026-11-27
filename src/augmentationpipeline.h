@@ -35,7 +35,7 @@ class WorkerRunner;
 // network sandbox, sequential blocking dispatch — µs-fast stages make
 // serialization free); inet:true stages run queued on the inet worker
 // (event loop) — a slow plugin never blocks the caller, its slice
-// lands later via the sliceLanded signal (→ queue.patchSlice) and the
+// lands later via the payloadUpdated signal (to the owning queue entry) and the
 // chain continues from there. A chain that reaches an inet stage
 // returns its partial payload; the remainder is delivered patch-wise.
 // Late results for finished chains are dropped.
@@ -51,7 +51,9 @@ public:
     // Full payload: {"original": targetMap, "url": <effective URL>,
     // "detected": [{plugin, verdict, source}, …],
     // "trace": [{plugin, iteration, data}, …]}
-    QVariantMap run(const QVariantMap &targetMap);
+    QVariantMap run(const QVariantMap &targetMap, quint64 identity = 0);
+    QString processingStage(quint64 identity) const;
+    void discardTarget(quint64 identity);
     // [{id, title, description, phase, inet, enabled, loaded}]
     QVariantList roster() const;
 
@@ -70,14 +72,9 @@ public:
     }
 
 Q_SIGNALS:
-    // A late slice from an inet plugin landed: {plugin → id, data →
-    // slice}; the consumer (queue.patchSlice) appends it as the
-    // plugin's next trace entry.
-    void sliceLanded(const QString &id, const QVariantMap &slice);
-    // An async (inet) stage was dispatched — its slice has not landed
-    // yet. Drives the lights' "working" shimmer (the payload itself
-    // stays slice-presence-only, per the settled async contract).
-    void stageDispatched(const QString &id);
+    // The chain owns trace and verdict semantics, including async hops.
+    void payloadUpdated(quint64 identity, const QVariantMap &payload,
+                        const QString &processing);
 
 private:
     enum class Phase { Unwrap = 0, Clean = 1, Detect = 2 };
@@ -85,6 +82,7 @@ private:
     // Per-target chain execution state; shared pointers keep it alive
     // across async inet hops.
     struct ChainState {
+        quint64 identity = 0;
         QVariantMap targetMap;
         QString original;
         QString working;
@@ -93,10 +91,6 @@ private:
         int stage = 0;  // index into m_plugins
         int hop = 1;    // fixpoint iteration within the current stage
         quint64 token = 0; // active inet dispatch (0 = none)
-        // true once the chain paused on an inet dispatch — from then
-        // on every recorded slice must reach the consumer via
-        // sliceLanded (run()'s payload is already a snapshot).
-        bool async = false;
     };
 
     struct Manifest {

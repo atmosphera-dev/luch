@@ -12,16 +12,16 @@ import "decompose.js" as Decompose
 // default; auto-shows on a red verdict; pinnable "always show" via
 // settings.
 //
-// Inputs only: the presented URL, the red-verdict flag, and the pin.
+// Inputs only: the presented URL and the domain parser.
 Item {
     id: dissection
 
     property string presentedUrl: ""
-    property bool pinned: false
+    required property var domainParser
 
     readonly property var parts: Decompose.decompose(presentedUrl)
     readonly property string domain:
-        parts.host !== "" ? urlTools.eTLDPlusOne(parts.host) : ""
+        parts.host !== "" ? domainParser.eTLDPlusOne(parts.host) : ""
     // Subdomain prefix of the eTLD+1 — "debounce." for
     // debounce.example.com; "" when the host IS the bare domain.
     readonly property string hostPrefix:
@@ -71,18 +71,19 @@ Item {
     ]
 
     readonly property int fontPx: 11
-    readonly property int rowHeight: 18
-    readonly property int rowGap: 12     // label→value column gap
-    readonly property int labelCol: 56   // right-aligned label column
+    readonly property int rowHeight: 16
+    readonly property int rowGap: 14     // common label/value gutter
+    readonly property int minLabelCol: 56
+    readonly property int labelCol: Math.max(minLabelCol, Math.round(width * .37))
     readonly property int rowPad: 0   // the drawer's frame is the padding
     // Content width when the parent gives us the drawer's inner width —
     // the table fills the drawer horizontally (no void).
     readonly property real contentWidth: width - 2 * rowPad
 
     // The drawer is geometry-driven and never sizes from this; the
-    // constant just names a sensible natural width for standalone use.
-    implicitWidth: 2 * rowPad + labelCol + rowGap + 340
-    implicitHeight: rows.implicitHeight + 8
+    // standalone natural width must not itself depend on the assigned width.
+    implicitWidth: 2 * rowPad + minLabelCol + rowGap + 340
+    implicitHeight: rows.implicitHeight
 
     Accessible.role: Accessible.StaticText
     Accessible.name: qsTr("URL anatomy: scheme %1, host %2, domain %3, "
@@ -118,10 +119,11 @@ Item {
                     width: dissection.labelCol
                     height: dissection.rowHeight
                     text: row.modelData.label
-                    color: "#64748b"
+                    color: "#b0b4b8"
                     font.family: "JetBrains Mono"
                     font.pixelSize: dissection.fontPx
                     horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
                 }
 
                 Text {
@@ -130,10 +132,11 @@ Item {
                     height: dissection.rowHeight
                     text: row.modelData.value !== ""
                           ? row.modelData.value : "—"
-                    color: row.modelData.dim ? "#64748b" : "#cbd5e1"
+                    color: row.modelData.dim ? "#a1a6ac" : "#f2f4f6"
                     font.family: "JetBrains Mono"
                     font.pixelSize: dissection.fontPx
                     elide: Text.ElideMiddle
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
         }

@@ -83,17 +83,20 @@ qt_add_qml_module(luch
         ui/DissectionPanel.qml
         ui/LightsStrip.qml
         ui/Main.qml
+        ui/PickerSurface.qml
         ui/QueueChrome.qml
         ui/TargetFooter.qml
         ui/VariantPills.qml
         ui/XdgIconLoader.qml
         ui/decompose.js
+        ui/silhouette.js
     RESOURCES
         assets/fonts/Inter-Regular.ttf
         assets/fonts/Inter-Medium.ttf
         assets/fonts/Inter-SemiBold.ttf
         assets/fonts/JetBrainsMono-Regular.ttf
         assets/fonts/JetBrainsMono-Medium.ttf
+        assets/fonts/Luch.ttf
 )
 
 target_include_directories(luch PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
@@ -181,5 +184,6 @@ foreach(luch_icon_size 256 128 64 48 32)
             RENAME luch.png)
 endforeach()
 
-# Verification plugins — built, never installed.
+# Verification plugins and native regressions — built, never installed.
+enable_testing()
 add_subdirectory(tests)

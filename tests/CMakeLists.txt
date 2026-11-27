@@ -30,3 +30,8 @@ set_target_properties(test-plugin-verdict-detect PROPERTIES
 target_include_directories(test-plugin-verdict-detect PRIVATE
     ${CMAKE_SOURCE_DIR}/src/pluginapi)
 target_link_libraries(test-plugin-verdict-detect PRIVATE Qt6::Core)
+
+add_executable(test-target-queue target-queue.cpp ../src/queue.cpp ../src/queue.h)
+target_include_directories(test-target-queue PRIVATE ../src)
+target_link_libraries(test-target-queue PRIVATE Qt6::Core)
+add_test(NAME target-queue COMMAND test-target-queue)
