@@ -3,21 +3,27 @@ import "silhouette.js" as Silhouette
 
 Canvas {
     id: glass
+    required property PickerMetrics metrics
 
     required property rect face
     property rect topDrawer
     property rect bottomDrawer
     property rect rail
     property rect railOpening
+    property var railDividers: []
 
-    readonly property var silhouette: Silhouette.outline(face, topDrawer, bottomDrawer, rail)
+    readonly property var silhouette: Silhouette.outline(face, topDrawer, bottomDrawer, rail, metrics)
     readonly property var blurRects: Silhouette.blurRects(silhouette)
-    readonly property color smoke: Qt.rgba(36/255, 38/255, 42/255, .72)
-    readonly property color railSmoke: Qt.rgba(36/255, 38/255, 42/255, .5)
-    readonly property color rim: Qt.rgba(.93, .94, .94, .24)
+    // Neutral smoke. Broad warm light comes from the compositor backdrop.
+    readonly property color smoke: Qt.rgba(76/255, 76/255, 76/255, .52)
+    readonly property color railSmoke: Qt.rgba(36/255, 35/255, 33/255, .50)
+    readonly property real rimWidth: metrics.length(1)
+    readonly property real contactReach: metrics.length(5)
+    readonly property color lipLight: Qt.rgba(.94, .94, .94, .18)
 
     onSilhouetteChanged: requestPaint()
     onRailOpeningChanged: requestPaint()
+    onRailDividersChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
@@ -29,16 +35,79 @@ Canvas {
         ctx.closePath()
     }
 
-    function seam(ctx: var, drawer: rect, at: real, direction: int): void {
-        if (drawer.height <= 0) return
-        const reach = 5
-        const gradient = ctx.createLinearGradient(0, at, 0, at + direction * reach)
-        gradient.addColorStop(0, Qt.rgba(0, 0, 0, .23))
-        gradient.addColorStop(1, Qt.rgba(0, 0, 0, 0))
-        ctx.fillStyle = gradient
-        ctx.fillRect(drawer.x, Math.min(at, at + direction * reach), drawer.width, reach)
-        ctx.fillStyle = Qt.rgba(.93, .94, .94, .13)
-        ctx.fillRect(drawer.x, at - .5, drawer.width, 1)
+    // Premultiplied interpolation folds contact shading into the original
+    // fill, rather than laying a second translucent pane over it.
+    function mix(a: color, b: color, t: real): color {
+        const left = a.a * (1 - t), right = b.a * t, alpha = left + right
+        return Qt.rgba((a.r * left + b.r * right) / alpha,
+                       (a.g * left + b.g * right) / alpha,
+                       (a.b * left + b.b * right) / alpha, alpha)
+    }
+
+    function lip(ctx: var, x: real, y: real, dx: real, dy: real, tint: color, depth: real): var {
+        const g = ctx.createLinearGradient(x, y, x + dx, y + dy)
+        const shade = Qt.rgba(0, 0, 0, 1)
+        g.addColorStop(0, mix(tint, shade, depth))
+        g.addColorStop(.4, mix(tint, shade, depth * .34))
+        g.addColorStop(1, tint)
+        return g
+    }
+
+    function paintFace(ctx: var): void {
+        const edge = face.x, span = face.width, bottom = face.y + face.height
+        const topContact = Math.min(topDrawer.height, contactReach)
+        const bottomContact = Math.min(bottomDrawer.height, contactReach)
+        ctx.fillStyle = smoke
+        ctx.fillRect(edge, topDrawer.y, span, Math.max(0, topDrawer.height - topContact))
+        ctx.fillRect(edge, face.y, span, face.height)
+        ctx.fillRect(edge, bottom + bottomContact, span, Math.max(0, bottomDrawer.height - bottomContact))
+        if (topContact > 0) {
+            ctx.fillStyle = lip(ctx, 0, face.y, 0, -topContact, smoke, .22)
+            ctx.fillRect(edge, face.y - topContact, span, topContact)
+            ctx.fillStyle = lipLight
+            ctx.fillRect(topDrawer.x, face.y, topDrawer.width, rimWidth)
+        }
+        if (bottomContact > 0) {
+            ctx.fillStyle = lip(ctx, 0, bottom, 0, bottomContact, smoke, .24)
+            ctx.fillRect(edge, bottom, span, bottomContact)
+            ctx.fillStyle = lipLight
+            ctx.fillRect(bottomDrawer.x, bottom - rimWidth, bottomDrawer.width, rimWidth)
+        }
+    }
+
+    function paintRail(ctx: var): void {
+        if (rail.height <= 0) return
+        const edge = face.x, bottom = rail.y + rail.height
+        const start = railOpening.height > 0 ? railOpening.y : bottom
+        const end = start + railOpening.height
+        const contact = Math.min(rail.width, contactReach)
+        // Fill to the canvas edges to include the clipped concave shoulders.
+        ctx.fillStyle = railSmoke
+        ctx.fillRect(rail.x, 0, rail.width - contact, start)
+        ctx.fillRect(rail.x, end, rail.width - contact, height - end)
+        ctx.fillStyle = lip(ctx, edge, 0, -contact, 0, railSmoke, .22)
+        ctx.fillRect(edge - contact, 0, contact, start)
+        ctx.fillRect(edge - contact, end, contact, height - end)
+        ctx.fillStyle = lipLight
+        ctx.fillRect(edge, rail.y, rimWidth, start - rail.y)
+        ctx.fillRect(edge, end, rimWidth, bottom - end)
+        if (end > start) {
+            const g = ctx.createLinearGradient(rail.x, 0, edge, 0)
+            for (const t of [0, .25, .5, .75, 1])
+                g.addColorStop(t, mix(railSmoke, smoke, t * t * (3 - 2 * t)))
+            ctx.fillStyle = g
+            ctx.fillRect(rail.x, start, rail.width, end - start)
+        }
+        for (const y of railDividers) {
+            if (y - rimWidth >= rail.y) {
+                ctx.fillStyle = Qt.rgba(0, 0, 0, .20)
+                ctx.fillRect(rail.x, y - rimWidth, rail.width, rimWidth)
+            }
+            if (y + rimWidth <= bottom) {
+                ctx.fillStyle = Qt.rgba(.94, .94, .94, .10)
+                ctx.fillRect(rail.x, y, rail.width, rimWidth)
+            }
+        }
     }
 
     onPaint: {
@@ -48,27 +117,20 @@ Canvas {
         ctx.save()
         path(ctx)
         ctx.clip()
-        // Adjacent material regions, not translucent layers. The active
-        // cell uses the face material and interrupts the rail's seam.
-        const edge = face.x, start = railOpening.y
-        const end = start + railOpening.height
-        ctx.fillStyle = smoke
-        ctx.fillRect(edge, 0, width - edge, height)
-        if (rail.height > 0) {
-            ctx.fillRect(0, start, edge, railOpening.height)
-            ctx.fillStyle = railSmoke
-            ctx.fillRect(0, 0, edge, start)
-            ctx.fillRect(0, end, edge, height - end)
-            ctx.fillStyle = rim
-            ctx.fillRect(edge - .5, rail.y, 1, Math.max(0, start - rail.y))
-            ctx.fillRect(edge - .5, end, 1, Math.max(0, rail.y + rail.height - end))
-        }
-        seam(ctx, topDrawer, face.y, -1)
-        seam(ctx, bottomDrawer, face.y + face.height, 1)
-        ctx.restore()
-        path(ctx)
-        ctx.strokeStyle = rim
-        ctx.lineWidth = 1
+        paintFace(ctx)
+        paintRail(ctx)
+        // Inner edge and softer outer highlight, both inside the one outline.
+        ctx.strokeStyle = Qt.rgba(0, 0, 0, .18)
+        ctx.lineWidth = 4 * rimWidth
         ctx.stroke()
+        const rim = ctx.createLinearGradient(0, face.y - topDrawer.height,
+                                             0, face.y + face.height + bottomDrawer.height)
+        rim.addColorStop(0, Qt.rgba(.96, .96, .96, .36))
+        rim.addColorStop(.4, Qt.rgba(.96, .96, .96, .28))
+        rim.addColorStop(1, Qt.rgba(.96, .96, .96, .19))
+        ctx.strokeStyle = rim
+        ctx.lineWidth = 2 * rimWidth
+        ctx.stroke()
+        ctx.restore()
     }
 }

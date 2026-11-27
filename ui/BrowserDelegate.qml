@@ -5,6 +5,7 @@ import QtQuick
 Item {
     id: tile
 
+    required property PickerMetrics metrics
     required property string name
     required property string iconName
     required property string shortcutHint
@@ -24,32 +25,33 @@ Item {
 
     Column {
         width: parent.width
-        spacing: 3
+        spacing: tile.metrics.px(3)
 
         Rectangle {
-            width: 56
+            width: tile.metrics.px(56)
             height: width
             anchors.horizontalCenter: parent.horizontalCenter
-            radius: 14
+            radius: tile.metrics.length(14)
             color: mouse.containsMouse ? "#ffffff" : "#eef1f5"
-            border.width: tile.selected ? 2 : 1
+            border.width: tile.metrics.px(tile.selected ? 2 : 1)
             border.color: tile.selected ? tile.accent : "#33f2f4f6"
 
             XdgIconLoader {
+                metrics: tile.metrics
                 anchors.fill: parent
-                anchors.margins: 7
+                anchors.margins: tile.metrics.px(7)
                 iconName: tile.iconName
                 fallbackText: tile.name.charAt(0).toUpperCase()
             }
         }
 
         Text {
-            width: parent.width - 8
+            width: parent.width - tile.metrics.px(8)
             anchors.horizontalCenter: parent.horizontalCenter
             text: tile.name
             color: tile.textStrong
             font.family: "Inter"
-            font.pixelSize: 13
+            font.pixelSize: tile.metrics.px(13)
             font.weight: Font.Medium
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
@@ -61,7 +63,7 @@ Item {
             text: tile.shortcutHint
             color: tile.textFaint
             font.family: "Inter"
-            font.pixelSize: 11
+            font.pixelSize: tile.metrics.px(11)
             horizontalAlignment: Text.AlignHCenter
             Accessible.ignored: true
         }

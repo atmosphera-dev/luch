@@ -11,9 +11,10 @@ TestCase {
     visible: true
     when: windowShown
     property int laneHeight: 100
+    UI.PickerMetrics { id: testMetrics }
 
     FontLoader { id: labelFont; source: "../../assets/fonts/Luch.ttf" }
-    FontMetrics { id: lightFont; font.family: "Luch Labels"; font.pixelSize: 9 }
+    FontMetrics { id: lightFont; font.family: "Luch Labels"; font.pixelSize: testMetrics.px(9) }
 
     Item {
         id: stage
@@ -23,24 +24,27 @@ TestCase {
 
         UI.PickerSurface {
             id: glass
+            metrics: testMetrics
             anchors.fill: parent
             face: Qt.rect(120, 165, faceItem.width, faceItem.height)
             rail: Qt.rect(pills.x, pills.y, pills.width, pills.height)
             railOpening: Qt.rect(pills.x, pills.y + pills.openingTop, pills.width, pills.openingHeight)
+            railDividers: pills.dividerOffsets.map(y => pills.y + y)
             topDrawer: Qt.rect(162, 113, 316, 52)
             bottomDrawer: Qt.rect(162, 315, 316, 148)
         }
 
         UI.VariantPills {
             id: pills
+            metrics: testMetrics
             anchors.right: faceItem.left
             anchors.top: faceItem.top
-            anchors.topMargin: 16
+            anchors.topMargin: testMetrics.px(16)
             maxHeight: fixture.laneHeight
         }
     }
 
-    Component { id: lightsComponent; UI.LightsStrip { width: 500 } }
+    Component { id: lightsComponent; UI.LightsStrip { width: 500; metrics: testMetrics } }
 
     function makeVariants(n) {
         return Array.from({ length: n }, (_, i) => ({ url: "https://v" + i + ".example/", label: "version " + i }))
@@ -58,7 +62,7 @@ TestCase {
         pills.variants = makeVariants(1)
         compare(pills.height, pills.cellHeight)
         compare(pills.x + pills.width, faceItem.x)
-        compare(pills.y, faceItem.y + 16)
+        compare(pills.y, faceItem.y + testMetrics.px(16))
         compare(pills.openingTop, 0)
         compare(pills.openingHeight, pills.cellHeight)
         const view = pills.children.find(item => item instanceof ListView)
@@ -71,7 +75,7 @@ TestCase {
             compare(pills.height, Math.min(laneHeight, n * pills.cellHeight))
             verify(pills.height > 0 && pills.width > 0)
             compare(pills.x + pills.width, faceItem.x)
-            compare(pills.y, faceItem.y + 16)
+            compare(pills.y, faceItem.y + testMetrics.px(16))
         }
     }
     function test_width_stable_across_counts() {
@@ -85,7 +89,7 @@ TestCase {
         const size = pills.digitSize
         pills.variants = makeVariants(110)
         compare(pills.digitSize, size)
-        compare(size, 9)
+        compare(size, 10)
     }
     function test_density_preserves_padding() {
         pills.variants = makeVariants(6)
@@ -93,7 +97,7 @@ TestCase {
         pills.variants = makeVariants(20)
         compare(pills.cellHeight, cellHeight)
         compare(pills.height, laneHeight)
-        verify(cellHeight >= pills.digitSize + 8)
+        verify(cellHeight >= pills.digitSize + testMetrics.px(8))
     }
     function test_text_centered_in_visible_area() {
         // Inspect the real rendered delegate and typography, not a copy.
@@ -127,6 +131,7 @@ TestCase {
         compare([pills.x, pills.y, pills.width, pills.height], geometry)
         compare(pills.openingTop, pills.cellHeight * 2)
         compare(pills.openingHeight, pills.cellHeight)
+        compare(glass.railDividers, [pills.y + 22, pills.y + 44])
         const view = pills.children.find(item => item instanceof ListView)
         compare(view.itemAtIndex(2).Accessible.checked, true)
         compare(view.itemAtIndex(0).Accessible.checked, false)

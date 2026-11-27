@@ -9,19 +9,20 @@ Window {
     visible: false
     color: "transparent"
 
-    readonly property int edgePad: 8
-    readonly property int contentPad: 14
-    readonly property int railInset: 16
-    readonly property int drawerPad: 12
-    readonly property int cellWidth: 104
-    readonly property int cellHeight: 92
-    readonly property int rowSpacing: 8
+    PickerMetrics { id: pickerMetrics }
+
+    readonly property int edgePad: pickerMetrics.px(8)
+    readonly property int contentPad: pickerMetrics.px(14)
+    readonly property int railInset: pickerMetrics.px(16)
+    readonly property int drawerPad: pickerMetrics.px(12)
+    readonly property int rowSpacing: pickerMetrics.px(8)
     readonly property real widthCap: Math.floor(Math.min(.8 * Screen.width,
                                       Screen.width - 2 * (history.implicitWidth + edgePad)))
     readonly property int rowWidth: browserView.count > 0
-        ? browserView.count * cellWidth + (browserView.count - 1) * rowSpacing : 0
+        ? browserView.count * pickerMetrics.browserCellWidth + (browserView.count - 1) * rowSpacing : 0
     readonly property int faceWidth: Math.ceil(Math.min(widthCap, 2 * contentPad
-        + Math.max(192, rowWidth + 32, footer.naturalWidth + footer.dotShift,
+        + Math.max(pickerMetrics.px(192), rowWidth + pickerMetrics.browserRowClearance,
+                   footer.naturalWidth + footer.dotShift,
                    lightsShown ? lights.implicitWidth + 4 * drawerPad : 0)))
     readonly property bool queued: queue.count > 1
     readonly property bool lightsShown: lights.hasStages
@@ -128,12 +129,15 @@ Window {
 
     PickerSurface {
         id: glass
+        objectName: "picker-glass"
+        metrics: pickerMetrics
         anchors.fill: parent
         face: Qt.rect(mainFace.x, mainFace.y, mainFace.width, mainFace.height)
         topDrawer: Qt.rect(lightsDrawer.x, lightsDrawer.y, lightsDrawer.width, lightsDrawer.height)
         bottomDrawer: Qt.rect(anatomyDrawer.x, anatomyDrawer.y, anatomyDrawer.width, anatomyDrawer.height)
         rail: Qt.rect(history.x, history.y, history.width, history.height)
         railOpening: Qt.rect(history.x, history.y + history.openingTop, history.width, history.openingHeight)
+        railDividers: history.dividerOffsets.map(y => history.y + y)
         onBlurRectsChanged: backgroundEffect.setBlurRects(blurRects)
     }
 
@@ -143,13 +147,14 @@ Window {
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.bottom: mainFace.top
         width: mainFace.width - 2 * root.drawerInset
-        height: visible ? lights.implicitHeight + 2 * root.drawerPad + 3 : 0
+        height: visible ? lights.implicitHeight + 2 * root.drawerPad + pickerMetrics.drawerContactAllowance : 0
 
         LightsStrip {
             id: lights
+            metrics: pickerMetrics
             anchors.fill: parent
             anchors.margins: root.drawerPad
-            anchors.bottomMargin: root.drawerPad + 3 // visible inset excludes contact shadow
+            anchors.bottomMargin: root.drawerPad + pickerMetrics.drawerContactAllowance
             roster: pluginRoster
             trace: root.payloadTrace
             processing: queue.currentProcessing
@@ -162,13 +167,14 @@ Window {
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.top: mainFace.bottom
         width: mainFace.width - 2 * root.drawerInset
-        height: visible ? anatomy.implicitHeight + 2 * root.drawerPad + 3 : 0
+        height: visible ? anatomy.implicitHeight + 2 * root.drawerPad + pickerMetrics.drawerContactAllowance : 0
 
         DissectionPanel {
             id: anatomy
+            metrics: pickerMetrics
             anchors.fill: parent
             anchors.margins: root.drawerPad
-            anchors.topMargin: root.drawerPad + 3
+            anchors.topMargin: root.drawerPad + pickerMetrics.drawerContactAllowance
             presentedUrl: root.presentedUrl
             domainParser: urlTools
         }
@@ -190,13 +196,13 @@ Window {
 
             Item {
                 width: parent.width
-                height: browserView.count > 0 ? root.cellHeight : emptyLabel.implicitHeight
+                height: browserView.count > 0 ? pickerMetrics.browserCellHeight : emptyLabel.implicitHeight
 
                 ListView {
                     id: browserView
                     objectName: "picker-browsers"
                     anchors.centerIn: parent
-                    width: Math.min(root.rowWidth, Math.max(0, parent.width - 32))
+                    width: Math.min(root.rowWidth, Math.max(0, parent.width - pickerMetrics.browserRowClearance))
                     height: parent.height
                     orientation: ListView.Horizontal
                     interactive: contentWidth > width
@@ -209,8 +215,9 @@ Window {
                     onCountChanged: root.selectedIndex = Math.min(root.selectedIndex, Math.max(0, count - 1))
                     delegate: BrowserDelegate {
                         required property int index
-                        width: root.cellWidth
-                        height: root.cellHeight
+                        metrics: pickerMetrics
+                        width: pickerMetrics.browserCellWidth
+                        height: pickerMetrics.browserCellHeight
                         selected: index === root.selectedIndex
                         accent: root.accent
                         textStrong: root.textStrong
@@ -227,10 +234,11 @@ Window {
                     text: qsTr("No browsers found")
                     color: root.textFaint
                     font.family: "Inter"
-                    font.pixelSize: 13
+                    font.pixelSize: pickerMetrics.px(13)
                 }
 
                 QueueChrome {
+                    metrics: pickerMetrics
                     anchors.fill: parent
                     visible: root.queued
                     cursor: queue.cursor
@@ -244,7 +252,7 @@ Window {
             // queue changes the chrome, not the face or browser row geometry.
             Item {
                 width: parent.width
-                height: queueStatus.implicitHeight + 4
+                height: queueStatus.implicitHeight + pickerMetrics.px(4)
 
                 Text {
                     id: queueStatus
@@ -253,12 +261,13 @@ Window {
                     text: qsTr("%1 / %2").arg(queue.cursor + 1).arg(queue.count)
                     color: root.textSoft
                     font.family: "Inter"
-                    font.pixelSize: 10
+                    font.pixelSize: pickerMetrics.px(10)
                 }
             }
 
             TargetFooter {
                 id: footer
+                metrics: pickerMetrics
                 objectName: "picker-footer"
                 width: parent.width
                 accent: root.accent
@@ -273,11 +282,11 @@ Window {
             Text {
                 visible: text !== ""
                 width: parent.width
-                topPadding: 8
+                topPadding: pickerMetrics.px(8)
                 text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource) : "")
                 color: "#ff9292"
                 font.family: "Inter"
-                font.pixelSize: 12
+                font.pixelSize: pickerMetrics.px(12)
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 Accessible.role: Accessible.Alert
@@ -287,6 +296,7 @@ Window {
 
     VariantPills {
         id: history
+        metrics: pickerMetrics
         objectName: "picker-history"
         anchors.right: mainFace.left
         anchors.top: mainFace.top

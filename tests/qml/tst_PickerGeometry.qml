@@ -37,6 +37,58 @@ TestCase {
         return [face.width, face.height, center.x, center.y]
     }
 
+    function test_scaled_picker_and_actual_screen_cap() {
+        failOnWarning(/Binding loop detected/)
+        const original = queue.currentPayload
+        const longUrl = queue.currentRaw + "/" + "long-segment/".repeat(20) + "file.html?x=42"
+        queue.currentPayload = { original: { url: longUrl }, trace: [] }
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const face = findChild(picker.contentItem, "picker-face")
+            const tileRow = findChild(picker.contentItem, "picker-browsers")
+            const rail = findChild(picker.contentItem, "picker-history")
+            const footer = findChild(picker.contentItem, "picker-footer")
+            const glass = findChild(picker.contentItem, "picker-glass")
+            tryCompare(tileRow, "count", 1)
+            tryVerify(() => tileRow.itemAtIndex(0) !== null)
+            const tile = tileRow.itemAtIndex(0)
+            compare(face.width, Math.floor(picker.screen.width * .8))
+            verify(footer.collapsed)
+            compare(footer.presentedUrl, longUrl)
+            const content = tile.children.find(item => item instanceof Column)
+            const icon = content.children.find(item => item instanceof Rectangle)
+            const label = content.children.find(item => item instanceof Text)
+            const hit = tile.children.find(item => item instanceof MouseArea)
+            verify(icon && label && hit)
+            compare(icon.width, 62)
+            compare(label.font.pixelSize, 14)
+            compare([hit.width, hit.height], [114, 101])
+            compare(footer.fontPx, 14)
+            compare(rail.cellHeight, 22)
+            compare(rail.openingHeight, rail.cellHeight)
+            compare(rail.x + rail.width, face.x)
+            compare(glass.face, Qt.rect(face.x, face.y, face.width, face.height))
+            compare(glass.rail, Qt.rect(rail.x, rail.y, rail.width, rail.height))
+            // The rail shoulder can clamp the top-left radius; the
+            // unobstructed top-right corner measures the scaled radius.
+            const topRightStart = glass.silhouette.find(p => p.y === face.y
+                && p.x > face.x + face.width - 20)
+            verify(topRightStart)
+            fuzzyCompare(face.x + face.width - topRightStart.x, 13.2, 0.001)
+            verify(glass.blurRects.some(r => r.x === rail.x && r.width === face.width + rail.width))
+            const copy = footer.children.find(item => item.Accessible.name === "Copy target")
+            const copyHit = copy.children.find(item => item instanceof MouseArea)
+            verify(copyHit)
+            const left = copyHit.mapToItem(face, 0, 0).x
+            const right = copyHit.mapToItem(face, copyHit.width, 0).x
+            compare(copyHit.width, 30)
+            verify(left >= 0 && face.width - right >= 9)
+        } finally {
+            queue.currentPayload = original
+        }
+    }
+
     function test_queue_and_drawer_preserve_face_and_browser_row() {
         const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
         verify(picker)

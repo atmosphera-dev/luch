@@ -6,6 +6,7 @@ import QtQuick.Shapes
 Item {
     id: chrome
 
+    required property PickerMetrics metrics
     required property int cursor
     required property int count
     required property color ink
@@ -17,9 +18,9 @@ Item {
             id: arrow
             required property int modelData
             readonly property bool back: modelData < 0
-            width: 16
-            height: 24
-            radius: 6
+            width: chrome.metrics.px(16)
+            height: chrome.metrics.px(24)
+            radius: chrome.metrics.length(6)
             anchors.left: back ? chrome.left : undefined
             anchors.right: back ? undefined : chrome.right
             anchors.verticalCenter: parent.verticalCenter
@@ -31,19 +32,20 @@ Item {
             Accessible.onPressAction: if (enabled) chrome.moveRequested(modelData)
 
             Shape {
+                id: chevron
                 anchors.centerIn: parent
-                width: 4
-                height: 10
+                width: chrome.metrics.length(4)
+                height: chrome.metrics.length(10)
                 ShapePath {
                     fillColor: "transparent"
                     strokeColor: chrome.ink
-                    strokeWidth: 1.25
+                    strokeWidth: chrome.metrics.length(1.25)
                     capStyle: ShapePath.RoundCap
                     joinStyle: ShapePath.RoundJoin
-                    startX: arrow.back ? 4 : 0
+                    startX: arrow.back ? chevron.width : 0
                     startY: 0
-                    PathLine { x: arrow.back ? 0 : 4; y: 5 }
-                    PathLine { x: arrow.back ? 4 : 0; y: 10 }
+                    PathLine { x: arrow.back ? 0 : chevron.width; y: chevron.height / 2 }
+                    PathLine { x: arrow.back ? chevron.width : 0; y: chevron.height }
                 }
             }
 

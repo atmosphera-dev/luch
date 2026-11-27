@@ -14,6 +14,7 @@ import QtQuick.Effects
 // the roster, the current trace, and dispatch events.
 Item {
     id: lightsStrip
+    required property PickerMetrics metrics
 
     // [{id, title, phase, inet, enabled, loaded}] in chain order
     property var roster: []
@@ -26,13 +27,13 @@ Item {
         function (plugin) { return plugin.loaded === true })
     readonly property bool hasStages: chain.length > 0
 
-    readonly property real lightSize: 12
-    readonly property real labelGap: 5
-    readonly property int fontPx: 9
+    readonly property int lightSize: metrics.px(12)
+    readonly property int labelGap: metrics.px(5)
+    readonly property int fontPx: metrics.px(9)
     // Conservative natural slot width — used for implicit sizing when
     // the parent lets us choose our own width. Kept tight so a long
     // roster doesn't balloon the drawer.
-    readonly property real slotMin: 72
+    readonly property int slotMin: metrics.px(72)
 
     // Clusters spread evenly across the given width (equal slots); the
     // implicit width covers every slot at its natural minimum.
@@ -192,7 +193,7 @@ Item {
                         source: bloom
                         blurEnabled: true
                         blur: 1.0
-                        blurMax: 10
+                        blurMax: lightsStrip.metrics.px(10)
                         blurMultiplier: 0
                         opacity: gel.opacity * cluster.glowLevel
                     }
@@ -234,7 +235,7 @@ Item {
                                     0.65)
                             }
                         }
-                        border.width: 1
+                        border.width: lightsStrip.metrics.px(1)
                         border.color: Qt.alpha(Qt.darker(lightRow.baseColor, 2.0), 0.75)
 
                         Rectangle {
@@ -311,7 +312,7 @@ Item {
                            ? "#94a3b8" : "#cbd5e1"
                     font.family: "Luch Labels"
                     font.pixelSize: lightsStrip.fontPx
-                    width: parent.width - 6
+                    width: parent.width - lightsStrip.metrics.px(6)
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                 }

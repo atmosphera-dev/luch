@@ -6,18 +6,29 @@ import QtQuick
 // the rail exposes the geometry of the visible selection opening.
 Item {
     id: history
+    required property PickerMetrics metrics
 
     property var variants: []
     property int selection: 0
     property real maxHeight: 0
     signal selectRequested(int index)
 
-    readonly property int cellHeight: 20
-    readonly property int digitSize: 9
-    readonly property int padH: 5
+    readonly property int cellHeight: metrics.px(20)
+    readonly property int digitSize: metrics.px(9)
+    readonly property int padH: metrics.px(5)
     readonly property real openingTop: Math.max(0, Math.round(selection * cellHeight - list.contentY))
     readonly property real openingHeight: Math.max(0, Math.min(height,
         Math.round((selection + 1) * cellHeight - list.contentY)) - openingTop)
+    readonly property var dividerOffsets: {
+        const dividers = []
+        const first = Math.max(1, Math.ceil(list.contentY / cellHeight))
+        for (let i = first; i < variants.length; ++i) {
+            const y = Math.round(i * cellHeight - list.contentY)
+            if (y >= height) break
+            if (y > 0) dividers.push(y)
+        }
+        return dividers
+    }
 
     // At least two digits from the start so typical histories do not
     // resize the window as stages land. More digits remain readable.
@@ -62,18 +73,10 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: 2
-                radius: 3
+                anchors.margins: history.metrics.px(2)
+                radius: history.metrics.length(3)
                 visible: mouse.containsMouse
                 color: mouse.pressed ? "#33ffffff" : "#14ffffff"
-            }
-
-            Rectangle {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: 1
-                visible: cell.index < history.variants.length - 1
-                color: "#24f0f1f1"
             }
 
             Text {

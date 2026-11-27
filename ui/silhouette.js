@@ -3,10 +3,11 @@
 // Clockwise orthogonal outline with rounded convex and concave corners.
 // The same flattened quarter circles feed both the antialiased paint path
 // and the conservative integer scan converter below.
-function outline(face, top, bottom, rail) {
+function outline(face, top, bottom, rail, metrics) {
     const points = []
     const l = face.x, r = l + face.width, t = face.y, b = t + face.height
-    const c = 12, d = 10, j = 2.5, s = 5
+    const c = metrics.faceRadius, d = metrics.drawerRadius
+    const j = metrics.joinRadius, s = metrics.railRadius
     const add = (x, y, radius) => points.push({ x: x, y: y, radius: radius })
     add(l, t, c)
     if (top.height > 0) {

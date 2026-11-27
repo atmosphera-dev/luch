@@ -83,6 +83,7 @@ qt_add_qml_module(luch
         ui/DissectionPanel.qml
         ui/LightsStrip.qml
         ui/Main.qml
+        ui/PickerMetrics.qml
         ui/PickerSurface.qml
         ui/QueueChrome.qml
         ui/TargetFooter.qml

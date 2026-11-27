@@ -4,6 +4,7 @@ import "decompose.js" as Decompose
 
 Item {
     id: footer
+    required property PickerMetrics metrics
 
     property color accent
     property color textStrong
@@ -17,18 +18,20 @@ Item {
 
     readonly property var parts: Decompose.decompose(presentedUrl)
 
-    readonly property int dotSize: 6
+    readonly property int dotSize: metrics.px(6)
+    readonly property int dotGap: metrics.px(8)
 
-    readonly property int copyGlyphSize: 16
-    readonly property int copyPadding: 5
-    readonly property int copyGap: 8 + copyPadding
-    readonly property int fontPx: 13
+    readonly property int copyGlyphSize: metrics.px(16)
+    readonly property int copyPadding: metrics.px(5)
+    readonly property int copyGap: metrics.px(8) + copyPadding
+    readonly property int fontPx: metrics.px(13)
 
     // The leading verdict indicator shifts the URL right so the dot
     // sits INSIDE the panel's content frame, not in its padding.
-    readonly property int dotShift: verdict !== "" ? dotSize + 8 : 0
+    readonly property int dotShift: verdict !== "" ? dotSize + dotGap : 0
 
-    readonly property real naturalMiddleWidth: Math.ceil(middleMetrics.advanceWidth)
+    readonly property font urlFont: Qt.font({ family: "JetBrains Mono", pixelSize: fontPx })
+    readonly property real naturalMiddleWidth: Math.ceil(intrinsicMiddle.advanceWidth)
     readonly property real naturalWidth: schemeText.implicitWidth
         + hostText.implicitWidth + naturalMiddleWidth
         + tailText.implicitWidth + copyControl.width + copyGap + 1
@@ -40,13 +43,21 @@ Item {
 
     TextMetrics {
         id: ellipsisWidth
-        font: midText.font
+        font: footer.urlFont
         text: "…"
+    }
+
+    // Face sizing measures the original glyphs without reading any of the
+    // constrained line's state. Elision consumes the width, never supplies it.
+    TextMetrics {
+        id: intrinsicMiddle
+        font: footer.urlFont
+        text: footer.parts.middle
     }
 
     TextMetrics {
         id: middleMetrics
-        font: midText.font
+        font: footer.urlFont
         text: footer.parts.middle
         elide: Text.ElideMiddle
         elideWidth: Math.floor(Math.max(0, footer.midAvail))
@@ -98,8 +109,7 @@ Item {
             text: footer.parts.scheme
             visible: footer.parts.scheme !== ""
             color: footer.textFaint
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
+            font: footer.urlFont
         }
 
         Text {
@@ -108,8 +118,7 @@ Item {
             text: footer.parts.hostOrDir
             visible: footer.parts.hostOrDir !== ""
             color: footer.textStrong
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
+            font: footer.urlFont
             width: footer.wrapping
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth
@@ -124,8 +133,7 @@ Item {
             text: footer.collapsed ? middleMetrics.elidedText : footer.parts.middle
             visible: footer.parts.middle !== ""
             color: footer.textFaint
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
+            font: footer.urlFont
             width: footer.wrapping
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth
@@ -138,8 +146,7 @@ Item {
             text: footer.parts.tail
             visible: footer.parts.tail !== ""
             color: footer.textFaint
-            font.family: "JetBrains Mono"
-            font.pixelSize: footer.fontPx
+            font: footer.urlFont
             width: footer.wrapping
                    ? Math.min(implicitWidth, segFlow.width)
                    : implicitWidth
@@ -158,7 +165,7 @@ Item {
         height: footer.dotSize
         radius: footer.dotSize / 2
         anchors.right: segFlow.left
-        anchors.rightMargin: 8
+        anchors.rightMargin: footer.dotGap
         anchors.verticalCenter: parent.verticalCenter
         color: footer.verdict === "red" ? "#f87171" : "#fbbf24"
 
@@ -197,7 +204,7 @@ Item {
 
         Rectangle {
             anchors.fill: copyMouse
-            radius: 8
+            radius: footer.metrics.length(8)
             color: copyMouse.pressed ? Qt.alpha(footer.accent, 0.3)
                  : copyMouse.containsMouse ? "#26f2f4f6"
                  : "transparent"
@@ -215,8 +222,8 @@ Item {
 
         Item {
             anchors.centerIn: parent
-            width: 15
-            height: 17
+            width: footer.metrics.px(15)
+            height: footer.metrics.px(17)
             visible: !copyIcon.found
 
             property color glyphColor: copyMouse.pressed
@@ -226,23 +233,23 @@ Item {
 
             Rectangle {
                 x: 0
-                y: 4
-                width: 10
-                height: 12
-                radius: 2
+                y: footer.metrics.px(4)
+                width: footer.metrics.px(10)
+                height: footer.metrics.px(12)
+                radius: footer.metrics.length(2)
                 color: "transparent"
-                border.width: 1.5
+                border.width: footer.metrics.length(1.5)
                 border.color: Qt.alpha(parent.glyphColor, 0.45)
             }
 
             Rectangle {
-                x: 4
+                x: footer.metrics.px(4)
                 y: 0
-                width: 10
-                height: 12
-                radius: 2
+                width: footer.metrics.px(10)
+                height: footer.metrics.px(12)
+                radius: footer.metrics.length(2)
                 color: "transparent"
-                border.width: 1.5
+                border.width: footer.metrics.length(1.5)
                 border.color: parent.glyphColor
             }
         }

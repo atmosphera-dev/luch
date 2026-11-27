@@ -15,6 +15,7 @@ import "decompose.js" as Decompose
 // Inputs only: the presented URL and the domain parser.
 Item {
     id: dissection
+    required property PickerMetrics metrics
 
     property string presentedUrl: ""
     required property var domainParser
@@ -70,10 +71,10 @@ Item {
           dim: dissection.fragmentAbsent }
     ]
 
-    readonly property int fontPx: 11
-    readonly property int rowHeight: 16
-    readonly property int rowGap: 14     // common label/value gutter
-    readonly property int minLabelCol: 56
+    readonly property int fontPx: metrics.px(11)
+    readonly property int rowHeight: metrics.px(16)
+    readonly property int rowGap: metrics.px(14) // common label/value gutter
+    readonly property int minLabelCol: metrics.px(56)
     readonly property int labelCol: Math.max(minLabelCol, Math.round(width * .37))
     readonly property int rowPad: 0   // the drawer's frame is the padding
     // Content width when the parent gives us the drawer's inner width —
@@ -82,7 +83,7 @@ Item {
 
     // The drawer is geometry-driven and never sizes from this; the
     // standalone natural width must not itself depend on the assigned width.
-    implicitWidth: 2 * rowPad + minLabelCol + rowGap + 340
+    implicitWidth: 2 * rowPad + minLabelCol + rowGap + metrics.px(340)
     implicitHeight: rows.implicitHeight
 
     Accessible.role: Accessible.StaticText
@@ -103,7 +104,7 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: dissection.rowPad
         anchors.bottom: parent.bottom
-        spacing: 2
+        spacing: dissection.metrics.px(2)
 
         Repeater {
             model: dissection.rows
