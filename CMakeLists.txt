@@ -164,6 +164,8 @@ target_link_libraries(luch-plugin-brave-clean-url PRIVATE
 install(TARGETS luch RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY assets/lists/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/lists")
+install(FILES contrib/niri/luch-picker.kdl
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/niri/")
 install(FILES src/pluginapi/luchaugmenter.h
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/luch")
 install(TARGETS luch-plugin-debounce luch-plugin-brave-clean-url

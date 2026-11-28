@@ -15,8 +15,8 @@ Canvas {
     readonly property var silhouette: Silhouette.outline(face, topDrawer, bottomDrawer, rail, metrics)
     readonly property var blurRects: Silhouette.blurRects(silhouette)
     // Neutral smoke. Broad warm light comes from the compositor backdrop.
-    readonly property color smoke: Qt.rgba(76/255, 76/255, 76/255, .52)
-    readonly property color railSmoke: Qt.rgba(36/255, 35/255, 33/255, .50)
+    readonly property color smoke: Qt.rgba(64/255, 64/255, 64/255, .40)
+    readonly property color railSmoke: Qt.rgba(38/255, 38/255, 38/255, .46)
     readonly property real rimWidth: metrics.length(1)
     readonly property real contactReach: metrics.length(5)
     readonly property color lipLight: Qt.rgba(.94, .94, .94, .18)

@@ -80,6 +80,21 @@ truncated; long paths collapse to ` … ` and wrap).
 Exit codes: `0` a browser was launched or the target was copied, `1`
 dismissed without launching, `2` the target was not routable.
 
+### Optional niri frost
+
+By default niri blurs the wallpaper behind the picker. To let the blurred
+windows behind it show through and tone down the backdrop color, add this
+line at the top level of your niri config:
+
+```kdl
+include optional=true "/usr/share/luch/niri/luch-picker.kdl"
+```
+
+For a custom prefix, use the installed path (for example,
+`/usr/local/share/luch/niri/luch-picker.kdl`). The rule only affects the Luch
+picker and does not force blur on. Remove the include line to use your normal
+niri settings again.
+
 ## Config
 
 `~/.config/luch/config.json` (honors `XDG_CONFIG_HOME`), created with
