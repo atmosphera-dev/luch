@@ -30,16 +30,23 @@ public:
     // surface-local coordinates — the translucent areas of the picker
     // (main panel + any open drawers). Asynchronous: the latest staged
     // region is marshalled inside the next synchronization and the
-    // compositor applies it with that frame's surface commit
-    // (double-buffered server-side). An empty list clears the effect.
+    // next Qt-owned surface commit applies it (double-buffered server-side).
+    // That surface's frame callback schedules one confirmation send, and
+    // native surface replacement replays the current region. An empty list
+    // clears the effect.
     Q_INVOKABLE void setBlurRects(const QVariantList &rects);
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void attachNativeWindow();
+    void detachNativeWindow();
+    void nativeSurfaceCreated();
+    void dropSurface();
+    void cancelFrameCallback();
 
     // GUI-side: request a frame so the staged region reaches a
     // synchronization point. Called only on desired-state/readiness
-    // changes — never per frame.
+    // changes or to carry a confirmation, never per frame.
     void scheduleSync();
     // Render-side, inside afterSynchronizing (DirectConnection, GUI
     // blocked): marshal the latest staged region if still pending.

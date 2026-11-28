@@ -2,10 +2,10 @@
 // against a real layer-shell surface and asserts scheduling/order:
 // every staged region revision must be submitted inside a
 // synchronization that started after the staging call, and followed by
-// a Qt-owned frame (swap ⇒ buffer commit) — without the fixture forcing
-// repaints. It does not judge visible compositor blur.
+// a Qt-owned frame (swap => buffer commit), then confirmed in a newer
+// sync after the surface callback. It does not judge visible blur.
 //
-//   blur-sync-probe --scenario startup|idle|resize
+//   blur-sync-probe --scenario startup|idle|resize|recreate
 //
 // Exit: 0 = all checks passed; 1 = a check failed or hit its bounded
 // timeout. The decisive scenario is `idle`: after rendering settles,
@@ -57,6 +57,11 @@ struct BlurTrace
     // probe counts, so the two numberings are directly comparable.
     std::atomic<quint64> submitSyncSeq { 0 };
     std::atomic<quint64> submitFrameSwappedSeq { 0 };
+    std::atomic<quint64> appliedRev { 0 };
+    std::atomic<quint64> confirmRev { 0 };
+    std::atomic<quint64> confirmSyncSeq { 0 };
+    std::atomic<quint64> confirmFrameSwappedSeq { 0 };
+    std::atomic<quint64> confirmCount { 0 };
 };
 
 BlurTrace g_trace;
@@ -70,15 +75,32 @@ void probeMessageHandler(QtMsgType, const QMessageLogContext &context,
         static const QRegularExpression submitRe(
             QStringLiteral("^submit rev (\\d+) surface \\S+ rects \\d+ "
                            "frameSwappedSeq (\\d+) syncSeq (\\d+)"));
+        static const QRegularExpression appliedRe(
+            QStringLiteral("^frame done rev (\\d+)"));
+        static const QRegularExpression confirmRe(
+            QStringLiteral("^confirm rev (\\d+) surface \\S+ rects \\d+ "
+                           "frameSwappedSeq (\\d+) syncSeq (\\d+)"));
         const auto stage = stageRe.match(msg);
         if (stage.hasMatch())
             g_trace.stageRev.store(stage.captured(1).toULongLong());
         const auto submit = submitRe.match(msg);
         if (submit.hasMatch()) {
+            g_trace.appliedRev.store(0);
             g_trace.submitRev.store(submit.captured(1).toULongLong());
             g_trace.submitFrameSwappedSeq.store(
                 submit.captured(2).toULongLong());
             g_trace.submitSyncSeq.store(submit.captured(3).toULongLong());
+        }
+        const auto applied = appliedRe.match(msg);
+        if (applied.hasMatch())
+            g_trace.appliedRev.store(applied.captured(1).toULongLong());
+        const auto confirm = confirmRe.match(msg);
+        if (confirm.hasMatch()) {
+            const auto rev = confirm.captured(1).toULongLong();
+            g_trace.confirmRev.store(g_trace.appliedRev.load() == rev ? rev : 0);
+            g_trace.confirmFrameSwappedSeq.store(confirm.captured(2).toULongLong());
+            g_trace.confirmSyncSeq.store(confirm.captured(3).toULongLong());
+            g_trace.confirmCount.fetch_add(1);
         }
     }
     // Make transcript evidence independent of Qt's system log sink.
@@ -210,18 +232,30 @@ private:
             && m_frames.load() > frames0;
     }
 
+    bool confirmedAndCommitted(quint64 rev, quint64 sync0, quint64 frames0,
+                               quint64 expectedConfirmCount) const
+    {
+        return submittedInNewSyncAndCommitted(rev, sync0, frames0)
+            && g_trace.confirmRev.load() == rev
+            && g_trace.confirmSyncSeq.load() > g_trace.submitSyncSeq.load()
+            && m_frames.load() > g_trace.confirmFrameSwappedSeq.load()
+            && g_trace.confirmCount.load() == expectedConfirmCount;
+    }
+
     void runStartupPhase()
     {
-        await(QStringLiteral("startup: A submitted inside a sync and committed"),
-              [this] { return submittedInNewSyncAndCommitted(1, 0, 0); },
+        await(QStringLiteral("startup: A submitted, confirmed and committed"),
+              [this] { return confirmedAndCommitted(1, 0, 0, 1); },
               15000,
               [this] {
                   if (m_scenario == QStringLiteral("startup")) {
                       pass();
                       return;
                   }
-                  if (m_scenario == QStringLiteral("idle"))
-                      runIdlePhase();
+                   if (m_scenario == QStringLiteral("idle"))
+                       runIdlePhase();
+                   else if (m_scenario == QStringLiteral("recreate"))
+                       runRecreatePhase();
                   else
                       runResizePhase();
               },
@@ -250,7 +284,7 @@ private:
             m_effect->setBlurRects(rectB());
             await(QStringLiteral("idle: B submitted in a NEW sync and committed"),
                   [this, sync0, frames0] {
-                      return submittedInNewSyncAndCommitted(2, sync0, frames0);
+                      return confirmedAndCommitted(2, sync0, frames0, 2);
                   },
                   5000, [this] { pass(); });
         });
@@ -283,11 +317,29 @@ private:
                       await(QStringLiteral("resize: new region submitted in a "
                                            "NEW sync and committed"),
                             [this, sync0, frames0] {
-                                return submittedInNewSyncAndCommitted(
-                                    2, sync0, frames0);
+                                 return confirmedAndCommitted(2, sync0, frames0, 2);
                             },
                             5000, [this] { pass(); });
                   });
+        });
+    }
+
+    void runRecreatePhase()
+    {
+        awaitIdle(QStringLiteral("recreate: startup rendering settled"), [this] {
+            const auto sync0 = m_syncs.load();
+            const auto frames0 = m_frames.load();
+            qCInfo(lcProbe) << "probe: recreating without staging a new region";
+            m_window->hide();
+            // Hide/show alone can retain the same wl_surface on Qt Wayland.
+            m_window->destroy();
+            m_window->show();
+            await(QStringLiteral("recreate: original region replayed and confirmed"),
+                  [this, sync0, frames0] {
+                      return g_trace.stageRev.load() == 1
+                          && confirmedAndCommitted(1, sync0, frames0, 2);
+                  },
+                  5000, [this] { pass(); });
         });
     }
 
@@ -345,11 +397,11 @@ int main(int argc, char *argv[])
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        QStringLiteral("blur-sync scheduling probe (startup|idle|resize)"));
+        QStringLiteral("blur-sync scheduling probe (startup|idle|resize|recreate)"));
     parser.addHelpOption();
     const QCommandLineOption scenarioOption(
         QStringLiteral("scenario"),
-        QStringLiteral("Which transition to exercise: startup, idle, resize."),
+        QStringLiteral("Which transition: startup, idle, resize, recreate."),
         QStringLiteral("name"), QStringLiteral("idle"));
     parser.addOption(scenarioOption);
     parser.process(app);
@@ -357,7 +409,8 @@ int main(int argc, char *argv[])
     const QString scenario = parser.value(scenarioOption);
     if (scenario != QStringLiteral("startup")
         && scenario != QStringLiteral("idle")
-        && scenario != QStringLiteral("resize")) {
+        && scenario != QStringLiteral("resize")
+        && scenario != QStringLiteral("recreate")) {
         qCritical() << "unknown scenario:" << scenario;
         return 2;
     }

@@ -13,6 +13,9 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Quick WaylandClient
                                             WaylandScannerTools)
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS GuiPrivate)
+endif()
 find_package(LayerShellQt REQUIRED)
 find_package(WaylandScanner REQUIRED)
 find_path(WAYLAND_PROTOCOLS_BGFX_PATH
@@ -35,14 +38,10 @@ qt6_generate_wayland_protocol_client_sources(blur-sync-probe
 
 target_include_directories(blur-sync-probe PRIVATE
     ${LUCH_ROOT}/src ${CMAKE_CURRENT_BINARY_DIR})
-# qpa native-interface headers (wl_surface access) — same versioned
-# private include tree the root target uses.
-target_include_directories(blur-sync-probe PRIVATE
-    "${Qt6Gui_DIR}/../../../include/qt6/QtGui/${Qt6Gui_VERSION}")
-
 target_link_libraries(blur-sync-probe PRIVATE
     Qt6::Core
     Qt6::Gui
+    Qt6::GuiPrivate
     Qt6::Quick
     Qt6::WaylandClient
     LayerShellQt::Interface

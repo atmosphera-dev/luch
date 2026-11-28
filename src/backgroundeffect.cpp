@@ -6,7 +6,7 @@
 #include <QPlatformSurfaceEvent>
 #include <QThread>
 #include <QtGui/qguiapplication_platform.h>
-#include <QtGui/qpa/qplatformnativeinterface.h>
+#include <QtGui/qpa/qplatformwindow_p.h>
 #include <QQuickWindow>
 #include <QVariantMap>
 #include <qwayland-ext-background-effect-v1.h>
@@ -23,6 +23,8 @@
 Q_LOGGING_CATEGORY(lcBlur, "luch.blur")
 
 namespace {
+
+using WaylandWindow = QNativeInterface::Private::QWaylandWindow;
 
 class EffectManager
     : public QtWayland::ext_background_effect_manager_v1
@@ -47,19 +49,19 @@ struct BackgroundEffect::Private
 {
     EffectManager manager;
     QtWayland::ext_background_effect_surface_v1 effect;
+    wl_display *display = nullptr;
+    wl_registry *registry = nullptr;
     wl_compositor *compositor = nullptr;
-    bool effectCreated = false;
-    // The surface the effect was created on — a different surface at
-    // submission time means native surface replacement, which this
-    // experiment does not handle (logged, never submitted to stale).
-    wl_surface *effectSurface = nullptr;
     QPointer<QWindow> window;
-    // Latest staged desired region. "Pending" == desiredRev !=
-    // submittedRev; missing prerequisites never clear it — a staged
-    // revision survives until it is marshalled ("sent" ≠ displayed).
+    QPointer<WaylandWindow> nativeWindow;
+    wl_surface *surface = nullptr;
+    // Desired state survives native surface replacement. Everything below
+    // submittedRev (including the callback) belongs to the current surface.
     QVariantList pendingRects;
     quint64 desiredRev = 0;
     quint64 submittedRev = 0;
+    wl_callback *frameCallback = nullptr;
+    bool confirmationDue = false;
     // Registry-listener readiness hook (GUI thread), set by the ctor.
     std::function<void()> onPrerequisite;
     // blur-sync diagnostics: frame counters for the two frame hooks.
@@ -81,8 +83,9 @@ BackgroundEffect::BackgroundEffect(QObject *parent)
     d->manager.onCapabilities = [this] { scheduleSync(); };
     d->onPrerequisite = [this] { scheduleSync(); };
 
-    wl_registry *registry = wl_display_get_registry(waylandApp->display());
-    if (!registry)
+    d->display = waylandApp->display();
+    d->registry = wl_display_get_registry(d->display);
+    if (!d->registry)
         return;
     static const wl_registry_listener listener = {
         [](void *data, wl_registry *registry, uint32_t name,
@@ -104,7 +107,7 @@ BackgroundEffect::BackgroundEffect(QObject *parent)
         },
         [](void *, wl_registry *, uint32_t) {},
     };
-    wl_registry_add_listener(registry, &listener, d);
+    wl_registry_add_listener(d->registry, &listener, d);
 }
 
 BackgroundEffect::~BackgroundEffect()
@@ -114,14 +117,13 @@ BackgroundEffect::~BackgroundEffect()
     // disconnect would run only after d is gone.) The direct callback
     // cannot be in flight while this GUI-thread destructor runs: it
     // only executes while the GUI is blocked at the sync boundary.
-    if (d->window) {
-        d->window->removeEventFilter(this);
-        d->window->disconnect(this);
-    }
-    if (d->effectCreated)
-        d->effect.destroy();
+    setWindow(nullptr);
     if (d->manager.isInitialized())
         d->manager.destroy();
+    if (d->compositor)
+        wl_compositor_destroy(d->compositor);
+    if (d->registry)
+        wl_registry_destroy(d->registry);
     delete d;
 }
 
@@ -133,6 +135,7 @@ void BackgroundEffect::setWindow(QWindow *window)
         d->window->removeEventFilter(this);
         d->window->disconnect(this); // drop every hook on reassignment
     }
+    detachNativeWindow();
     d->window = window;
     if (!window)
         return;
@@ -162,10 +165,7 @@ void BackgroundEffect::setWindow(QWindow *window)
                             << "thread" << QThread::currentThread();
         });
     }
-    // A region staged before setWindow (or before reassignment) still
-    // needs its frame.
-    if (d->desiredRev != d->submittedRev)
-        scheduleSync();
+    attachNativeWindow();
 }
 
 void BackgroundEffect::setBlurRects(const QVariantList &rects)
@@ -183,64 +183,90 @@ bool BackgroundEffect::eventFilter(QObject *watched, QEvent *event)
         auto *surfaceEvent = static_cast<QPlatformSurfaceEvent *>(event);
         if (surfaceEvent->surfaceEventType()
             == QPlatformSurfaceEvent::SurfaceCreated) {
-            qCDebug(lcBlur) << "platform surface created";
-            scheduleSync(); // surface ready — staged region can go
+            attachNativeWindow();
         } else {
-            qCWarning(lcBlur)
-                << "platform surface destroyed; a created effect may now"
-                   " be stale (surface-lifetime handling is out of scope"
-                   " for the sync experiment)";
+            detachNativeWindow();
         }
     }
     return QObject::eventFilter(watched, event);
+}
+
+void BackgroundEffect::attachNativeWindow()
+{
+    if (!d->display || !d->window)
+        return;
+    auto *native = d->window->nativeInterface<WaylandWindow>();
+    if (!native || native == d->nativeWindow)
+        return;
+
+    // QPlatformSurfaceEvent tracks the QPlatformWindow. Qt Wayland also
+    // recreates wl_surface inside that same window (e.g. on a role change).
+    // Follow its native signals as Quickshell's BackgroundEffect does.
+    detachNativeWindow();
+    d->nativeWindow = native;
+    connect(native, &WaylandWindow::surfaceCreated, this,
+            &BackgroundEffect::nativeSurfaceCreated);
+    connect(native, &WaylandWindow::surfaceDestroyed, this,
+            &BackgroundEffect::dropSurface);
+    nativeSurfaceCreated(); // Qt creates the initial wl_surface before our hook
+}
+
+void BackgroundEffect::detachNativeWindow()
+{
+    if (d->nativeWindow)
+        d->nativeWindow->disconnect(this);
+    d->nativeWindow = nullptr;
+    dropSurface();
+}
+
+void BackgroundEffect::nativeSurfaceCreated()
+{
+    d->surface = d->nativeWindow->surface();
+    if (d->surface && d->desiredRev) {
+        qCDebug(lcBlur) << "replay rev" << d->desiredRev << "surface"
+                        << static_cast<const void *>(d->surface);
+        scheduleSync();
+    }
+}
+
+void BackgroundEffect::dropSurface()
+{
+    cancelFrameCallback();
+    // This destroys only the effect proxy, not the (potentially dead)
+    // wl_surface it was attached to.
+    if (d->effect.isInitialized())
+        d->effect.destroy();
+    d->surface = nullptr;
+    d->submittedRev = 0;
+    d->confirmationDue = false;
+}
+
+void BackgroundEffect::cancelFrameCallback()
+{
+    if (d->frameCallback)
+        wl_callback_destroy(d->frameCallback);
+    d->frameCallback = nullptr;
 }
 
 void BackgroundEffect::scheduleSync()
 {
     // Ask Qt Quick for a frame; the staged region rides that frame's
     // synchronization and Qt/EGL owns the resulting surface commit.
-    // Never called per-frame — only on desired-state/readiness changes.
+    // Only on desired-state/readiness changes and the one-shot frame callback.
     if (auto *quick = qobject_cast<QQuickWindow *>(d->window))
         quick->update();
 }
 
 void BackgroundEffect::submitPending()
 {
-    if (d->desiredRev == d->submittedRev || !d->window)
-        return;
-
-    auto *waylandApp =
-        qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (!waylandApp || !waylandApp->display())
-        return; // stays pending — plain-alpha fallback
-
-    if (!d->manager.isInitialized() || !d->manager.blurCapable
-        || !d->compositor)
+    const bool initial = d->desiredRev != d->submittedRev;
+    if ((!initial && !d->confirmationDue) || !d->surface
+        || !d->manager.blurCapable || !d->compositor)
         return; // protocol/capability not ready — stays pending;
                 // readiness events schedule their own update
 
-    auto *nativeInterface = QGuiApplication::platformNativeInterface();
-    auto *surface = nativeInterface
-        ? static_cast<wl_surface *>(nativeInterface->nativeResourceForWindow(
-              QByteArrayLiteral("surface"), d->window))
-        : nullptr;
-    if (!surface)
-        return; // not created yet — stays pending; SurfaceCreated
-                // schedules the next sync
-
-    if (d->effectCreated && surface != d->effectSurface) {
-        qCWarning(lcBlur) << "native surface replaced"
-                          << static_cast<const void *>(d->effectSurface)
-                          << "->" << static_cast<const void *>(surface)
-                          << "- not submitting to a stale effect";
-        return; // stays pending; replacement is a separate design step
-    }
-
-    if (!d->effectCreated) {
-        d->effect.init(d->manager.get_background_effect(surface));
-        d->effectCreated = true;
-        d->effectSurface = surface;
-    }
+    if (!d->effect.isInitialized())
+        d->effect.init(d->manager.get_background_effect(d->surface));
 
     wl_region *region = wl_compositor_create_region(d->compositor);
     if (!region)
@@ -259,11 +285,38 @@ void BackgroundEffect::submitPending()
     // machinery (animations freeze); Qt/EGL commits at endFrame.
     d->effect.set_blur_region(region);
     wl_region_destroy(region);
-    wl_display_flush(waylandApp->display());
 
     d->submittedRev = d->desiredRev;
-    qCDebug(lcBlur) << "submit rev" << d->submittedRev << "surface"
-                    << static_cast<const void *>(surface) << "rects"
+    d->confirmationDue = false;
+    if (initial) {
+        // A newer revision supersedes the previous callback. A wl_surface.frame
+        // request takes effect on the next commit of this surface; done is
+        // later than application of that commit, unlike Qt's frameSwapped.
+        cancelFrameCallback();
+        static const wl_callback_listener listener = {
+            [](void *data, wl_callback *, uint32_t) {
+                auto *self = static_cast<BackgroundEffect *>(data);
+                self->cancelFrameCallback();
+                auto *state = self->d;
+                if (state->submittedRev != state->desiredRev)
+                    return;
+                qCDebug(lcBlur) << "frame done rev" << state->submittedRev
+                                << "surface" << static_cast<const void *>(state->surface);
+                state->confirmationDue = true;
+                self->scheduleSync();
+            },
+        };
+        // Inherit the wl_surface's GUI event queue, not Qt's separate frame
+        // queue. Dispatch is therefore excluded by the afterSynchronizing lock.
+        d->frameCallback = wl_surface_frame(d->surface);
+        if (d->frameCallback)
+            wl_callback_add_listener(d->frameCallback, &listener, this);
+    }
+    wl_display_flush(d->display);
+
+    qCDebug(lcBlur) << (initial ? "submit rev" : "confirm rev")
+                    << d->submittedRev << "surface"
+                    << static_cast<const void *>(d->surface) << "rects"
                     << d->pendingRects.size()
                     << "frameSwappedSeq" << d->frameSwappedSeq
                     << "syncSeq" << d->syncSeq
