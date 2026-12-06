@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../ui" as UI
 import "../../ui/silhouette.js" as Silhouette
+import "../../ui/pickerMaterial.js" as Material
 
 TestCase {
     id: fixture
@@ -20,6 +21,7 @@ TestCase {
         id: stage
         anchors.fill: parent
 
+        Rectangle { anchors.fill: parent; color: "white" }
         Item { id: faceItem; anchors.centerIn: parent; width: 400; height: 150 }
 
         UI.PickerSurface {
@@ -135,6 +137,70 @@ TestCase {
         const view = pills.children.find(item => item instanceof ListView)
         compare(view.itemAtIndex(2).Accessible.checked, true)
         compare(view.itemAtIndex(0).Accessible.checked, false)
+    }
+    function hasPoint(regions, x, y) {
+        return regions.some(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
+    }
+    function test_subtract_material_cut() {
+        const bounds = Qt.rect(1, 2, 10, 12)
+        compare(Material.subtract([bounds], Qt.rect(3, 5, 4, 6)), [
+            Qt.rect(1, 2, 10, 3), Qt.rect(1, 11, 10, 3), Qt.rect(1, 5, 2, 6), Qt.rect(7, 5, 4, 6)
+        ])
+        compare(Material.subtract([bounds], Qt.rect(11, 2, 3, 4)), [bounds])
+        compare(Material.subtract([bounds], Qt.rect(-4, -4, 20, 20)), [])
+    }
+    function test_material_partition_follows_opening() {
+        pills.variants = makeVariants(3)
+        const samples = [
+            [glass.face.x + 50, glass.face.y + 20, "face"],
+            [glass.topDrawer.x + 20, glass.face.y - 1, "detail"],
+            [glass.bottomDrawer.x + 20, glass.bottomDrawer.y + 1, "detail"],
+            [glass.rail.x + 2, glass.rail.y + 11, "detail"],
+            [glass.rail.x + 2, glass.rail.y + 33, "rail"],
+            [glass.face.x - 1, glass.rail.y + 33, "detail"],
+            [glass.rail.x + 2, glass.railDividers[1], "detail"],
+            [glass.face.x, glass.rail.y + 11, "face"],
+            [glass.face.x, glass.rail.y + 33, "detail"]
+        ]
+        const owners = ["face", "rail", "detail"]
+        for (const [x, y, owner] of samples)
+            compare(owners.filter(layer => hasPoint(glass.material[layer], x, y)), [owner])
+        const bounds = glass.blurRects
+        pills.selection = 1
+        compare(glass.blurRects, bounds)
+        compare(owners.filter(layer => hasPoint(glass.material[layer], glass.rail.x + 2, glass.rail.y + 11)), ["rail"])
+        compare(owners.filter(layer => hasPoint(glass.material[layer], glass.face.x, glass.rail.y + 33)), ["face"])
+    }
+    function test_rendered_material_has_no_stacked_tint_at_join() {
+        pills.variants = makeVariants(3)
+        const x = glass.face.x, y = glass.rail.y + 11
+        const frame = grabImage(glass)
+        // grabImage samples the opaque window. Check tint composited on white.
+        fuzzyCompare(frame.red(x + 12, y), 232, 2)
+        fuzzyCompare(frame.red(x - 1, y), 232, 2)
+        fuzzyCompare(frame.red(x, y), 232, 2)
+        fuzzyCompare(frame.red(x - 10, y + 22), 216, 2)
+        verify(frame.red(x - 1, y + 22) < 216) // recessed idle contact
+        verify(frame.red(x + 60, glass.face.y - 1) < 232) // drawer contact
+        compare(frame.red(x + 30, glass.topDrawer.y - 4), 255) // outside silhouette
+        pills.selection = 1
+        tryVerify(() => Math.abs(grabImage(glass).red(x - 1, y + 22) - 232) <= 2)
+        verify(grabImage(glass).red(x - 1, y) < 216)
+    }
+    function test_rendered_outer_edge_has_clipped_band_and_gradient() {
+        const x = glass.topDrawer.x + 38
+        const top = glass.topDrawer.y
+        const bottom = glass.bottomDrawer.y + glass.bottomDrawer.height - 1
+        const frame = grabImage(glass)
+        // Straight stretches of the same drawer tint, on the white fixture.
+        compare(frame.red(x, top - 1), 255)
+        compare(frame.red(x, bottom + 1), 255)
+        fuzzyCompare(frame.red(x, top + 1), 190, 9)
+        fuzzyCompare(frame.red(x, bottom - 1), 190, 9)
+        verify(frame.red(x, top) > frame.red(x, bottom) + 4)
+        verify(frame.red(x, bottom) > frame.red(x, bottom - 1) + 3)
+        fuzzyCompare(frame.red(x, top + 3), 232, 2)
+        fuzzyCompare(frame.red(x, bottom - 3), 232, 2)
     }
     function test_blur_rects_track_add_remove() {
         function at(x, y) {

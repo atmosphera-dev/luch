@@ -8,11 +8,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Quick Widgets
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Quick Widgets
                                             WaylandClient
                                             WaylandScannerTools)
 if(NOT TARGET Qt6::GuiPrivate)
-    find_package(Qt6 6.5 REQUIRED COMPONENTS GuiPrivate)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS GuiPrivate)
 endif()
 find_package(LayerShellQt REQUIRED)
 find_package(WaylandScanner REQUIRED)
@@ -81,6 +81,8 @@ qt6_generate_wayland_protocol_client_sources(luch
 qt_add_qml_module(luch
     URI Luch
     VERSION 1.0
+    # GlassQml >= 0.1.0 (package version) is a runtime QML dependency.
+    DEPENDENCIES GlassQml
     QML_FILES
         ui/BrowserDelegate.qml
         ui/DissectionPanel.qml
@@ -93,6 +95,7 @@ qt_add_qml_module(luch
         ui/VariantPills.qml
         ui/XdgIconLoader.qml
         ui/decompose.js
+        ui/pickerMaterial.js
         ui/silhouette.js
     RESOURCES
         assets/fonts/Inter-Regular.ttf
