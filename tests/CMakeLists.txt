@@ -35,3 +35,11 @@ add_executable(test-target-queue target-queue.cpp ../src/queue.cpp ../src/queue.
 target_include_directories(test-target-queue PRIVATE ../src)
 target_link_libraries(test-target-queue PRIVATE Qt6::Core)
 add_test(NAME target-queue COMMAND test-target-queue)
+
+qt_add_executable(test-background-effect
+    background-effect.cpp ../src/backgroundeffect.cpp ../src/backgroundeffect.h)
+qt6_generate_wayland_protocol_client_sources(test-background-effect
+    FILES ${WAYLAND_PROTOCOLS_BGFX_PATH}/staging/ext-background-effect/ext-background-effect-v1.xml)
+target_include_directories(test-background-effect PRIVATE ../src ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(test-background-effect PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::WaylandClient)
+add_test(NAME background-effect COMMAND test-background-effect)

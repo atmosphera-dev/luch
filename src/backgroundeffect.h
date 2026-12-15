@@ -10,14 +10,19 @@ class QWindow;
 // ext-background-effect-v1 Wayland protocol. Binds the manager global
 // from the registry; when the compositor doesn't speak the protocol
 // (or reports no blur capability) everything degrades silently to the
-// plain-alpha render — no error, no configuration.
+// graphite fallback — no error, no configuration.
 class BackgroundEffect : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool blurAvailable READ blurAvailable NOTIFY blurAvailableChanged)
 
 public:
     explicit BackgroundEffect(QObject *parent = nullptr);
     ~BackgroundEffect() override;
+
+    bool blurAvailable() const;
+    static bool computeBlurAvailable(bool managerReady, bool blurCapable,
+                                     bool hasCompositor);
 
     // The picker window whose wl_surface carries the effect. Staged
     // regions are submitted at the window's scene-graph
@@ -36,13 +41,18 @@ public:
     // clears the effect.
     Q_INVOKABLE void setBlurRects(const QVariantList &rects);
 
+signals:
+    void blurAvailableChanged();
+
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void attachNativeWindow();
     void detachNativeWindow();
     void nativeSurfaceCreated();
     void dropSurface();
+    void resetEffect();
     void cancelFrameCallback();
+    void updateBlurAvailable();
 
     // GUI-side: request a frame so the staged region reaches a
     // synchronization point. Called only on desired-state/readiness

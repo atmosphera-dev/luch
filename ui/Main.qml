@@ -138,7 +138,9 @@ Window {
         rail: Qt.rect(history.x, history.y, history.width, history.height)
         railOpening: Qt.rect(history.x, history.y + history.openingTop, history.width, history.openingHeight)
         railDividers: history.dividerOffsets.map(y => history.y + y)
-        onBlurRectsChanged: backgroundEffect.setBlurRects(blurRects)
+        readonly property var blurBackend: backgroundEffect
+        blurAvailable: glass.blurBackend.blurAvailable
+        onBlurRectsChanged: glass.blurBackend.setBlurRects(blurRects)
     }
 
     Item {

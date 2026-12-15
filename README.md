@@ -22,17 +22,11 @@ Wayland-only (niri, mangowc, KDE, any compositor with
 
 ## Build
 
-Dependencies: Qt 6.8 or later (Core, Gui, Quick/Declarative, Widgets, WaylandClient),
+Dependencies: Qt 6.5 or later (Core, Gui, Quick/Declarative, Widgets, WaylandClient),
 `layer-shell-qt` (Arch: `extra/layer-shell-qt`), `wayland-protocols`,
 `xdgiconqml` (the `XdgIcon` QML module that resolves browser icons),
 `libseccomp` (the offline plugin worker's network sandbox),
 `wayland-scanner`, and a C++20 compiler + CMake ≥ 3.21.
-
-The picker requires the `GlassQml` QML module from GlassQml 0.1.0 or
-later. On Arch, install [`qt6-glassqml`](https://aur.archlinux.org/packages/qt6-glassqml)
-from the AUR before building and running Luch. On other distributions,
-install GlassQml into Qt's QML import tree or add its parent import
-directory to `QML_IMPORT_PATH`.
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -85,6 +79,24 @@ truncated; long paths collapse to ` … ` and wrap).
 
 Exit codes: `0` a browser was launched or the target was copied, `1`
 dismissed without launching, `2` the target was not routable.
+
+The picker uses compositor blur when available. If the compositor does
+not advertise blur support, the picker uses a denser graphite tint.
+
+### Optional niri frost
+
+By default niri blurs the wallpaper behind the picker. To let the blurred
+windows behind it show through and tone down the backdrop color, add this
+line at the top level of your niri config:
+
+```kdl
+include optional=true "/usr/share/luch/niri/luch-picker.kdl"
+```
+
+For a custom prefix, use the installed path (for example,
+`/usr/local/share/luch/niri/luch-picker.kdl`). The rule only affects the Luch
+picker and does not force blur on. Remove the include line to use your normal
+niri settings again.
 
 ## Config
 

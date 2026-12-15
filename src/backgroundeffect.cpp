@@ -37,8 +37,8 @@ protected:
     void ext_background_effect_manager_v1_capabilities(
         uint32_t flags) override
     {
-        blurCapable = flags & capability_blur;
-        if (blurCapable && onCapabilities)
+        blurCapable = (flags & capability_blur) != 0;
+        if (onCapabilities)
             onCapabilities();
     }
 };
@@ -52,6 +52,8 @@ struct BackgroundEffect::Private
     wl_display *display = nullptr;
     wl_registry *registry = nullptr;
     wl_compositor *compositor = nullptr;
+    uint32_t managerName = 0;
+    bool lastBlurAvailable = false;
     QPointer<QWindow> window;
     QPointer<WaylandWindow> nativeWindow;
     wl_surface *surface = nullptr;
@@ -62,8 +64,6 @@ struct BackgroundEffect::Private
     quint64 submittedRev = 0;
     wl_callback *frameCallback = nullptr;
     bool confirmationDue = false;
-    // Registry-listener readiness hook (GUI thread), set by the ctor.
-    std::function<void()> onPrerequisite;
     // blur-sync diagnostics: frame counters for the two frame hooks.
     quint64 frameSwappedSeq = 0;
     quint64 syncSeq = 0;
@@ -76,12 +76,15 @@ BackgroundEffect::BackgroundEffect(QObject *parent)
     auto *waylandApp =
         qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
     if (!waylandApp || !waylandApp->display())
-        return; // not on Wayland — plain-alpha fallback
+        return; // not on Wayland — graphite fallback
 
     // Capability readiness schedules a GUI-side update; the staged
     // region stays pending until the sync callback can submit it.
-    d->manager.onCapabilities = [this] { scheduleSync(); };
-    d->onPrerequisite = [this] { scheduleSync(); };
+    d->manager.onCapabilities = [this] {
+        updateBlurAvailable();
+        if (d->manager.blurCapable)
+            scheduleSync();
+    };
 
     d->display = waylandApp->display();
     d->registry = wl_display_get_registry(d->display);
@@ -90,24 +93,35 @@ BackgroundEffect::BackgroundEffect(QObject *parent)
     static const wl_registry_listener listener = {
         [](void *data, wl_registry *registry, uint32_t name,
            const char *interface, uint32_t version) {
-            auto *d = static_cast<Private *>(data);
+            auto *self = static_cast<BackgroundEffect *>(data);
+            auto *d = self->d;
             if (qstrcmp(interface, "ext_background_effect_manager_v1") == 0
                 && !d->manager.isInitialized()) {
                 d->manager.init(registry, name, qMin(version, 1u));
-                if (d->onPrerequisite)
-                    d->onPrerequisite();
+                d->managerName = name;
             } else if (qstrcmp(interface, "wl_compositor") == 0
                        && !d->compositor) {
                 d->compositor = static_cast<wl_compositor *>(
                     wl_registry_bind(registry, name, &wl_compositor_interface,
                                      qMin(version, 1u)));
-                if (d->onPrerequisite)
-                    d->onPrerequisite();
+                self->updateBlurAvailable();
+                if (self->blurAvailable())
+                    self->scheduleSync();
             }
         },
-        [](void *, wl_registry *, uint32_t) {},
+        [](void *data, wl_registry *, uint32_t name) {
+            auto *self = static_cast<BackgroundEffect *>(data);
+            auto *d = self->d;
+            if (!d->manager.isInitialized() || name != d->managerName)
+                return;
+            self->resetEffect();
+            d->manager.destroy();
+            d->managerName = 0;
+            d->manager.blurCapable = false;
+            self->updateBlurAvailable();
+        },
     };
-    wl_registry_add_listener(d->registry, &listener, d);
+    wl_registry_add_listener(d->registry, &listener, this);
 }
 
 BackgroundEffect::~BackgroundEffect()
@@ -125,6 +139,28 @@ BackgroundEffect::~BackgroundEffect()
     if (d->registry)
         wl_registry_destroy(d->registry);
     delete d;
+}
+
+bool BackgroundEffect::blurAvailable() const
+{
+    return d->lastBlurAvailable;
+}
+
+bool BackgroundEffect::computeBlurAvailable(bool managerReady, bool blurCapable,
+                                           bool hasCompositor)
+{
+    return managerReady && blurCapable && hasCompositor;
+}
+
+void BackgroundEffect::updateBlurAvailable()
+{
+    const bool now = computeBlurAvailable(d->manager.isInitialized(),
+                                          d->manager.blurCapable,
+                                          d->compositor != nullptr);
+    if (now == d->lastBlurAvailable)
+        return;
+    d->lastBlurAvailable = now;
+    emit blurAvailableChanged();
 }
 
 void BackgroundEffect::setWindow(QWindow *window)
@@ -231,12 +267,17 @@ void BackgroundEffect::nativeSurfaceCreated()
 
 void BackgroundEffect::dropSurface()
 {
+    resetEffect();
+    d->surface = nullptr;
+}
+
+void BackgroundEffect::resetEffect()
+{
     cancelFrameCallback();
     // This destroys only the effect proxy, not the (potentially dead)
     // wl_surface it was attached to.
     if (d->effect.isInitialized())
         d->effect.destroy();
-    d->surface = nullptr;
     d->submittedRev = 0;
     d->confirmationDue = false;
 }
@@ -260,8 +301,7 @@ void BackgroundEffect::scheduleSync()
 void BackgroundEffect::submitPending()
 {
     const bool initial = d->desiredRev != d->submittedRev;
-    if ((!initial && !d->confirmationDue) || !d->surface
-        || !d->manager.blurCapable || !d->compositor)
+    if ((!initial && !d->confirmationDue) || !d->surface || !blurAvailable())
         return; // protocol/capability not ready — stays pending;
                 // readiness events schedule their own update
 

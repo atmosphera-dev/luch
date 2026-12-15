@@ -22,7 +22,10 @@ TestCase {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
     }
     property QtObject settings: QtObject { property bool showDissection: false }
-    property QtObject backgroundEffect: QtObject { function setBlurRects(rects) {} }
+    property QtObject backgroundEffect: QtObject {
+        property bool blurAvailable: true
+        function setBlurRects(rects) {}
+    }
     property QtObject launcher: QtObject { signal launchFailed(string message) }
     property QtObject urlTools: QtObject { function eTLDPlusOne(host) { return host } }
     property var pluginRoster: []
