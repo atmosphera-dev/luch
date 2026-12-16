@@ -166,6 +166,11 @@ install(DIRECTORY assets/lists/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/lists")
 install(FILES contrib/niri/luch-picker.kdl
         DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/niri/")
+install(FILES LICENSE
+              assets/fonts/MIT-Tabler.txt
+              assets/fonts/OFL-Inter.txt
+              assets/fonts/OFL-JetBrainsMono.txt
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/luch")
 install(FILES src/pluginapi/luchaugmenter.h
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/luch")
 install(TARGETS luch-plugin-debounce luch-plugin-brave-clean-url

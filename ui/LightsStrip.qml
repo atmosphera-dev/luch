@@ -50,12 +50,8 @@ Item {
     // resting color reflects whether the stage ever changed or found
     // anything).
     function stateFor(id) {
-        if (processing === id)
-            return "shimmer"
         const entries = trace.filter(
             function (entry) { return entry.plugin === id })
-        if (entries.length === 0)
-            return "dim"
         let changed = false
         let verdict = ""
         for (let i = 0; i < entries.length; i++) {
@@ -65,7 +61,7 @@ Item {
                       ? String(data.verdict).toLowerCase() : ""
             if (v === "malicious" || v === "dangerous"
                     || v === "phishing")
-                return "red" // unmissable
+                return "red" // unmissable even while another hop processes
             if (v !== "")
                 verdict = v
             if (data.url !== undefined && data.url !== "")
@@ -75,9 +71,17 @@ Item {
             if (data.debounced === true || data.shortener === true)
                 changed = true
         }
+        if (processing === id)
+            return "shimmer"
+        if (entries.length === 0)
+            return "dim"
         if (verdict !== "" || changed)
             return "amber"
         return "green"
+    }
+
+    function effectiveGlow(state, level) {
+        return state === "shimmer" ? level : 1.0
     }
 
     function colorFor(state) {
@@ -185,7 +189,7 @@ Item {
                         blur: 1.0
                         blurMax: lightsStrip.metrics.px(10)
                         blurMultiplier: 0
-                        opacity: gel.opacity * cluster.glowLevel
+                        opacity: gel.opacity * lightsStrip.effectiveGlow(cluster.lightState, cluster.glowLevel)
                     }
 
                     // The marble: dissected from the Panther reference

@@ -3,7 +3,7 @@
 # original even when the picker has to elide it. Requires wtype and wl-paste.
 set -euo pipefail
 picker=$(realpath "$1")
-fixture=$(mktemp -d "$TMPDIR/long-target.XXXXXXXX")
+fixture=$(mktemp -d "${TMPDIR:?TMPDIR must point to a writable workspace directory}/long-target.XXXXXXXX")
 export XDG_CONFIG_HOME="$fixture/config" XDG_DATA_HOME="$fixture/data"
 export XDG_DATA_DIRS="$fixture/data" LUCH_PLUGINS_DIR="$fixture/plugins"
 export LUCH_CAPTURE="$fixture/launch" QSG_DISTANCEFIELD_ANTIALIASING=subpixel

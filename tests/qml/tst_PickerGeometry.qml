@@ -44,11 +44,13 @@ TestCase {
     function test_scaled_picker_and_actual_screen_cap() {
         failOnWarning(/Binding loop detected/)
         const original = queue.currentPayload
-        const longUrl = queue.currentRaw + "/" + "long-segment/".repeat(20) + "file.html?x=42"
-        queue.currentPayload = { original: { url: longUrl }, trace: [] }
         try {
             const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
             verify(picker)
+            const segments = Math.max(20, Math.ceil(picker.screen.width / 50))
+            const longUrl = queue.currentRaw + "/" + "long-segment/".repeat(segments) + "file.html?x=42"
+            queue.currentPayload = { original: { url: longUrl }, trace: [] }
+            queue.payloadChanged()
             const face = findChild(picker.contentItem, "picker-face")
             const tileRow = findChild(picker.contentItem, "picker-browsers")
             const rail = findChild(picker.contentItem, "picker-history")
@@ -57,7 +59,7 @@ TestCase {
             tryCompare(tileRow, "count", 1)
             tryVerify(() => tileRow.itemAtIndex(0) !== null)
             const tile = tileRow.itemAtIndex(0)
-            compare(face.width, Math.floor(picker.screen.width * .8))
+            tryCompare(face, "width", Math.floor(picker.screen.width * .8))
             verify(footer.collapsed)
             compare(footer.presentedUrl, longUrl)
             const content = tile.children.find(item => item instanceof Column)

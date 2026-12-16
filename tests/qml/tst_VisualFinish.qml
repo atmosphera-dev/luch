@@ -330,6 +330,12 @@ TestCase {
         compare(strip.stateFor("plugin"), "shimmer")
         strip.processing = ""
         compare(strip.stateFor("plugin"), "amber")
+        compare(strip.effectiveGlow("shimmer", 0.25), 0.25)
+        compare(strip.effectiveGlow("amber", 0.1), 1.0)
+        strip.trace = [{ plugin: "plugin", data: { verdict: "dangerous", url: "https://evil.test/" } }]
+        strip.processing = "plugin"
+        compare(strip.stateFor("plugin"), "red")
+        compare(strip.effectiveGlow("red", 0.0), 1.0)
     }
     function test_crown_columns_and_rendered_reflow() {
         const strip = createTemporaryObject(lightsComponent, fixture, { maximumWidth: 260 })
