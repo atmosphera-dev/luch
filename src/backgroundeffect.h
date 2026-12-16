@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QRect>
 #include <QVariantList>
 
 class QWindow;
@@ -37,9 +39,11 @@ public:
     // region is marshalled inside the next synchronization and the
     // next Qt-owned surface commit applies it (double-buffered server-side).
     // That surface's frame callback schedules one confirmation send, and
-    // native surface replacement replays the current region. An empty list
-    // clears the effect.
+    // native surface replacement replays the current region. Staging the same
+    // normalized region again is a no-op. An empty list clears the effect.
     Q_INVOKABLE void setBlurRects(const QVariantList &rects);
+    static QList<QRect> normalizeBlurRects(const QVariantList &rects);
+    quint64 stagedRevision() const;
 
 signals:
     void blurAvailableChanged();

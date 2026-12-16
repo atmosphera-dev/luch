@@ -15,12 +15,13 @@
 #include <wayland-client-protocol.h>
 
 #include <functional>
+#include <utility>
 
 // Opt-in blur-submission diagnostics: stage/submit revisions paired
 // with sync/frame sequence numbers. Observation-only — no extra frames
 // are scheduled and no submission timing changes when enabled.
 // QT_LOGGING_RULES='luch.blur.debug=true'
-Q_LOGGING_CATEGORY(lcBlur, "luch.blur")
+Q_LOGGING_CATEGORY(lcBlur, "luch.blur", QtWarningMsg)
 
 namespace {
 
@@ -59,7 +60,8 @@ struct BackgroundEffect::Private
     wl_surface *surface = nullptr;
     // Desired state survives native surface replacement. Everything below
     // submittedRev (including the callback) belongs to the current surface.
-    QVariantList pendingRects;
+    QList<QRect> pendingRects;
+    bool hasStagedRects = false;
     quint64 desiredRev = 0;
     quint64 submittedRev = 0;
     wl_callback *frameCallback = nullptr;
@@ -204,13 +206,39 @@ void BackgroundEffect::setWindow(QWindow *window)
     attachNativeWindow();
 }
 
+QList<QRect> BackgroundEffect::normalizeBlurRects(const QVariantList &rects)
+{
+    QList<QRect> normalized;
+    normalized.reserve(rects.size());
+    for (const QVariant &item : rects) {
+        const QVariantMap rect = item.toMap();
+        const int width = rect.value(QStringLiteral("width")).toInt();
+        const int height = rect.value(QStringLiteral("height")).toInt();
+        if (width > 0 && height > 0) {
+            normalized.append(QRect(rect.value(QStringLiteral("x")).toInt(),
+                                    rect.value(QStringLiteral("y")).toInt(),
+                                    width, height));
+        }
+    }
+    return normalized;
+}
+
 void BackgroundEffect::setBlurRects(const QVariantList &rects)
 {
-    d->pendingRects = rects;
+    QList<QRect> normalized = normalizeBlurRects(rects);
+    if (d->hasStagedRects && normalized == d->pendingRects)
+        return;
+    d->pendingRects = std::move(normalized);
+    d->hasStagedRects = true;
     d->desiredRev++;
     qCDebug(lcBlur) << "stage rev" << d->desiredRev << "rects"
-                    << rects.size() << "thread" << QThread::currentThread();
+                    << d->pendingRects.size() << "thread" << QThread::currentThread();
     scheduleSync();
+}
+
+quint64 BackgroundEffect::stagedRevision() const
+{
+    return d->desiredRev;
 }
 
 bool BackgroundEffect::eventFilter(QObject *watched, QEvent *event)
@@ -311,13 +339,8 @@ void BackgroundEffect::submitPending()
     wl_region *region = wl_compositor_create_region(d->compositor);
     if (!region)
         return;
-    for (const QVariant &item : d->pendingRects) {
-        const QVariantMap rect = item.toMap();
-        wl_region_add(region, rect.value(QStringLiteral("x")).toInt(),
-                      rect.value(QStringLiteral("y")).toInt(),
-                      rect.value(QStringLiteral("width")).toInt(),
-                      rect.value(QStringLiteral("height")).toInt());
-    }
+    for (const QRect &rect : std::as_const(d->pendingRects))
+        wl_region_add(region, rect.x(), rect.y(), rect.width(), rect.height());
     // Copy semantics — the region can die immediately. Double-buffered
     // state: applied on the surface's next commit, which is the frame
     // whose synchronization we are inside. Do NOT commit the surface
