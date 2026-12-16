@@ -43,3 +43,8 @@ qt6_generate_wayland_protocol_client_sources(test-background-effect
 target_include_directories(test-background-effect PRIVATE ../src ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(test-background-effect PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::WaylandClient)
 add_test(NAME background-effect COMMAND test-background-effect)
+
+add_executable(test-settings-persistence settings-persistence.cpp ../src/settings.cpp ../src/settings.h)
+target_include_directories(test-settings-persistence PRIVATE ../src)
+target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
+add_test(NAME settings-persistence COMMAND test-settings-persistence)

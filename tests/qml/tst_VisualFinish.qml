@@ -63,9 +63,10 @@ TestCase {
     Component {
         id: anatomyComponent
         UI.DissectionPanel {
-            width: 310
+            width: implicitWidth
             height: implicitHeight
             metrics: testMetrics
+            expanded: false
             presentedUrl: "https://example.test/shop?item=42#details"
             domainParser: QtObject { function eTLDPlusOne(host) { return host } }
         }
@@ -360,14 +361,14 @@ TestCase {
         }
     }
     function test_anatomy_label_column_and_alignment() {
-        const panel = createTemporaryObject(anatomyComponent, fixture)
+        const panel = createTemporaryObject(anatomyComponent, fixture, { expanded: true, width: 310 })
         compare(panel.computeLabelCol([], anatomyFont, 22), 22)
         const wideLabel = "localized fragment label"
         compare(panel.computeLabelCol([{ label: wideLabel }, { label: "host" }], anatomyFont, 22),
             Math.ceil(anatomyFont.advanceWidth(wideLabel)))
         const expected = Math.max(panel.minLabelCol, Math.ceil(anatomyFont.advanceWidth("fragment")))
         compare(panel.labelCol, expected)
-        const column = panel.children.find(item => item instanceof Column)
+        const column = findChild(panel, "anatomy-rows")
         const rows = column.children.filter(item => item instanceof Row)
         compare(rows.length, 7)
         for (const row of rows) {
@@ -379,5 +380,62 @@ TestCase {
         }
         panel.width += 100
         compare(panel.labelCol, expected)
+    }
+
+    function test_anatomy_handle_fill() {
+        const panel = createTemporaryObject(anatomyComponent, stage)
+        verify(panel)
+        compare(panel.handleFill(false, false), Qt.rgba(0, 0, 0, 0))
+        compare(panel.handleFill(false, true), Qt.rgba(1, 1, 1, .08))
+        compare(panel.handleFill(true, false), Qt.rgba(1, 1, 1, .16))
+        compare(panel.handleFill(true, true), Qt.rgba(1, 1, 1, .16))
+    }
+
+    function test_anatomy_pull_geometry_and_click() {
+        const panel = createTemporaryObject(anatomyComponent, stage, { x: 20, y: 20 })
+        verify(panel)
+        const handle = findChild(panel, "anatomy-handle")
+        const rows = findChild(panel, "anatomy-rows")
+        verify(handle && rows)
+        compare(panel.width, panel.collapsedWidth)
+        tryCompare(panel, "height", handle.height)
+        verify(!rows.visible)
+        compare(handle.mapToItem(panel, 0, 0).y, 0)
+        compare(handle.Accessible.role, Accessible.Button)
+        compare(handle.Accessible.name, "URL details")
+        compare(handle.Accessible.checked, false)
+        const content = handle.children.find(item => item instanceof Row)
+        const [label, iconSlot] = content.children
+        compare(label.mapToItem(handle, 0, 0).x, handle.padding)
+        compare(handle.width - iconSlot.mapToItem(handle, iconSlot.width, 0).x, handle.padding)
+        compare(iconSlot.width, iconSlot.height)
+        fuzzyCompare(label.mapToItem(handle, 0, label.height / 2).y,
+                     iconSlot.mapToItem(handle, 0, iconSlot.height / 2).y, .5)
+
+        let requests = 0
+        panel.toggleRequested.connect(function applyToggle() {
+            requests++
+            panel.expanded = !panel.expanded
+        })
+
+        mouseMove(handle, handle.width / 2, handle.height / 2)
+        tryCompare(handle, "color", Qt.rgba(1, 1, 1, .08))
+        mousePress(handle, handle.width / 2, handle.height / 2)
+        compare(handle.color, Qt.rgba(1, 1, 1, .16))
+        compare(requests, 0)
+        mouseRelease(handle, handle.width / 2, handle.height / 2)
+        compare(requests, 1)
+        verify(rows.visible)
+        compare(handle.Accessible.checked, true)
+        verify(panel.width > panel.collapsedWidth)
+        tryCompare(panel, "height", rows.height + testMetrics.px(8) + handle.height)
+        fuzzyCompare(handle.mapToItem(panel, handle.width / 2, 0).x, panel.width / 2, .5)
+        compare(handle.mapToItem(panel, 0, 0).y, rows.height + testMetrics.px(8))
+
+        mouseClick(handle, handle.width / 2, handle.height / 2)
+        compare(requests, 2)
+        tryCompare(panel, "height", handle.height)
+        compare(panel.width, panel.collapsedWidth)
+        verify(!rows.visible)
     }
 }

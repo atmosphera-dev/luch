@@ -24,7 +24,8 @@ TestCase {
     property QtObject settings: QtObject { property bool showDissection: false }
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
-        function setBlurRects(rects) {}
+        property var appliedRects: []
+        function setBlurRects(rects) { appliedRects = rects }
     }
     property QtObject launcher: QtObject { signal launchFailed(string message) }
     property QtObject urlTools: QtObject { function eTLDPlusOne(host) { return host } }
@@ -110,7 +111,7 @@ TestCase {
             wait(0)
             compare(centeredGeometry(picker, face, browsers), single)
             settings.showDissection = true
-            tryVerify(() => glass.bottomDrawer.height > 0)
+            tryVerify(() => glass.bottomDrawer.width === face.width - 2 * picker.drawerInset)
             compare(centeredGeometry(picker, face, browsers), single)
             compare(rail.height, 0)
             pluginRoster = Array.from({ length: 6 }, (_, i) => ({
@@ -133,6 +134,82 @@ TestCase {
             queue.count = 1
             settings.showDissection = false
             pluginRoster = []
+        }
+    }
+
+    function test_toggle_anatomy_updates_drawer_and_submitted_blur() {
+        const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+        verify(picker)
+        const face = findChild(picker.contentItem, "picker-face")
+        const browsers = findChild(picker.contentItem, "picker-browsers")
+        const glass = findChild(picker.contentItem, "picker-glass")
+        const handle = findChild(picker.contentItem, "anatomy-handle")
+        verify(face && browsers && glass && handle)
+        const maximumWidth = face.width - 2 * picker.drawerInset
+        tryVerify(() => glass.bottomDrawer.width > 0 && glass.bottomDrawer.width < maximumWidth)
+        const initialGeometry = centeredGeometry(picker, face, browsers)
+        const collapsedHeight = glass.bottomDrawer.height
+        const collapsedWidth = glass.bottomDrawer.width
+        verify(collapsedHeight >= 30 && collapsedHeight <= 34)
+        const collapsedRects = glass.blurRects
+        compare(backgroundEffect.appliedRects, collapsedRects)
+
+        try {
+            picker.toggleAnatomy()
+            compare(settings.showDissection, true)
+            compare(picker.anatomyExpanded, true)
+            tryVerify(() => glass.bottomDrawer.width === maximumWidth
+                         && glass.bottomDrawer.height > collapsedHeight)
+            compare(centeredGeometry(picker, face, browsers), initialGeometry)
+            const openDrawer = glass.bottomDrawer
+            compare(openDrawer.y, face.y + face.height)
+            fuzzyCompare(openDrawer.x + openDrawer.width / 2, face.x + face.width / 2, .5)
+            const insideOpenDrawer = Qt.point(openDrawer.x + openDrawer.width / 2,
+                                               openDrawer.y + collapsedHeight + 1)
+            tryVerify(() => backgroundEffect.appliedRects.some(rect =>
+                insideOpenDrawer.x >= rect.x && insideOpenDrawer.x < rect.x + rect.width
+                && insideOpenDrawer.y >= rect.y && insideOpenDrawer.y < rect.y + rect.height))
+            compare(backgroundEffect.appliedRects, glass.blurRects)
+
+            mouseClick(handle, handle.width / 2, handle.height / 2)
+            compare(settings.showDissection, false)
+            compare(picker.anatomyExpanded, false)
+            tryVerify(() => glass.bottomDrawer.width === collapsedWidth
+                         && glass.bottomDrawer.height === collapsedHeight)
+            compare(centeredGeometry(picker, face, browsers), initialGeometry)
+            tryCompare(backgroundEffect, "appliedRects", collapsedRects)
+        } finally {
+            settings.showDissection = false
+        }
+    }
+
+    function test_red_verdict_opens_each_target_until_dismissed() {
+        const original = queue.currentPayload
+        const originalIdentity = queue.currentIdentity
+        const flagged = { original: original.original, detected: [{ verdict: "phishing" }] }
+        queue.currentPayload = flagged
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            compare(picker.anatomyExpanded, true)
+            compare(settings.showDissection, false)
+            picker.toggleAnatomy()
+            compare(picker.anatomyExpanded, false)
+            compare(settings.showDissection, false)
+
+            queue.payloadChanged()
+            compare(picker.anatomyExpanded, false)
+
+            queue.currentIdentity = "2"
+            queue.currentChanged()
+            queue.payloadChanged()
+            compare(picker.anatomyExpanded, true)
+            compare(settings.showDissection, false)
+        } finally {
+            queue.currentIdentity = originalIdentity
+            queue.currentPayload = original
+            queue.currentChanged()
+            queue.payloadChanged()
         }
     }
 }

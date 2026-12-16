@@ -27,7 +27,8 @@ Window {
                     footer.naturalWidth + footer.dotShift)))
     readonly property bool queued: queue.count > 1
     readonly property bool lightsShown: lights.hasStages
-    readonly property bool anatomyShown: settings.showDissection || redVerdict
+    readonly property var drawerSettings: settings
+    readonly property bool anatomyExpanded: drawerSettings.showDissection || (redVerdict && !redDissectionDismissed)
     readonly property int drawerInset: Math.round(faceWidth * .105)
     readonly property real sideReserve: history.implicitWidth + edgePad
     readonly property real verticalReserve: Math.max(lightsDrawer.height, anatomyDrawer.height) + edgePad
@@ -47,8 +48,15 @@ Window {
     property var payloadTrace: []
     property string worstVerdict: ""
     property string verdictSource: ""
+    property bool redDissectionDismissed: false
     readonly property bool redVerdict: worstVerdict === "red"
     readonly property string presentedUrl: variants[selectedVariant]?.url ?? queue.currentRaw
+
+    function toggleAnatomy() {
+        const next = !anatomyExpanded
+        redDissectionDismissed = !next && redVerdict
+        drawerSettings.showDissection = next
+    }
 
     function selectVariant(index: int) {
         if (index < 0 || index >= variants.length)
@@ -118,6 +126,7 @@ Window {
         function onCurrentChanged() {
             root.selectedIndex = 0
             root.launchError = ""
+            root.redDissectionDismissed = false
         }
         function onPayloadChanged() { root.refreshFromPayload() }
         function onTargetRemoved(identity) { delete root.historyByTarget[String(identity)] }
@@ -168,20 +177,27 @@ Window {
 
     Item {
         id: anatomyDrawer
-        visible: root.anatomyShown
+        visible: true
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.top: mainFace.bottom
-        width: mainFace.width - 2 * root.drawerInset
-        height: visible ? anatomy.implicitHeight + 2 * root.drawerPad + pickerMetrics.drawerContactAllowance : 0
+        readonly property real maximumWidth: mainFace.width - 2 * root.drawerInset
+        readonly property int padV: root.anatomyExpanded ? root.drawerPad : pickerMetrics.px(4)
+        readonly property int padH: root.anatomyExpanded ? root.drawerPad : root.crownPadH
+        width: root.anatomyExpanded ? maximumWidth : Math.min(maximumWidth, anatomy.collapsedWidth + 2 * padH)
+        height: anatomy.implicitHeight + 2 * padV + pickerMetrics.drawerContactAllowance
 
         DissectionPanel {
             id: anatomy
             metrics: pickerMetrics
             anchors.fill: parent
-            anchors.margins: root.drawerPad
-            anchors.topMargin: root.drawerPad + pickerMetrics.drawerContactAllowance
+            anchors.leftMargin: anatomyDrawer.padH
+            anchors.rightMargin: anatomyDrawer.padH
+            anchors.topMargin: anatomyDrawer.padV + pickerMetrics.drawerContactAllowance
+            anchors.bottomMargin: anatomyDrawer.padV
+            expanded: root.anatomyExpanded
             presentedUrl: root.presentedUrl
             domainParser: urlTools
+            onToggleRequested: root.toggleAnatomy()
         }
     }
 
