@@ -11,6 +11,9 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Quick Widgets
                                             WaylandClient
                                             WaylandScannerTools)
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS GuiPrivate)
+endif()
 find_package(LayerShellQt REQUIRED)
 find_package(WaylandScanner REQUIRED)
 # seccomp network sandbox for the offline plugin worker.
@@ -83,26 +86,32 @@ qt_add_qml_module(luch
         ui/DissectionPanel.qml
         ui/LightsStrip.qml
         ui/Main.qml
+        ui/PickerMetrics.qml
+        ui/PickerSurface.qml
         ui/QueueChrome.qml
         ui/TargetFooter.qml
         ui/VariantPills.qml
         ui/XdgIconLoader.qml
         ui/decompose.js
+        ui/silhouette.js
+    RESOURCES
+        assets/fonts/Inter-Regular.ttf
+        assets/fonts/Inter-Medium.ttf
+        assets/fonts/Inter-SemiBold.ttf
+        assets/fonts/JetBrainsMono-Regular.ttf
+        assets/fonts/JetBrainsMono-Medium.ttf
+        assets/fonts/Luch.ttf
 )
 
 target_include_directories(luch PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(luch PRIVATE
     LUCH_INSTALLED_PLUGINS_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/luch/plugins"
     LUCH_INSTALLED_LISTS_DIR="${CMAKE_INSTALL_FULL_DATADIR}/luch/lists")
-# qpa native-interface headers (for the wl_surface of the popup) live in
-# the versioned private include tree; Arch's Qt targets don't export it.
-target_include_directories(luch PRIVATE
-    "${Qt6Gui_DIR}/../../../include/qt6/QtGui/${Qt6Gui_VERSION}")
-
 target_link_libraries(luch PRIVATE
     Qt6::Core
     Qt6::DBus
     Qt6::Gui
+    Qt6::GuiPrivate
     Qt6::Quick
     Qt6::Widgets
     Qt6::WaylandClient
@@ -155,6 +164,13 @@ target_link_libraries(luch-plugin-brave-clean-url PRIVATE
 install(TARGETS luch RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY assets/lists/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/lists")
+install(FILES contrib/niri/luch-picker.kdl
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/niri/")
+install(FILES LICENSE
+              assets/fonts/MIT-Tabler.txt
+              assets/fonts/OFL-Inter.txt
+              assets/fonts/OFL-JetBrainsMono.txt
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/luch")
 install(FILES src/pluginapi/luchaugmenter.h
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/luch")
 install(TARGETS luch-plugin-debounce luch-plugin-brave-clean-url
@@ -175,5 +191,6 @@ foreach(luch_icon_size 256 128 64 48 32)
             RENAME luch.png)
 endforeach()
 
-# Verification plugins — built, never installed.
+# Verification plugins and native regressions — built, never installed.
+enable_testing()
 add_subdirectory(tests)

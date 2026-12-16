@@ -12,6 +12,8 @@ class TargetQueue : public QObject
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int cursor READ cursor NOTIFY cursorChanged)
+    Q_PROPERTY(QString currentIdentity READ currentIdentity NOTIFY currentChanged)
+    Q_PROPERTY(QString currentProcessing READ currentProcessing NOTIFY payloadChanged)
     Q_PROPERTY(QString currentRaw READ currentRaw NOTIFY currentChanged)
     Q_PROPERTY(QString currentScheme READ currentScheme NOTIFY currentChanged)
     Q_PROPERTY(QString currentHostOrDir READ currentHostOrDir NOTIFY currentChanged)
@@ -21,7 +23,7 @@ class TargetQueue : public QObject
     // "url": <effective>, "detected": […], "trace": […]}. Slice
     // presence is the stage state — a plugin with no trace entry has
     // not delivered yet.
-    Q_PROPERTY(QVariantMap currentPayload READ currentPayload NOTIFY currentChanged)
+    Q_PROPERTY(QVariantMap currentPayload READ currentPayload NOTIFY payloadChanged)
 
 public:
     explicit TargetQueue(QObject *parent = nullptr);
@@ -29,12 +31,15 @@ public:
     int count() const;
     int cursor() const;
 
-    void append(const Target &target);
+    quint64 reserveIdentity() { return m_nextIdentity++; }
+    void append(quint64 identity, const Target &target, const QString &processing);
     Q_INVOKABLE bool removeCurrent();
     Q_INVOKABLE void moveCursor(int delta);
     Q_INVOKABLE void clear();
 
     const Target *current() const;
+    QString currentIdentity() const;
+    QString currentProcessing() const;
     QString currentRaw() const;
     QString currentScheme() const;
     QString currentHostOrDir() const;
@@ -42,21 +47,26 @@ public:
     QString currentTail() const;
     QVariantMap currentPayload() const;
 
-    // Reserved for async plugins: a late slice from plugin `id`
-    // arrives here — appended as the plugin's next trace entry
-    // {plugin, iteration, data}; main-level "url" and "detected"
-    // update accordingly, then payloadChanged fires.
-    Q_INVOKABLE void patchSlice(const QString &id, const QVariantMap &slice);
+    // A complete snapshot from the owning chain, never from the cursor.
+    void updatePayload(quint64 identity, const QVariantMap &payload,
+                       const QString &processing);
 
 Q_SIGNALS:
     void countChanged();
     void cursorChanged();
     void currentChanged();
     void payloadChanged();
+    void targetRemoved(quint64 identity);
 
 private:
-    QList<Target> m_items;
+    struct Entry {
+        quint64 identity;
+        Target target;
+        QString processing;
+    };
+    QList<Entry> m_items;
     int m_cursor = 0;
+    quint64 m_nextIdentity = 1;
 };
 
 } // namespace Luch

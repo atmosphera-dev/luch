@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 
 // Top subpanel: one cluster (label + light) per chain plugin, laid out
 // in chain order. Light vocabulary: dim = queued, shimmer = dispatched
@@ -13,42 +14,35 @@ import QtQuick
 // the roster, the current trace, and dispatch events.
 Item {
     id: lightsStrip
+    required property PickerMetrics metrics
 
     // [{id, title, phase, inet, enabled, loaded}] in chain order
     property var roster: []
     // current payload trace entries [{plugin, iteration, data}]
     property var trace: []
-    // ids dispatched with no slice landed yet (async stages)
-    property var dispatched: ({})
+    // Active async stage of the currently selected target, if any.
+    property string processing: ""
+    property real maximumWidth: Number.POSITIVE_INFINITY
 
     readonly property var chain: roster.filter(
         function (plugin) { return plugin.loaded === true })
+    readonly property bool hasStages: chain.length > 0
 
-    readonly property real lightSize: 8
-    readonly property real labelGap: 5
-    readonly property int fontPx: 10
-    // Conservative natural slot width — used for implicit sizing when
-    // the parent lets us choose our own width.
-    readonly property real slotMin: 96
+    readonly property int lightSize: metrics.px(9)
+    readonly property int labelGap: metrics.px(7)
+    readonly property int fontPx: metrics.px(11)
+    readonly property real maxLabelWidth: Math.max(0,
+        Math.floor((maximumWidth - (clusterGrid.columns - 1) * clusterGrid.columnSpacing) / clusterGrid.columns)
+        - lightSize - labelGap)
 
-    // Clusters spread evenly across the given width (equal slots); the
-    // implicit width covers every slot at its natural minimum.
-    implicitWidth: chain.length * slotMin
-    implicitHeight: clusterRow.implicitHeight
+    implicitWidth: clusterGrid.implicitWidth
+    implicitHeight: clusterGrid.implicitHeight
 
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Plugin lights")
 
-    function reset() {
-        dispatched = {}
-    }
-
-    // Parent passes dispatch events through; the component stays
-    // unaware of where they come from.
-    function noteDispatch(id) {
-        const next = Object.assign({}, dispatched)
-        next[id] = true
-        dispatched = next
+    function crownColumns(count: int): int {
+        return Math.max(1, Math.min(3, count))
     }
 
     // Per-plugin resting state — the stage's outcome across ALL its
@@ -58,8 +52,6 @@ Item {
     function stateFor(id) {
         const entries = trace.filter(
             function (entry) { return entry.plugin === id })
-        if (entries.length === 0)
-            return dispatched[id] ? "shimmer" : "dim"
         let changed = false
         let verdict = ""
         for (let i = 0; i < entries.length; i++) {
@@ -69,7 +61,7 @@ Item {
                       ? String(data.verdict).toLowerCase() : ""
             if (v === "malicious" || v === "dangerous"
                     || v === "phishing")
-                return "red" // unmissable
+                return "red" // unmissable even while another hop processes
             if (v !== "")
                 verdict = v
             if (data.url !== undefined && data.url !== "")
@@ -79,18 +71,29 @@ Item {
             if (data.debounced === true || data.shortener === true)
                 changed = true
         }
+        if (processing === id)
+            return "shimmer"
+        if (entries.length === 0)
+            return "dim"
         if (verdict !== "" || changed)
             return "amber"
         return "green"
     }
 
+    function effectiveGlow(state, level) {
+        return state === "shimmer" ? level : 1.0
+    }
+
     function colorFor(state) {
+        // Gel marbles, luma-matched across the vocabulary (HSL
+        // s=1.0, l=0.59 — green's luminance) so no color reads dirty
+        // against the frosted drawer.
         if (state === "red")
-            return "#f87171"
+            return Qt.hsla(0.98, 1.0, 0.59, 1.0)
         if (state === "amber")
-            return "#fbbf24"
+            return Qt.hsla(0.09, 1.0, 0.59, 1.0)
         if (state === "green")
-            return "#4ade80"
+            return "#30ff85" // == hsl(0.40, 1.0, 0.59) — the reference
         return "#3394a3b8" // dim
     }
 
@@ -106,25 +109,28 @@ Item {
         return qsTr("queued")
     }
 
-    Row {
-        id: clusterRow
+    Grid {
+        id: clusterGrid
 
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.horizontalCenter: parent.horizontalCenter
+        columns: lightsStrip.crownColumns(lightsStrip.chain.length)
+        columnSpacing: lightsStrip.metrics.px(20)
+        rowSpacing: lightsStrip.metrics.px(2)
+        horizontalItemAlignment: Grid.AlignHCenter
 
         Repeater {
-            id: clusterRepeater
-
             model: lightsStrip.chain
 
-            Item {
+            delegate: Row {
                 id: cluster
 
                 required property var modelData
                 readonly property string pluginId: modelData.id
                 readonly property string lightState:
                     lightsStrip.stateFor(pluginId)
+                // Glow level: 1 when lit and steady; while the plugin
+                // is processing (shimmer) the glow breathes 0→1→0.
+                property real glowLevel: 1.0
                 // trace-driven bulb: a new entry pulses the light
                 property int lastSeen: 0
                 readonly property int entryCount: {
@@ -137,100 +143,170 @@ Item {
                 }
 
                 onEntryCountChanged: {
-                    if (entryCount > lastSeen && lastSeen >= 0) {
+                    if (entryCount > lastSeen && lastSeen >= 0)
                         pulseAnimation.restart()
-                        const next = Object.assign(
-                            {}, lightsStrip.dispatched)
-                        delete next[pluginId]
-                        lightsStrip.dispatched = next
-                    }
                     lastSeen = entryCount
                 }
 
-                width: clusterRow.width / (clusterRepeater.count || 1)
-                height: lightRow.height + labelText.height
+                spacing: lightsStrip.labelGap
 
-                Row {
+                Item {
                     id: lightRow
 
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: lightsStrip.lightSize
+                    height: lightsStrip.lightSize
 
+                    readonly property color baseColor:
+                        lightsStrip.colorFor(cluster.lightState)
+
+                    // The faintest glow: an LED just lit — a whisper
+                    // of color bleed, a couple of pixels at most. An
+                    // unlit (dim) light emits nothing.
                     Rectangle {
-                        id: light
+                        id: bloom
 
-                        width: lightsStrip.lightSize
-                        height: lightsStrip.lightSize
-                        radius: lightsStrip.lightSize / 2
-                        color: lightsStrip.colorFor(cluster.lightState)
-                        border.width:
-                            cluster.lightState === "dim" ? 1 : 0
-                        border.color: "#4d94a3b8"
+                        anchors.centerIn: parent
+                        width: parent.width * 1.1
+                        height: parent.height * 1.1
+                        radius: width / 2
+                        // Processing breathes in a bright working
+                        // white-blue (grey-on-grey would be invisible);
+                        // steady lights glow in their own state color.
+                        color: cluster.lightState === "shimmer"
+                               ? Qt.alpha("#dfe7ee", 0.3)
+                               : Qt.alpha(lightRow.baseColor, 0.22)
+                        visible: false // render source only
+                    }
+
+                    MultiEffect {
+                        anchors.centerIn: parent
+                        width: parent.width * 1.5
+                        height: parent.height * 1.5
+                        visible: cluster.lightState !== "dim"
+                        source: bloom
+                        blurEnabled: true
+                        blur: 1.0
+                        blurMax: lightsStrip.metrics.px(10)
+                        blurMultiplier: 0
+                        opacity: gel.opacity * lightsStrip.effectiveGlow(cluster.lightState, cluster.glowLevel)
+                    }
+
+                    // The marble: dissected from the Panther reference
+                    // (design/examples/macosx_aqua_panther_traffic_lights.png)
+                    // — DEEP saturated top, inner glow building to the
+                    // brightest point at the bottom, a near-white
+                    // specular line at the very top edge, dark contact
+                    // rim. Lit from below, not from above. Translucent
+                    // so the frosted drawer shows through.
+                    Rectangle {
+                        id: gel
+
+                        anchors.fill: parent
+                        radius: width / 2
+                        antialiasing: true
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0.0
+                                color: Qt.alpha(
+                                    Qt.lighter(lightRow.baseColor, 2.0),
+                                    0.65)
+                            }
+                            GradientStop {
+                                position: 0.3
+                                color: Qt.alpha(
+                                    Qt.darker(lightRow.baseColor, 1.7),
+                                    0.65)
+                            }
+                            GradientStop {
+                                position: 0.6
+                                color: Qt.alpha(lightRow.baseColor, 0.65)
+                            }
+                            GradientStop {
+                                position: 1.0
+                                color: Qt.alpha(
+                                    Qt.lighter(lightRow.baseColor, 1.6),
+                                    0.65)
+                            }
+                        }
+                        border.width: lightsStrip.metrics.px(1)
+                        border.color: Qt.alpha(Qt.darker(lightRow.baseColor, 2.0), 0.75)
+
+                        Rectangle {
+                            anchors.horizontalCenter:
+                                parent.horizontalCenter
+                            y: parent.height * 0.05
+                            width: parent.width * 0.5
+                            height: parent.height * 0.32
+                            radius: width / 2
+                            gradient: Gradient {
+                                GradientStop {
+                                    position: 0.0
+                                    color: "#a0ffffff"
+                                }
+                                GradientStop {
+                                    position: 1.0
+                                    color: "#00ffffff"
+                                }
+                            }
+                        }
 
                         SequentialAnimation {
                             id: pulseAnimation
 
                             loops: 1
                             NumberAnimation {
-                                target: light
+                                target: gel
                                 property: "opacity"
                                 from: 1.0
                                 to: 0.2
                                 duration: 90
                             }
                             NumberAnimation {
-                                target: light
+                                target: gel
                                 property: "opacity"
                                 to: 1.0
                                 duration: 160
                             }
                         }
 
+                        // Processing: the glow breathes — off → full →
+                        // off, smooth ramp. The bead stays steady.
                         SequentialAnimation {
                             running:
                                 cluster.lightState === "shimmer"
                             loops: Animation.Infinite
                             NumberAnimation {
-                                target: light
-                                property: "opacity"
-                                from: 1.0
-                                to: 0.3
-                                duration: 450
+                                target: cluster
+                                property: "glowLevel"
+                                from: 0.0
+                                to: 1.0
+                                duration: 550
+                                easing.type: Easing.InOutSine
                             }
                             NumberAnimation {
-                                target: light
-                                property: "opacity"
-                                to: 1.0
-                                duration: 450
+                                target: cluster
+                                property: "glowLevel"
+                                to: 0.0
+                                duration: 550
+                                easing.type: Easing.InOutSine
                             }
                         }
-                    }
-
-                    // "online" marker for declared-online plugins —
-                    // outside requests stay transparent.
-                    Rectangle {
-                        visible: cluster.modelData.inet === true
-                        width: 4
-                        height: 4
-                        radius: 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: "#00e5ff"
                     }
                 }
 
                 Text {
                     id: labelText
 
-                    anchors.top: lightRow.bottom
-                    anchors.topMargin: lightsStrip.labelGap
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: cluster.modelData.title
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: String(cluster.modelData.title)
                     color: cluster.lightState === "dim"
                            || cluster.lightState === "shimmer"
-                           ? "#94a3b8" : "#cbd5e1"
-                    font.family: "Jura"
+                           ? "#9a9da2" : "#c9ccd0"
+                    font.family: "Inter"
                     font.pixelSize: lightsStrip.fontPx
-                    font.weight: Font.Light
+                    width: Math.min(implicitWidth, lightsStrip.maxLabelWidth)
+                    elide: Text.ElideRight
                 }
 
                 Accessible.role: Accessible.Indicator

@@ -90,6 +90,25 @@ AugmentationPipeline::AugmentationPipeline(QObject *parent)
 {
 }
 
+QString AugmentationPipeline::processingStage(quint64 identity) const
+{
+    for (const auto &state : std::as_const(m_activeChains)) {
+        if (state->identity == identity)
+            return m_plugins.at(state->stage).id;
+    }
+    return {};
+}
+
+void AugmentationPipeline::discardTarget(quint64 identity)
+{
+    for (auto it = m_activeChains.begin(); it != m_activeChains.end();) {
+        if (it.value()->identity == identity)
+            it = m_activeChains.erase(it);
+        else
+            ++it;
+    }
+}
+
 AugmentationPipeline::~AugmentationPipeline()
 {
     // Workers are QObject children — stop their loops before the base
@@ -237,9 +256,11 @@ void AugmentationPipeline::discoverAndLoad()
                 &AugmentationPipeline::onInetDone);
 }
 
-QVariantMap AugmentationPipeline::run(const QVariantMap &targetMap)
+QVariantMap AugmentationPipeline::run(const QVariantMap &targetMap,
+                                      quint64 identity)
 {
     auto state = QSharedPointer<ChainState>::create();
+    state->identity = identity;
     state->targetMap = targetMap;
     state->working = targetMap.value(QStringLiteral("url")).toString();
     state->original = state->working;
@@ -304,11 +325,6 @@ QVariantMap AugmentationPipeline::recordSlice(
              data.value(QStringLiteral("verdict"))},
             {QStringLiteral("source"),
              data.value(QStringLiteral("source"))}});
-
-    // After the chain paused on an inet stage, run()'s payload is
-    // already out — every slice lands via the signal instead.
-    if (state->async)
-        Q_EMIT sliceLanded(p.id, data);
 
     return data;
 }
@@ -384,9 +400,7 @@ void AugmentationPipeline::dispatchInetHop(
 
     const quint64 token = m_nextToken++;
     state->token = token;
-    state->async = true; // payload snapshot is out; slices land by signal
     m_activeChains.insert(token, state);
-    Q_EMIT stageDispatched(p.id);
 
     const QVariantMap chainState = chainStateMap(state);
     const QVariantMap priorSlices = priorSlicesFrom(state->trace);
@@ -419,6 +433,8 @@ void AugmentationPipeline::onInetDone(quint64 token,
     const QVariantMap data = recordSlice(state, p, slice);
     advanceChain(state, data.value(QStringLiteral("url")).toString());
     runChain(state);
+    Q_EMIT payloadUpdated(state->identity, payloadOf(state),
+                          processingStage(state->identity));
 }
 
 QVariantMap AugmentationPipeline::payloadOf(

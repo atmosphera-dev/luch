@@ -14,3 +14,18 @@ Copyright = "The Brave Authors"
 path = "assets/lists/public_suffix_list.dat"
 SPDX-License-Identifier = "MPL-2.0"
 Copyright = "The Public Suffix List contributors"
+
+[[annotations]]
+path = ["assets/fonts/Luch.ttf", "assets/fonts/MIT-Tabler.txt"]
+SPDX-License-Identifier = "MIT"
+Copyright = "Paweł Kuna"
+
+[[annotations]]
+path = ["assets/fonts/Inter-*.ttf", "assets/fonts/OFL-Inter.txt"]
+SPDX-License-Identifier = "OFL-1.1"
+Copyright = "The Inter Project Authors"
+
+[[annotations]]
+path = ["assets/fonts/JetBrainsMono-*.ttf", "assets/fonts/OFL-JetBrainsMono.txt"]
+SPDX-License-Identifier = "OFL-1.1"
+Copyright = "The JetBrains Mono Project Authors"

@@ -1,600 +1,366 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Window {
     id: root
 
-    readonly property int surfaceMargin: 12
-    readonly property int contentPad: 18
-    readonly property int cellWidth: 84
-    readonly property int cellHeight: 104
-    readonly property int rowSpacing: 6
-    readonly property int maxVisible: 9
-    readonly property int footerSpacing: 10
-    readonly property real widthCapFactor: 0.8
-
-    // Drawer/subpanel geometry (physics-mapped, binding per the plan):
-    // a drawer is narrower than its cabinet and sticks out from behind
-    // it; the tucked part is CUT at the cabinet's edge (translucent
-    // surfaces must not stack — nothing renders behind the panel), so
-    // the seam end is square-cut and the free end keeps its rounding.
-    readonly property int windowMargin: 6   // clear of screen edges
-    readonly property int drawerInset: 28   // drawers strictly narrower
-    readonly property int drawerVPad: 12    // the drawer's frame —
-    readonly property int drawerHPad: 12    // uniform on every edge
-    readonly property int drawerRadius: 12
-
-    // Visible drawer portions above/below the main panel's edges — the
-    // overlap rides behind the cabinet, never eating content budget.
-    readonly property real lightsPeek: lightsVisible
-        ? lightsStrip.implicitHeight + 2 * drawerVPad : 0
-    readonly property real dissectionPeek: dissectionVisible
-        ? dissectionPanel.implicitHeight + 2 * drawerVPad
-        : 0
-    // Queue satellites (locked: only when more than one target):
-    readonly property int satelliteOverhang: 14
-    readonly property int badgeOverhang: 14
-    readonly property int dotsRowHeight: 8
-    readonly property int dotsSpacing: 6
-    readonly property bool queued: queue.count > 1
-
-    readonly property int visibleCells: Math.max(
-        1, Math.min(browserView.count, maxVisible))
-    readonly property int chrome: windowMargin * 2 + surfaceMargin * 2
-        + contentPad * 2
-    readonly property int stripWidth: visibleCells * cellWidth
-        + Math.max(0, visibleCells - 1) * rowSpacing
-    readonly property real widthCap: widthCapFactor * Screen.width
-    readonly property bool lightsVisible: lightsStrip.chain.length > 0
-
-    readonly property bool dissectionVisible:
-        dissectionPanel.pinned || redVerdict
-
-    // The drawers are asymmetric (a thin lights peek above, a tall
-    // dissection peek below) — without compensation the cabinet's
-    // center rides above the screen's center. Growing the window by the
-    // full imbalance moves its center down half as much, so the bias
-    // is the whole difference: the MAIN PANEL (the furniture's face)
-    // ends up centered on screen.
-    readonly property int panelBias:
-        Math.max(0, dissectionPeek - lightsPeek)
-
-    width: chrome + pillOverhang + (queued ? 2 * satelliteOverhang : 0)
-           + Math.ceil(Math.max(stripWidth,
-                                Math.min(footerBar.naturalWidth
-                                         + footerBar.dotShift + 2,
-                                         widthCap),
-                                lightsVisible
-                                    ? lightsStrip.implicitWidth
-                                      + 2 * (drawerInset + drawerHPad)
-                                      : 0))
-    height: chrome + panelBias
-            + (queued ? 2 * badgeOverhang : 0) + cellHeight
-            + (footerBar.height > 0 ? footerSpacing + footerBar.height : 0)
-            + (launchError !== "" ? errorLabel.height + 10 : 0)
-            + (redVerdict ? warningLine.height + 10 : 0)
-            + (queued ? 10 + dotsRowHeight : 0)
-            + (lightsVisible ? lightsPeek : 0)
-            + (dissectionVisible ? dissectionPeek : 0)
+    title: qsTr("Luch")
     visible: false
     color: "transparent"
 
+    PickerMetrics { id: pickerMetrics }
+
+    readonly property int edgePad: pickerMetrics.px(8)
+    readonly property int contentPad: pickerMetrics.px(14)
+    readonly property int spineInset: pickerMetrics.px(18)
+    readonly property int drawerPad: pickerMetrics.px(12)
+    readonly property int crownPadH: pickerMetrics.px(16)
+    readonly property int crownPadV: pickerMetrics.px(6)
+    readonly property int rowSpacing: pickerMetrics.px(8)
+    readonly property real widthCap: Math.floor(Math.min(.8 * Screen.width,
+                                      Screen.width - 2 * (history.implicitWidth + edgePad)))
+    readonly property int rowWidth: browserView.count > 0
+        ? browserView.count * pickerMetrics.browserCellWidth + (browserView.count - 1) * rowSpacing : 0
+    readonly property int faceWidth: Math.ceil(Math.min(widthCap, 2 * contentPad
+        + Math.max(pickerMetrics.px(192), rowWidth + pickerMetrics.browserRowClearance,
+                    footer.naturalWidth + footer.dotShift)))
+    readonly property bool queued: queue.count > 1
+    readonly property bool lightsShown: lights.hasStages
+    readonly property var drawerSettings: settings
+    readonly property bool anatomyExpanded: drawerSettings.showDissection || (redVerdict && !redDissectionDismissed)
+    readonly property int drawerInset: Math.round(faceWidth * .105)
+    readonly property real sideReserve: history.implicitWidth + edgePad
+    readonly property real verticalReserve: Math.max(lightsDrawer.height, anatomyDrawer.height) + edgePad
+    width: faceWidth + 2 * sideReserve
+    height: mainFace.height + 2 * verticalReserve
+
     readonly property color accent: "#00e5ff"
     readonly property color textStrong: "#f2f4f6"
-    readonly property color textSoft: "#cbd5e1"
-    readonly property color textFaint: "#94a3b8"
+    readonly property color textSoft: "#e1e0df"
+    readonly property color textFaint: "#b4b4b3"
 
     property int selectedIndex: 0
     property string launchError: ""
-
-    // Variants = the original plus every distinct URL the chain
-    // produced ({url, label}); the newest auto-selects as it
-    // materializes. The pills are the file tabs driving this; footer,
-    // launch and copy all consume the presented (selected) URL.
-    property var payloadVariants: []
+    property var variants: []
+    property var historyByTarget: ({})
     property int selectedVariant: 0
-    property int _previousVariantCount: 0
-    readonly property bool pillsVisible: payloadVariants.length > 1
-    readonly property string presentedUrl: payloadVariants.length > 0
-        ? payloadVariants[Math.max(0, Math.min(
-              selectedVariant, payloadVariants.length - 1))].url
-        : queue.currentRaw
-    // Room the file tabs claim left of the panel (window widens to
-    // match; the tab slide-in motion carries the re-center).
-    readonly property real pillOverhang:
-        pillsVisible ? variantPills.leftOverhang : 0
-    // Current payload trace entries — feed the lights drawer.
     property var payloadTrace: []
-    // Worst Detect verdict for the current payload ("", "amber", "red")
-    // and the source that flagged it — drives the verdict dot, the
-    // warning line and the dissection auto-show.
     property string worstVerdict: ""
     property string verdictSource: ""
+    property bool redDissectionDismissed: false
     readonly property bool redVerdict: worstVerdict === "red"
+    readonly property string presentedUrl: variants[selectedVariant]?.url ?? queue.currentRaw
 
-    function labelForPlugin(id) {
-        const pid = String(id || "")
-        for (let i = 0; i < pluginRoster.length; i++)
-            if (pluginRoster[i].id === pid)
-                return String(pluginRoster[i].title || pid)
-        return pid
+    function toggleAnatomy() {
+        const next = !anatomyExpanded
+        redDissectionDismissed = !next && redVerdict
+        drawerSettings.showDissection = next
+    }
+
+    function selectVariant(index: int) {
+        if (index < 0 || index >= variants.length)
+            return
+        selectedVariant = index
+        historyByTarget[queue.currentIdentity] = { count: variants.length, index: index }
     }
 
     function refreshFromPayload() {
         const payload = queue.currentPayload
         const list = []
-        if (payload && payload.original && payload.original.url)
-            list.push({ url: String(payload.original.url),
-                        label: qsTr("original") })
-        if (payload && payload.trace) {
-            for (let i = 0; i < payload.trace.length; i++) {
-                const data = payload.trace[i].data
-                if (!data || !data.url)
-                    continue
-                const u = String(data.url)
-                let seen = false
-                for (let j = 0; j < list.length; j++)
-                    if (list[j].url === u) { seen = true; break }
-                if (!seen)
-                    list.push({ url: u,
-                                label: labelForPlugin(
-                                    payload.trace[i].plugin) })
+        const seen = new Set()
+        const original = payload.original?.url
+        if (original) {
+            list.push({ url: String(original), label: qsTr("Original URL") })
+            seen.add(String(original))
+        }
+        payloadTrace = payload.trace ?? []
+        for (const entry of payloadTrace) {
+            const url = entry.data?.url ? String(entry.data.url) : ""
+            if (url !== "" && !seen.has(url)) {
+                seen.add(url)
+                const plugin = pluginRoster.find(item => item.id === entry.plugin)
+                list.push({ url: url, label: plugin?.title ?? entry.plugin })
             }
         }
-        payloadVariants = list
-        // Progressive materialization: a newly landed variant
-        // auto-selects (its tab slides in and merges).
-        if (list.length > _previousVariantCount)
-            selectedVariant = list.length - 1
-        _previousVariantCount = list.length
-        payloadTrace = (payload && payload.trace) ? payload.trace : []
-        refreshVerdict(payload && payload.detected
-                       ? payload.detected : [])
-    }
+        const previous = historyByTarget[queue.currentIdentity]
+        variants = list
+        if (list.length > 0)
+            selectVariant(!previous || list.length > previous.count
+                          ? list.length - 1 : previous.index)
+        else
+            selectedVariant = 0
 
-    function refreshVerdict(detected) {
         worstVerdict = ""
         verdictSource = ""
-        for (let i = 0; i < detected.length; i++) {
-            const v = String(detected[i].verdict || "").toLowerCase()
-            if (v === "")
-                continue
-            if (v === "malicious" || v === "dangerous"
-                    || v === "phishing") {
-                worstVerdict = "red" // worst — stop here
-                verdictSource = String(detected[i].source || "")
-                return
+        for (const item of (payload.detected ?? [])) {
+            const verdict = String(item.verdict ?? "").toLowerCase()
+            if (verdict === "") continue
+            if (["malicious", "dangerous", "phishing"].includes(verdict)) {
+                worstVerdict = "red"
+                verdictSource = String(item.source ?? "")
+                break
             }
             if (worstVerdict === "") {
                 worstVerdict = "amber"
-                verdictSource = String(detected[i].source || "")
+                verdictSource = String(item.source ?? "")
             }
         }
-    }
-
-    onPresentedUrlChanged: launcher.setPresentedUrl(presentedUrl)
-
-    // Translucent areas of the picker, in surface-local coordinates —
-    // the main panel plus any open drawers. The compositor blurs the
-    // background behind exactly these rects (frosted glass via
-    // ext-background-effect-v1; silent plain-alpha fallback elsewhere).
-    //
-    // wl_region is axis-aligned rects, so rounded silhouettes are
-    // stair-stepped: core + side bands + N slices per rounded corner.
-    // Slices bias slightly INSIDE the shape (ceil at the restrictive
-    // edge) — a sub-pixel sliver unblurred under the 80% tint is
-    // invisible, while any blur outside the silhouette (the corner
-    // notch) glares. Drawer seam ends are square (clip-cut) — only the
-    // free ends round.
-    function roundedBlurRects(x, y, w, h, r, roundTop, roundBottom) {
-        const rects = [{ x: x, y: y + (roundTop ? r : 0),
-                         width: w,
-                         height: h - (roundTop ? r : 0)
-                                  - (roundBottom ? r : 0) }]
-        if (roundTop)
-            rects.push({ x: x + r, y: y, width: w - 2 * r, height: r })
-        if (roundBottom)
-            rects.push({ x: x + r, y: y + h - r,
-                         width: w - 2 * r, height: r })
-        const N = 8
-        const s = r / N
-        for (let i = 0; i < N; i++) {
-            const t0 = i * s
-            // arc: x_inset(t) = r - sqrt(r² - (r-t)²); slice restricted
-            // at its most conservative edge (t0 for both orientations)
-            const inset = Math.ceil(
-                r - Math.sqrt(r * r - Math.pow(r - t0, 2)))
-            if (roundTop) {
-                rects.push({ x: x + inset, y: y + t0,
-                             width: r - inset, height: s })
-                rects.push({ x: x + w - r, y: y + t0,
-                             width: r - inset, height: s })
-            }
-            if (roundBottom) {
-                rects.push({ x: x + inset,
-                             y: y + h - t0 - s,
-                             width: r - inset, height: s })
-                rects.push({ x: x + w - r, y: y + h - t0 - s,
-                             width: r - inset, height: s })
-            }
-        }
-        return rects
-    }
-
-    readonly property var blurRects: {
-        const rects = roundedBlurRects(
-            stage.x + surface.x, stage.y + surface.y,
-            surface.width, surface.height, 16, true, true)
-        if (lightsVisible)
-            rects.push(...roundedBlurRects(
-                stage.x + lightsDrawer.x, stage.y + lightsDrawer.y,
-                lightsDrawer.width, lightsDrawer.height,
-                drawerRadius, true, false))
-        if (dissectionVisible)
-            rects.push(...roundedBlurRects(
-                stage.x + dissectionDrawer.x, stage.y + dissectionDrawer.y,
-                dissectionDrawer.width, dissectionDrawer.height,
-                drawerRadius, false, true))
-        if (pillsVisible) {
-            const pr = variantPills.blurRectList
-            for (let i = 0; i < pr.length; i++)
-                rects.push({ x: stage.x + pr[i].x, y: stage.y + pr[i].y,
-                             width: pr[i].width, height: pr[i].height })
-        }
-        return rects
-    }
-    onBlurRectsChanged: backgroundEffect.setBlurRects(blurRects)
-
-    Component.onCompleted: {
-        refreshFromPayload()
-        launcher.setPresentedUrl(presentedUrl)
-        backgroundEffect.setBlurRects(blurRects)
     }
 
     function launchAt(index: int) {
         const exec = browserRegistry.execAt(index)
-        if (exec === "")
-            return
+        if (exec === "") return
         launchError = ""
+        launcher.setPresentedUrl(presentedUrl)
         launcher.launch(exec, browserRegistry.idAt(index))
+    }
+
+    Component.onCompleted: {
+        refreshFromPayload()
+        backgroundEffect.setBlurRects(glass.blurRects)
     }
 
     Connections {
         target: queue
-
         function onCurrentChanged() {
             root.selectedIndex = 0
-            root._previousVariantCount = 0
-            lightsStrip.reset()
-            root.refreshFromPayload()
+            root.launchError = ""
+            root.redDissectionDismissed = false
         }
-
-        function onPayloadChanged() {
-            root.refreshFromPayload()
-        }
-    }
-
-    Connections {
-        target: pipeline
-
-        function onStageDispatched(id) {
-            lightsStrip.noteDispatch(id)
-        }
+        function onPayloadChanged() { root.refreshFromPayload() }
+        function onTargetRemoved(identity) { delete root.historyByTarget[String(identity)] }
     }
 
     Connections {
         target: launcher
+        function onLaunchFailed(message: string) { root.launchError = message }
+    }
 
-        function onLaunchFailed(message: string) {
-            root.launchError = message
+    PickerSurface {
+        id: glass
+        objectName: "picker-glass"
+        metrics: pickerMetrics
+        anchors.fill: parent
+        face: Qt.rect(mainFace.x, mainFace.y, mainFace.width, mainFace.height)
+        topDrawer: Qt.rect(lightsDrawer.x, lightsDrawer.y, lightsDrawer.width, lightsDrawer.height)
+        bottomDrawer: Qt.rect(anatomyDrawer.x, anatomyDrawer.y, anatomyDrawer.width, anatomyDrawer.height)
+        rail: Qt.rect(history.x, history.y, history.width, history.height)
+        readonly property var blurBackend: backgroundEffect
+        blurAvailable: glass.blurBackend.blurAvailable
+        onBlurRectsChanged: glass.blurBackend.setBlurRects(blurRects)
+    }
+
+    Item {
+        id: lightsDrawer
+        visible: root.lightsShown
+        anchors.horizontalCenter: mainFace.horizontalCenter
+        anchors.bottom: mainFace.top
+        readonly property real maximumWidth: mainFace.width - 2 * root.drawerInset
+        width: lightsDrawer.maximumWidth
+        height: visible ? lights.implicitHeight + 2 * root.crownPadV + pickerMetrics.drawerContactAllowance : 0
+
+        LightsStrip {
+            id: lights
+            metrics: pickerMetrics
+            anchors.fill: parent
+            anchors.leftMargin: root.crownPadH
+            anchors.rightMargin: root.crownPadH
+            anchors.topMargin: root.crownPadV
+            anchors.bottomMargin: root.crownPadV + pickerMetrics.drawerContactAllowance
+            maximumWidth: lightsDrawer.maximumWidth - 2 * root.crownPadH
+            roster: pluginRoster
+            trace: root.payloadTrace
+            processing: queue.currentProcessing
         }
     }
 
     Item {
-        id: stage
+        id: anatomyDrawer
+        visible: true
+        anchors.horizontalCenter: mainFace.horizontalCenter
+        anchors.top: mainFace.bottom
+        readonly property int padTop: root.anatomyExpanded ? root.drawerPad : 0
+        readonly property int padBottom: root.anatomyExpanded ? pickerMetrics.px(6) : 0
+        readonly property int padH: root.anatomyExpanded ? root.drawerPad : 0
+        width: mainFace.width - 2 * root.drawerInset
+        height: anatomy.implicitHeight + padTop + padBottom + pickerMetrics.drawerContactAllowance
 
-        anchors.fill: parent
-        anchors.leftMargin: root.windowMargin + root.pillOverhang
-        anchors.rightMargin: root.windowMargin
-        anchors.topMargin: root.windowMargin + root.panelBias
-        anchors.bottomMargin: root.windowMargin
-
-        // Lights drawer — narrower than the cabinet, sticking out of
-        // its top edge. The container ends exactly at the cabinet's
-        // edge and clips: the tucked part is cut away (no translucent
-        // stacking under the panel), so the seam end is square and the
-        // free end keeps its rounding. Same translucency as the panel.
-        Item {
-            id: lightsDrawer
-
-            visible: root.lightsVisible
-            anchors.left: surface.left
-            anchors.right: surface.right
-            anchors.leftMargin: root.drawerInset
-            anchors.rightMargin: root.drawerInset
-            anchors.bottom: surface.top
-            height: root.lightsPeek
-            clip: true
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                height: parent.height + root.drawerRadius
-                radius: root.drawerRadius
-                color: "#cc1e293b"
-                border.width: 1
-                border.color: "#1af2f4f6"
-
-                LightsStrip {
-                    id: lightsStrip
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.leftMargin: root.drawerHPad
-                    anchors.rightMargin: root.drawerHPad
-                    anchors.topMargin: root.drawerVPad
-                    roster: pluginRoster
-                    trace: root.payloadTrace
-                }
-            }
-        }
-
-        // Dissection drawer — same physics at the bottom edge: square
-        // cut at the seam (clipped), rounded at the free end.
-        Item {
-            id: dissectionDrawer
-
-            visible: root.dissectionVisible
-            anchors.left: surface.left
-            anchors.right: surface.right
-            anchors.leftMargin: root.drawerInset
-            anchors.rightMargin: root.drawerInset
-            anchors.top: surface.bottom
-            height: root.dissectionPeek
-            clip: true
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: parent.height + root.drawerRadius
-                radius: root.drawerRadius
-                color: "#cc1e293b"
-                border.width: 1
-                border.color: "#1af2f4f6"
-
-                DissectionPanel {
-                    id: dissectionPanel
-
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: root.drawerHPad
-                    anchors.rightMargin: root.drawerHPad
-                    anchors.bottomMargin: root.drawerVPad
-                    presentedUrl: root.presentedUrl
-                    pinned: settings.showDissection
-                }
-            }
-        }
-
-        Rectangle {
-            id: surface
-            z: 1
-
+        DissectionPanel {
+            id: anatomy
+            metrics: pickerMetrics
             anchors.fill: parent
-            anchors.leftMargin: root.surfaceMargin
-                + (root.queued ? root.satelliteOverhang : 0)
-            anchors.rightMargin: root.surfaceMargin
-                + (root.queued ? root.satelliteOverhang : 0)
-            anchors.topMargin: root.surfaceMargin
-                + (root.queued ? root.badgeOverhang : 0)
-                + (root.lightsVisible ? root.lightsPeek : 0)
-            anchors.bottomMargin: root.surfaceMargin
-                + (root.queued ? root.badgeOverhang : 0)
-                + (root.dissectionVisible ? root.dissectionPeek : 0)
-            radius: 16
-            color: "#cc1e293b"
-            border.width: 1
-            border.color: "#26f2f4f6"
+            anchors.leftMargin: anatomyDrawer.padH
+            anchors.rightMargin: anatomyDrawer.padH
+            anchors.topMargin: anatomyDrawer.padTop + pickerMetrics.drawerContactAllowance
+            anchors.bottomMargin: anatomyDrawer.padBottom
+            expanded: root.anatomyExpanded
+            presentedUrl: root.presentedUrl
+            domainParser: urlTools
+            onToggleRequested: root.toggleAnatomy()
+        }
+    }
 
-            Column {
-                id: contentColumn
+    Item {
+        id: mainFace
+        objectName: "picker-face"
+        anchors.centerIn: parent
+        width: root.faceWidth
+        height: contents.implicitHeight + 2 * root.contentPad
 
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: root.contentPad
-                spacing: 10
+        Column {
+            id: contents
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: root.contentPad
+
+            Item {
+                width: parent.width
+                height: browserView.count > 0 ? pickerMetrics.browserCellHeight : emptyLabel.implicitHeight
 
                 ListView {
                     id: browserView
-
-                    width: Math.min(contentWidth, parent.width)
-                    x: (parent.width - width) / 2
-                    height: root.cellHeight
+                    objectName: "picker-browsers"
+                    anchors.centerIn: parent
+                    width: Math.min(root.rowWidth, Math.max(0, parent.width - pickerMetrics.browserRowClearance))
+                    height: parent.height
                     orientation: ListView.Horizontal
                     interactive: contentWidth > width
                     clip: true
                     model: browserRegistry
                     currentIndex: root.selectedIndex
                     spacing: root.rowSpacing
-                    delegate: BrowserDelegate {}
                     Accessible.role: Accessible.List
                     Accessible.name: qsTr("Browsers")
-
-                    onCountChanged: {
-                        if (root.selectedIndex >= count)
-                            root.selectedIndex = Math.max(0, count - 1)
+                    onCountChanged: root.selectedIndex = Math.min(root.selectedIndex, Math.max(0, count - 1))
+                    delegate: BrowserDelegate {
+                        required property int index
+                        metrics: pickerMetrics
+                        width: pickerMetrics.browserCellWidth
+                        height: pickerMetrics.browserCellHeight
+                        selected: index === root.selectedIndex
+                        accent: root.accent
+                        textStrong: root.textStrong
+                        textFaint: root.textFaint
+                        onHovered: root.selectedIndex = index
+                        onLaunchRequested: root.launchAt(index)
                     }
                 }
 
                 Text {
                     id: emptyLabel
-
-                    width: parent.width
+                    anchors.centerIn: parent
                     visible: browserView.count === 0
                     text: qsTr("No browsers found")
                     color: root.textFaint
-                    font.family: "Jura"
-                    font.pixelSize: 14
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignHCenter
+                    font.family: "Inter"
+                    font.pixelSize: pickerMetrics.px(13)
                 }
 
-                Text {
-                    id: errorLabel
-
-                    width: parent.width
-                    visible: root.launchError !== ""
-                    text: root.launchError
-                    color: "#f87171"
-                    font.family: "Jura"
-                    font.pixelSize: 12
-                    font.weight: Font.Light
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    Accessible.role: Accessible.Alert
-                }
-
-                TargetFooter {
-                    id: footerBar
-
-                    width: parent.width
-                    accent: root.accent
-                    textStrong: root.textStrong
-                    textFaint: root.textFaint
-                    presentedUrl: root.presentedUrl
-                    verdict: root.worstVerdict
-                    widthCapped: footerBar.naturalWidth
-                                 + footerBar.dotShift > root.widthCap
-
-                    onCopyRequested:
-                        launcher.copyToClipboard(root.presentedUrl)
-                }
-
-                Text {
-                    id: warningLine
-
-                    visible: root.redVerdict
-                    text: qsTr("flagged by %1").arg(root.verdictSource)
-                    color: "#f87171"
-                    font.family: "Jura"
-                    font.pixelSize: 12
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignHCenter
-                    width: parent.width
-                    Accessible.role: Accessible.Alert
-                }
-
-                Row {
-                    id: dotsRow
-
+                QueueChrome {
+                    metrics: pickerMetrics
+                    anchors.fill: parent
                     visible: root.queued
-                    height: visible ? root.dotsRowHeight : 0
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: root.dotsSpacing
-
-                    Repeater {
-                        model: queue.count
-
-                        Rectangle {
-                            width: index === queue.cursor ? 18 : 8
-                            height: root.dotsRowHeight
-                            radius: 4
-                            color: index === queue.cursor ? root.accent
-                                                          : root.textFaint
-                        }
-                    }
+                    cursor: queue.cursor
+                    count: queue.count
+                    ink: root.textStrong
+                    onMoveRequested: delta => queue.moveCursor(delta)
                 }
             }
-        }
 
-        // File tabs — the URL variants, on the cabinet's left edge.
-        // Inside the stage so they paint above the surface: the active
-        // tab covers the panel's left border at the merge band (one
-        // continuous surface — the merge IS the selection signal).
-        VariantPills {
-            id: variantPills
+            // Reserve the queue status lane even for a single target. The
+            // queue changes the chrome, not the face or browser row geometry.
+            Item {
+                width: parent.width
+                height: queueStatus.implicitHeight + pickerMetrics.px(4)
 
-            anchors.fill: parent
-            visible: root.pillsVisible
-            variants: root.payloadVariants
-            selection: root.selectedVariant
-            panelLeft: surface.x
-            footerLineBottom: surface.y + contentColumn.y
-                              + footerBar.y + footerBar.height
+                Text {
+                    id: queueStatus
+                    anchors.centerIn: parent
+                    visible: root.queued
+                    text: qsTr("%1 / %2").arg(queue.cursor + 1).arg(queue.count)
+                    color: root.textSoft
+                    font.family: "Inter"
+                    font.pixelSize: pickerMetrics.px(10)
+                }
+            }
 
-            onSelectRequested: (index) => root.selectedVariant = index
+            TargetFooter {
+                id: footer
+                metrics: pickerMetrics
+                objectName: "picker-footer"
+                width: parent.width
+                accent: root.accent
+                textStrong: root.textStrong
+                textFaint: root.textFaint
+                presentedUrl: root.presentedUrl
+                verdict: root.worstVerdict
+                widthCapped: mainFace.width >= root.widthCap
+                onCopyRequested: launcher.copyToClipboard(root.presentedUrl)
+            }
+
+            Text {
+                visible: text !== ""
+                width: parent.width
+                topPadding: pickerMetrics.px(8)
+                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource) : "")
+                color: "#ff9292"
+                font.family: "Inter"
+                font.pixelSize: pickerMetrics.px(12)
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                Accessible.role: Accessible.Alert
+            }
         }
     }
 
-    QueueChrome {
-        id: queueChrome
-
-        surface: surface
-        visible: root.queued
-        accent: root.accent
-        textStrong: root.textStrong
-        textFaint: root.textFaint
+    VariantPills {
+        id: history
+        metrics: pickerMetrics
+        objectName: "picker-history"
+        anchors.right: mainFace.left
+        anchors.verticalCenter: mainFace.verticalCenter
+        spineHeight: Math.max(0, mainFace.height - 2 * root.spineInset)
+        variants: root.variants
+        selection: root.selectedVariant
+        onSelectRequested: index => root.selectVariant(index)
     }
 
     Item {
-        id: keyHandler
-
-        anchors.fill: parent
         focus: true
-
-        Keys.onPressed: (event) => {
-            if (event.modifiers & Qt.ControlModifier
-                    && event.key === Qt.Key_C) {
+        Keys.onPressed: event => {
+            const modifiers = event.modifiers & ~Qt.KeypadModifier
+            if (modifiers === Qt.ControlModifier && event.key === Qt.Key_C) {
                 launcher.copyToClipboard(root.presentedUrl)
-                event.accepted = true
-                return
-            }
-            if (event.key === Qt.Key_Escape) {
-                if (event.modifiers & Qt.ShiftModifier)
-                    queue.clear()
-                else
-                    queue.removeCurrent()
-                event.accepted = true
-                return
-            }
-            if (event.modifiers & Qt.ShiftModifier
-                    && (event.key === Qt.Key_Right
-                        || event.key === Qt.Key_Left)) {
+            } else if (event.key === Qt.Key_Escape && modifiers === Qt.ShiftModifier) {
+                queue.clear()
+            } else if (event.key === Qt.Key_Escape && modifiers === Qt.NoModifier) {
+                queue.removeCurrent()
+            } else if (modifiers === Qt.ShiftModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
                 queue.moveCursor(event.key === Qt.Key_Right ? 1 : -1)
-                event.accepted = true
+            } else if (modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) {
+                return
+            } else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
+                root.selectVariant(event.key - Qt.Key_0)
+            } else if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z) {
+                const index = browserRegistry.indexForShortcutHint(String.fromCharCode(event.key))
+                if (index >= 0) root.launchAt(index)
+            } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                if (browserView.count > 0) {
+                    root.selectedIndex = Math.max(0, Math.min(root.selectedIndex
+                        + (event.key === Qt.Key_Right ? 1 : -1), browserView.count - 1))
+                    browserView.positionViewAtIndex(root.selectedIndex, ListView.Contain)
+                }
+            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                root.selectVariant(Math.max(0, Math.min(root.selectedVariant
+                    + (event.key === Qt.Key_Down ? 1 : -1), root.variants.length - 1)))
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                root.launchAt(root.selectedIndex)
+            } else {
                 return
             }
-            if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-                const index = event.key - Qt.Key_1
-                if (index < browserView.count)
-                    root.launchAt(index)
-                event.accepted = true
-            } else if (event.key === Qt.Key_Right
-                       || event.key === Qt.Key_Down) {
-                root.selectedIndex =
-                        Math.min(root.selectedIndex + 1,
-                                 browserView.count - 1)
-                if (browserView.count > root.maxVisible)
-                    browserView.positionViewAtIndex(root.selectedIndex,
-                                                    ListView.Contain)
-                event.accepted = true
-            } else if (event.key === Qt.Key_Left
-                       || event.key === Qt.Key_Up) {
-                root.selectedIndex = Math.max(root.selectedIndex - 1, 0)
-                if (browserView.count > root.maxVisible)
-                    browserView.positionViewAtIndex(root.selectedIndex,
-                                                    ListView.Contain)
-                event.accepted = true
-            } else if (event.key === Qt.Key_Return
-                       || event.key === Qt.Key_Enter
-                       || event.key === Qt.Key_Space) {
-                root.launchAt(root.selectedIndex)
-                event.accepted = true
-            }
+            event.accepted = true
         }
     }
 }

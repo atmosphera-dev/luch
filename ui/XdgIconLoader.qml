@@ -4,13 +4,14 @@ import XdgIcon
 Item {
     id: iconRoot
 
+    required property PickerMetrics metrics
     property string iconName: ""
     property string fallbackText: ""
 
     XdgIcon {
         id: xdgIcon
         name: iconRoot.iconName
-        size: 48
+        size: iconRoot.metrics.px(48)
     }
 
     Image {
@@ -32,9 +33,9 @@ Item {
             anchors.centerIn: parent
             text: iconRoot.fallbackText
             color: "#475569"
-            font.family: "Jura"
-            font.pixelSize: 18
-            font.weight: Font.Light
+            font.family: "Inter"
+            font.pixelSize: iconRoot.metrics.px(18)
+            font.weight: Font.DemiBold
         }
     }
 }

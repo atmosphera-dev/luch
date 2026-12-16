@@ -22,7 +22,7 @@ Wayland-only (niri, mangowc, KDE, any compositor with
 
 ## Build
 
-Dependencies: Qt6 (Core, Gui, Quick/Declarative, Widgets, WaylandClient),
+Dependencies: Qt 6.5 or later (Core, Gui, Quick/Declarative, Widgets, WaylandClient),
 `layer-shell-qt` (Arch: `extra/layer-shell-qt`), `wayland-protocols`,
 `xdgiconqml` (the `XdgIcon` QML module that resolves browser icons),
 `libseccomp` (the offline plugin worker's network sandbox),
@@ -69,14 +69,34 @@ Targets are http(s) URLs and local HTML files (`text/html`,
 `application/xhtml+xml`) — pass a path or a `file://` URI. Anything
 else is refused with exit 2 and a message naming the detected type.
 
-Keyboard: `1`–`9` launch directly, arrow keys + `Enter` or `Space` to
-choose, `Esc` dismisses, `Ctrl+C` copies the target. Click works too —
+Keyboard: the letter under a browser launches it, or use Left/Right
+and `Enter` or `Space`. `0` selects the original URL, `1`-`9` select
+the next nine distinct versions, and Up/Down can reach the entire history.
+`Esc` dismisses and `Ctrl+C` copies the selected URL. Click works too -
 including the copy glyph next to the target line at the bottom, which
 always shows what is about to be opened (host and filename are never
 truncated; long paths collapse to ` … ` and wrap).
 
 Exit codes: `0` a browser was launched or the target was copied, `1`
 dismissed without launching, `2` the target was not routable.
+
+The picker uses compositor blur when available. If the compositor does
+not advertise blur support, the picker uses a denser graphite tint.
+
+### Optional niri frost
+
+By default niri blurs the wallpaper behind the picker. To let the blurred
+windows behind it show through and tone down the backdrop color, add this
+line at the top level of your niri config:
+
+```kdl
+include optional=true "/usr/share/luch/niri/luch-picker.kdl"
+```
+
+For a custom prefix, use the installed path (for example,
+`/usr/local/share/luch/niri/luch-picker.kdl`). The rule only affects the Luch
+picker and does not force blur on. Remove the include line to use your normal
+niri settings again.
 
 ## Config
 
@@ -155,7 +175,7 @@ in this order, falling back down the chain on any failure:
 A second `luch` invocation while the picker is open forwards its target
 into the same popup as a queued item (D-Bus `app.luch` when a session
 bus is available, `QLocalServer` socket otherwise), shown as a carousel
-(counter badge, chevrons, indicator dots); `Shift+←/→` moves between
+(counter and chevrons); `Shift+Left/Right` moves between
 queued targets, `Esc` dismisses the current one, `Shift+Esc` drops the
 whole queue.
 
@@ -211,10 +231,10 @@ Two shared worker threads run every plugin stage off the UI thread:
   outside request at the syscall level. All `inet: false` plugins run
   here (object affinity, sequential dispatch).
 - **Inet worker** — unfiltered event loop for `inet: true` plugins.
-  Online plugins never block: their stages dispatch queued and the
-  slice lands later via `patchSlice`; slice presence *is* the stage
-  state (a dispatched stage with no slice yet is working — its light
-  shimmers). Results arriving after launch/copy/dismiss are dropped.
+  Online plugins never block: their stages dispatch queued. The trace
+  and active processing stage update the owning queue entry by target
+  identity. Results arriving after that target's launch, copy, or
+  dismissal are dropped.
 
 **Privacy-first**: declared-online (`inet: true`) plugins are disabled
 by default — nothing phones home until you opt in per plugin in
@@ -264,10 +284,12 @@ Refresh the lists with `tools/update-lists.sh`.
   (found/changed), red (dangerous); every trace entry pulses the bulb,
   the resting color is the final outcome; declared-online plugins carry
   an "online" marker.
-- **Left-edge variant pills** — one radio pill per URL variant the
-  chain produced (original always present); the last variant
-  auto-selects as pills materialize, and the main panel only ever knows
-  the presented URL: footer, launch and copy all follow the selection.
+- **Bound URL history rail** - the original is always version 0. Each
+  distinct URL produced by the chain adds one chronological ordinal; a
+  no-op adds none. The rail appears when there is a choice, scrolls for
+  longer histories, and opens into the picker at the selected version.
+  A new version auto-selects; no-ops preserve the selection. Footer,
+  launch and copy all consume the same selected URL.
 - **Bottom dissection panel** — URL anatomy (scheme / host / domain
   via eTLD+1 / port / path / query / fragment). Hidden by default;
   auto-shows on a red verdict; pinnable via settings. A red verdict
@@ -278,6 +300,19 @@ Third-party plugins: build against the installed
 `<includedir>/luch/luchaugmenter.h`, then drop the `.so` + manifest pair
 into a discovery dir. ABI note: pre-1.0 the interface vtable may still
 change; the IID bumps on any breaking change.
+
+### Picker verification
+
+Run the release build and `ctest --test-dir build --output-on-failure`
+inside the project VM with its disk-backed `TMPDIR`. The QML geometry
+fixtures are in `tests/qml`; the Wayland render-loop probe is built from
+`tests/blur-sync`. Exercise `--scenario startup`, `idle`, and `resize` under
+both `QSG_RENDER_LOOP=threaded` and `QSG_RENDER_LOOP=basic`.
+In the isolated guest's Wayland session, run
+`bash source/tests/queued-target.sh build/luch build/tests` to exercise
+version selection, copy, and delayed queued results at the browser
+launch boundary. This test uses `wtype` and `wl-paste`; it does not
+open a real browser.
 
 ## License
 

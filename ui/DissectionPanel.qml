@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import "decompose.js" as Decompose
 
 // Bottom panel — URL anatomy for the presented URL: scheme / host /
@@ -8,20 +9,20 @@ import "decompose.js" as Decompose
 // host renders as the subdomain PREFIX of the eTLD+1 ("debounce." for
 // debouce.example.com — never the domain itself); absent query /
 // fragment render as dim "none"; the query keeps its "?" prefix; a
-// scheme-default port renders as the number, dimmed. Hidden by
-// default; auto-shows on a red verdict; pinnable "always show" via
-// settings.
-//
-// Inputs only: the presented URL, the red-verdict flag, and the pin.
+// scheme-default port renders as the number, dimmed. The pull stays
+// visible when the rows are collapsed.
 Item {
     id: dissection
+    required property PickerMetrics metrics
 
     property string presentedUrl: ""
-    property bool pinned: false
+    required property var domainParser
+    required property bool expanded
+    signal toggleRequested()
 
     readonly property var parts: Decompose.decompose(presentedUrl)
     readonly property string domain:
-        parts.host !== "" ? urlTools.eTLDPlusOne(parts.host) : ""
+        parts.host !== "" ? domainParser.eTLDPlusOne(parts.host) : ""
     // Subdomain prefix of the eTLD+1 — "debounce." for
     // debounce.example.com; "" when the host IS the bare domain.
     readonly property string hostPrefix:
@@ -70,73 +71,155 @@ Item {
           dim: dissection.fragmentAbsent }
     ]
 
-    readonly property int fontPx: 11
-    readonly property int rowHeight: 18
-    readonly property int rowGap: 12     // label→value column gap
-    readonly property int labelCol: 56   // right-aligned label column
+    readonly property int fontPx: metrics.px(11)
+    readonly property int rowHeight: metrics.px(16)
+    readonly property int rowGap: metrics.px(14) // common label/value gutter
+    readonly property int minLabelCol: metrics.px(56)
+    readonly property int labelCol: computeLabelCol(rows, anatomyFont, minLabelCol)
     readonly property int rowPad: 0   // the drawer's frame is the padding
     // Content width when the parent gives us the drawer's inner width —
     // the table fills the drawer horizontally (no void).
     readonly property real contentWidth: width - 2 * rowPad
 
-    // The drawer is geometry-driven and never sizes from this; the
-    // constant just names a sensible natural width for standalone use.
-    implicitWidth: 2 * rowPad + labelCol + rowGap + 340
-    implicitHeight: rows.implicitHeight + 8
+    readonly property int handleWidth: metrics.px(36)
+    readonly property int handleHeight: metrics.px(22)
+    implicitWidth: 2 * rowPad + labelCol + rowGap + metrics.px(340)
+    implicitHeight: content.implicitHeight
 
-    Accessible.role: Accessible.StaticText
-    Accessible.name: qsTr("URL anatomy: scheme %1, host %2, domain %3, "
-                         + "port %4, path %5, query %6, fragment %7")
-                      .arg(dissection.parts.scheme)
-                      .arg(dissection.rows[1].value)
-                      .arg(dissection.domain !== "" ? dissection.domain
-                                                    : qsTr("unknown"))
-                      .arg(dissection.portValue)
-                      .arg(dissection.parts.path)
-                      .arg(dissection.rows[5].value)
-                      .arg(dissection.rows[6].value)
+    FontMetrics {
+        id: anatomyFont
+        font.family: "JetBrains Mono"
+        font.pixelSize: dissection.fontPx
+    }
+
+    function computeLabelCol(entries: var, fontMetrics: var, minimum: int): int {
+        let widest = minimum
+        for (const entry of entries)
+            widest = Math.max(widest, fontMetrics.advanceWidth(entry.label))
+        return Math.ceil(widest)
+    }
+
+    function handleFill(isPressed: bool, isHovered: bool): color {
+        return isPressed ? Qt.rgba(1, 1, 1, .05) : (isHovered ? Qt.rgba(1, 1, 1, .10) : "transparent")
+    }
+
+    function chevronColor(isPressed: bool, isHovered: bool): color {
+        return (isPressed || isHovered) ? "#f2f4f6" : "#a3a6ab"
+    }
 
     Column {
-        id: rows
+        id: content
+        width: dissection.width
+        spacing: dissection.metrics.px(6)
 
-        anchors.left: parent.left
-        anchors.leftMargin: dissection.rowPad
-        anchors.bottom: parent.bottom
-        spacing: 2
+        Column {
+            objectName: "anatomy-rows"
+            visible: dissection.expanded
+            x: dissection.rowPad
+            spacing: dissection.metrics.px(2)
 
-        Repeater {
-            model: dissection.rows
+            Accessible.role: Accessible.StaticText
+            Accessible.name: qsTr("URL anatomy: scheme %1, host %2, domain %3, "
+                                 + "port %4, path %5, query %6, fragment %7")
+                              .arg(dissection.parts.scheme)
+                              .arg(dissection.rows[1].value)
+                              .arg(dissection.domain !== "" ? dissection.domain
+                                                            : qsTr("unknown"))
+                              .arg(dissection.portValue)
+                              .arg(dissection.parts.path)
+                              .arg(dissection.rows[5].value)
+                              .arg(dissection.rows[6].value)
 
-            Row {
-                id: row
+            Repeater {
+                model: dissection.rows
 
-                required property var modelData
+                Row {
+                    id: row
 
-                spacing: dissection.rowGap
+                    required property var modelData
 
-                Text {
-                    width: dissection.labelCol
-                    height: dissection.rowHeight
-                    text: row.modelData.label
-                    color: "#64748b"
-                    font.family: "Jura"
-                    font.pixelSize: dissection.fontPx
-                    font.weight: Font.Light
-                    horizontalAlignment: Text.AlignRight
+                    spacing: dissection.rowGap
+
+                    Text {
+                        width: dissection.labelCol
+                        height: dissection.rowHeight
+                        text: row.modelData.label
+                        color: "#b0b4b8"
+                        font: anatomyFont.font
+                        horizontalAlignment: Text.AlignRight
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    Text {
+                        width: Math.max(0, dissection.contentWidth - dissection.labelCol
+                                        - dissection.rowGap)
+                        height: dissection.rowHeight
+                        text: row.modelData.value !== ""
+                              ? row.modelData.value : "—"
+                        color: row.modelData.dim ? "#a1a6ac" : "#f2f4f6"
+                        font: anatomyFont.font
+                        horizontalAlignment: Text.AlignLeft
+                        elide: Text.ElideMiddle
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
+            }
+        }
 
-                Text {
-                    width: dissection.contentWidth - dissection.labelCol
-                           - dissection.rowGap
-                    height: dissection.rowHeight
-                    text: row.modelData.value !== ""
-                          ? row.modelData.value : "—"
-                    color: row.modelData.dim ? "#64748b" : "#cbd5e1"
-                    font.family: "Jura"
-                    font.pixelSize: dissection.fontPx
-                    font.weight: Font.Light
-                    elide: Text.ElideMiddle
+        Item {
+            id: handleHit
+            objectName: "anatomy-handle"
+
+            width: dissection.expanded ? handle.width : dissection.width
+            height: dissection.handleHeight
+            anchors.horizontalCenter: parent.horizontalCenter
+
+            Accessible.role: Accessible.Button
+            Accessible.name: dissection.expanded ? qsTr("Hide URL details") : qsTr("Show URL details")
+            Accessible.checkable: true
+            Accessible.checked: dissection.expanded
+            Accessible.onPressAction: dissection.toggleRequested()
+
+            Rectangle {
+                id: handle
+                objectName: "anatomy-handle-capsule"
+                anchors.centerIn: parent
+                width: dissection.handleWidth
+                height: dissection.handleHeight
+                radius: height / 2
+                color: dissection.handleFill(mouse.pressed, mouse.containsMouse)
+
+                Shape {
+                    id: chevron
+                    objectName: "anatomy-handle-chevron"
+                    anchors.centerIn: parent
+                    anchors.alignWhenCentered: false
+                    width: dissection.metrics.length(20)
+                    height: dissection.metrics.length(5.5)
+                    rotation: dissection.expanded ? 180 : 0
+
+                    ShapePath {
+                        id: chevronPath
+                        fillColor: "transparent"
+                        strokeColor: dissection.chevronColor(mouse.pressed, mouse.containsMouse)
+                        strokeWidth: dissection.metrics.length(1.5)
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+                        // Include the round stroke in the centered glyph box.
+                        startX: strokeWidth / 2
+                        startY: strokeWidth / 2
+                        PathLine { x: chevron.width / 2; y: chevron.height - chevronPath.strokeWidth / 2 }
+                        PathLine { x: chevron.width - chevronPath.strokeWidth / 2; y: chevronPath.startY }
+                    }
                 }
+            }
+
+            MouseArea {
+                id: mouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: dissection.toggleRequested()
             }
         }
     }
