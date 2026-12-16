@@ -2,46 +2,34 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// One bound, scrollable rail. Its surface is supplied by PickerSurface;
-// the rail exposes the geometry of the visible selection opening.
+// Top-aligned version chips in a scrollable drawer supplied by PickerSurface.
 Item {
     id: history
     required property PickerMetrics metrics
 
     property var variants: []
     property int selection: 0
-    property real maxHeight: 0
+    property real spineHeight: 0
     signal selectRequested(int index)
 
     readonly property int cellHeight: metrics.px(20)
-    readonly property int digitSize: metrics.px(9)
-    readonly property int padH: metrics.px(5)
-    readonly property real openingTop: Math.max(0, Math.round(selection * cellHeight - list.contentY))
-    readonly property real openingHeight: Math.max(0, Math.min(height,
-        Math.round((selection + 1) * cellHeight - list.contentY)) - openingTop)
-    readonly property var dividerOffsets: {
-        const dividers = []
-        const first = Math.max(1, Math.ceil(list.contentY / cellHeight))
-        for (let i = first; i < variants.length; ++i) {
-            const y = Math.round(i * cellHeight - list.contentY)
-            if (y >= height) break
-            if (y > 0) dividers.push(y)
-        }
-        return dividers
-    }
+    readonly property int digitSize: metrics.px(11)
+    readonly property int padH: metrics.px(4)
+    readonly property int padV: metrics.px(6)
+    readonly property int chipPadH: metrics.px(4.5)
 
     // At least two digits from the start so typical histories do not
     // resize the window as stages land. More digits remain readable.
-    implicitWidth: 2 * padH + Math.ceil(digitMetrics.advanceWidth)
+    implicitWidth: Math.max(metrics.px(31), 2 * (padH + chipPadH) + Math.ceil(digitMetrics.advanceWidth))
     width: implicitWidth
-    height: Math.min(maxHeight, variants.length * cellHeight)
+    height: variants.length >= 2 ? spineHeight : 0
     visible: height > 0
     Accessible.role: Accessible.List
     Accessible.name: qsTr("URL history")
 
     TextMetrics {
         id: digitMetrics
-        font.family: "Luch Labels"
+        font.family: "JetBrains Mono"
         font.pixelSize: history.digitSize
         text: "0".repeat(Math.max(2, String(history.variants.length - 1).length))
     }
@@ -49,20 +37,30 @@ Item {
     ListView {
         id: list
         anchors.fill: parent
+        anchors.leftMargin: history.padH
+        anchors.rightMargin: history.padH
+        anchors.topMargin: history.padV
+        anchors.bottomMargin: history.padV
         model: history.variants
         currentIndex: history.selection
+        verticalLayoutDirection: ListView.TopToBottom
+        spacing: history.metrics.px(4)
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         clip: true
-        onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
-        onHeightChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+        function keepSelectionVisible() {
+            if (currentIndex >= 0 && height > 0)
+                positionViewAtIndex(currentIndex, ListView.Contain)
+        }
+        onCurrentIndexChanged: keepSelectionVisible()
+        onHeightChanged: keepSelectionVisible()
 
         delegate: Item {
             id: cell
             required property int index
             required property var modelData
             readonly property bool selected: index === history.selection
-            width: history.width
+            width: list.width
             height: history.cellHeight
             Accessible.role: Accessible.RadioButton
             Accessible.name: qsTr("Version %1: %2").arg(index).arg(modelData.label)
@@ -73,19 +71,19 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: history.metrics.px(2)
-                radius: history.metrics.length(3)
-                visible: mouse.containsMouse
-                color: mouse.pressed ? "#33ffffff" : "#14ffffff"
+                radius: history.metrics.length(6)
+                color: mouse.pressed ? Qt.rgba(1, 1, 1, .24)
+                     : cell.selected ? Qt.rgba(1, 1, 1, .16)
+                     : mouse.containsMouse ? Qt.rgba(1, 1, 1, .08) : "transparent"
             }
 
             Text {
                 anchors.centerIn: parent
                 anchors.alignWhenCentered: false
                 text: String(cell.index)
-                font.family: "Luch Labels"
+                font.family: "JetBrains Mono"
                 font.pixelSize: history.digitSize
-                color: cell.selected ? "#f2f4f6" : "#c5c5c5"
+                color: cell.selected ? "#f2f4f6" : "#9a9da2"
                 Accessible.ignored: true
             }
 

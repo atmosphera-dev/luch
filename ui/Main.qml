@@ -13,8 +13,10 @@ Window {
 
     readonly property int edgePad: pickerMetrics.px(8)
     readonly property int contentPad: pickerMetrics.px(14)
-    readonly property int railInset: pickerMetrics.px(16)
+    readonly property int spineInset: pickerMetrics.px(18)
     readonly property int drawerPad: pickerMetrics.px(12)
+    readonly property int crownPadH: pickerMetrics.px(16)
+    readonly property int crownPadV: pickerMetrics.px(6)
     readonly property int rowSpacing: pickerMetrics.px(8)
     readonly property real widthCap: Math.floor(Math.min(.8 * Screen.width,
                                       Screen.width - 2 * (history.implicitWidth + edgePad)))
@@ -22,8 +24,7 @@ Window {
         ? browserView.count * pickerMetrics.browserCellWidth + (browserView.count - 1) * rowSpacing : 0
     readonly property int faceWidth: Math.ceil(Math.min(widthCap, 2 * contentPad
         + Math.max(pickerMetrics.px(192), rowWidth + pickerMetrics.browserRowClearance,
-                   footer.naturalWidth + footer.dotShift,
-                   lightsShown ? lights.implicitWidth + 4 * drawerPad : 0)))
+                    footer.naturalWidth + footer.dotShift)))
     readonly property bool queued: queue.count > 1
     readonly property bool lightsShown: lights.hasStages
     readonly property bool anatomyShown: settings.showDissection || redVerdict
@@ -136,8 +137,6 @@ Window {
         topDrawer: Qt.rect(lightsDrawer.x, lightsDrawer.y, lightsDrawer.width, lightsDrawer.height)
         bottomDrawer: Qt.rect(anatomyDrawer.x, anatomyDrawer.y, anatomyDrawer.width, anatomyDrawer.height)
         rail: Qt.rect(history.x, history.y, history.width, history.height)
-        railOpening: Qt.rect(history.x, history.y + history.openingTop, history.width, history.openingHeight)
-        railDividers: history.dividerOffsets.map(y => history.y + y)
         readonly property var blurBackend: backgroundEffect
         blurAvailable: glass.blurBackend.blurAvailable
         onBlurRectsChanged: glass.blurBackend.setBlurRects(blurRects)
@@ -148,15 +147,19 @@ Window {
         visible: root.lightsShown
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.bottom: mainFace.top
-        width: mainFace.width - 2 * root.drawerInset
-        height: visible ? lights.implicitHeight + 2 * root.drawerPad + pickerMetrics.drawerContactAllowance : 0
+        readonly property real maximumWidth: mainFace.width - 2 * root.drawerInset
+        width: Math.min(maximumWidth, lights.implicitWidth + 2 * root.crownPadH)
+        height: visible ? lights.implicitHeight + 2 * root.crownPadV + pickerMetrics.drawerContactAllowance : 0
 
         LightsStrip {
             id: lights
             metrics: pickerMetrics
             anchors.fill: parent
-            anchors.margins: root.drawerPad
-            anchors.bottomMargin: root.drawerPad + pickerMetrics.drawerContactAllowance
+            anchors.leftMargin: root.crownPadH
+            anchors.rightMargin: root.crownPadH
+            anchors.topMargin: root.crownPadV
+            anchors.bottomMargin: root.crownPadV + pickerMetrics.drawerContactAllowance
+            maximumWidth: lightsDrawer.maximumWidth - 2 * root.crownPadH
             roster: pluginRoster
             trace: root.payloadTrace
             processing: queue.currentProcessing
@@ -301,9 +304,8 @@ Window {
         metrics: pickerMetrics
         objectName: "picker-history"
         anchors.right: mainFace.left
-        anchors.top: mainFace.top
-        anchors.topMargin: root.railInset
-        maxHeight: Math.max(0, mainFace.height - 2 * root.railInset)
+        anchors.verticalCenter: mainFace.verticalCenter
+        spineHeight: Math.max(0, mainFace.height - 2 * root.spineInset)
         variants: root.variants
         selection: root.selectedVariant
         onSelectRequested: index => root.selectVariant(index)

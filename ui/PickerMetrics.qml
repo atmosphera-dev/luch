@@ -15,5 +15,4 @@ QtObject {
     readonly property real faceRadius: length(12)
     readonly property real drawerRadius: length(10)
     readonly property real joinRadius: length(2.5)
-    readonly property real railRadius: length(5)
 }

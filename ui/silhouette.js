@@ -7,7 +7,7 @@ function outline(face, top, bottom, rail, metrics) {
     const points = []
     const l = face.x, r = l + face.width, t = face.y, b = t + face.height
     const c = metrics.faceRadius, d = metrics.drawerRadius
-    const j = metrics.joinRadius, s = metrics.railRadius
+    const j = metrics.joinRadius
     const add = (x, y, radius) => points.push({ x: x, y: y, radius: radius })
     add(l, t, c)
     if (top.height > 0) {
@@ -27,8 +27,8 @@ function outline(face, top, bottom, rail, metrics) {
     add(l, b, c)
     if (rail.height > 0) {
         add(l, rail.y + rail.height, j)
-        add(rail.x, rail.y + rail.height, s)
-        add(rail.x, rail.y, s)
+        add(rail.x, rail.y + rail.height, d)
+        add(rail.x, rail.y, d)
         add(l, rail.y, j)
     }
 

@@ -22,27 +22,28 @@ Item {
     property var trace: []
     // Active async stage of the currently selected target, if any.
     property string processing: ""
+    property real maximumWidth: Number.POSITIVE_INFINITY
 
     readonly property var chain: roster.filter(
         function (plugin) { return plugin.loaded === true })
     readonly property bool hasStages: chain.length > 0
 
-    readonly property int lightSize: metrics.px(12)
-    readonly property int labelGap: metrics.px(5)
-    readonly property int fontPx: metrics.px(9)
-    // Conservative natural slot width — used for implicit sizing when
-    // the parent lets us choose our own width. Kept tight so a long
-    // roster doesn't balloon the drawer.
-    readonly property int slotMin: metrics.px(72)
+    readonly property int lightSize: metrics.px(9)
+    readonly property int labelGap: metrics.px(7)
+    readonly property int fontPx: metrics.px(11)
+    readonly property real maxLabelWidth: Math.max(0,
+        Math.floor((maximumWidth - (clusterGrid.columns - 1) * clusterGrid.columnSpacing) / clusterGrid.columns)
+        - lightSize - labelGap)
 
-    // Clusters spread evenly across the given width (equal slots); the
-    // implicit width covers every slot at its natural minimum.
-    implicitWidth: chain.length * slotMin
-    implicitHeight: clusterRow.implicitHeight
-
+    implicitWidth: clusterGrid.implicitWidth
+    implicitHeight: clusterGrid.implicitHeight
 
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Plugin lights")
+
+    function crownColumns(count: int): int {
+        return Math.max(1, Math.min(3, count))
+    }
 
     // Per-plugin resting state — the stage's outcome across ALL its
     // trace entries (a fixpoint's last entry is always the noop; the
@@ -104,19 +105,19 @@ Item {
         return qsTr("queued")
     }
 
-    Row {
-        id: clusterRow
+    Grid {
+        id: clusterGrid
 
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        columns: lightsStrip.crownColumns(lightsStrip.chain.length)
+        columnSpacing: lightsStrip.metrics.px(20)
+        rowSpacing: lightsStrip.metrics.px(2)
+        horizontalItemAlignment: Grid.AlignHCenter
 
         Repeater {
-            id: clusterRepeater
-
             model: lightsStrip.chain
 
-            delegate: Item {
+            delegate: Row {
                 id: cluster
 
                 required property var modelData
@@ -143,23 +144,12 @@ Item {
                     lastSeen = entryCount
                 }
 
-                width: clusterRow.width / (clusterRepeater.count || 1)
-                implicitHeight: contentCol.implicitHeight
-
-                // One content column owns the bead, the gap, and the
-                // label — the cluster's bounds ARE the content's
-                // bounds, so the label can never fall outside them.
-                Column {
-                    id: contentCol
-
-                    width: parent.width
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: lightsStrip.labelGap
+                spacing: lightsStrip.labelGap
 
                 Item {
                     id: lightRow
 
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
                     width: lightsStrip.lightSize
                     height: lightsStrip.lightSize
 
@@ -205,13 +195,13 @@ Item {
                     // specular line at the very top edge, dark contact
                     // rim. Lit from below, not from above. Translucent
                     // so the frosted drawer shows through.
-                Rectangle {
-                    id: gel
+                    Rectangle {
+                        id: gel
 
-                    anchors.fill: parent
-                    radius: width / 2
-                    antialiasing: true
-                    gradient: Gradient {
+                        anchors.fill: parent
+                        radius: width / 2
+                        antialiasing: true
+                        gradient: Gradient {
                             GradientStop {
                                 position: 0.0
                                 color: Qt.alpha(
@@ -304,19 +294,15 @@ Item {
                 Text {
                     id: labelText
 
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    // Luch Labels is uppercase-only — shout the titles.
-                    text: String(cluster.modelData.title).toUpperCase()
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: String(cluster.modelData.title)
                     color: cluster.lightState === "dim"
                            || cluster.lightState === "shimmer"
-                           ? "#94a3b8" : "#cbd5e1"
-                    font.family: "Luch Labels"
+                           ? "#9a9da2" : "#c9ccd0"
+                    font.family: "Inter"
                     font.pixelSize: lightsStrip.fontPx
-                    width: parent.width - lightsStrip.metrics.px(6)
+                    width: Math.min(implicitWidth, lightsStrip.maxLabelWidth)
                     elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                }
-
                 }
 
                 Accessible.role: Accessible.Indicator

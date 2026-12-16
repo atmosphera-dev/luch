@@ -9,8 +9,6 @@ Canvas {
     property rect topDrawer
     property rect bottomDrawer
     property rect rail
-    property rect railOpening
-    property var railDividers: []
     property bool blurAvailable: true
 
     readonly property var silhouette: Silhouette.outline(face, topDrawer, bottomDrawer, rail, metrics)
@@ -24,8 +22,6 @@ Canvas {
     readonly property color lipLight: Qt.rgba(.94, .94, .94, .18)
 
     onSilhouetteChanged: requestPaint()
-    onRailOpeningChanged: requestPaint()
-    onRailDividersChanged: requestPaint()
     onSmokeChanged: requestPaint()
     onRailSmokeChanged: requestPaint()
     onWidthChanged: requestPaint()
@@ -90,37 +86,15 @@ Canvas {
 
     function paintRail(ctx: var): void {
         if (rail.height <= 0) return
-        const edge = face.x, bottom = rail.y + rail.height
-        const start = railOpening.height > 0 ? railOpening.y : bottom
-        const end = start + railOpening.height
+        const edge = face.x
         const contact = Math.min(rail.width, contactReach)
         // Fill to the canvas edges to include the clipped concave shoulders.
         ctx.fillStyle = railSmoke
-        ctx.fillRect(rail.x, 0, rail.width - contact, start)
-        ctx.fillRect(rail.x, end, rail.width - contact, height - end)
+        ctx.fillRect(rail.x, 0, rail.width - contact, height)
         ctx.fillStyle = lip(ctx, edge, 0, -contact, 0, railSmoke, .22)
-        ctx.fillRect(edge - contact, 0, contact, start)
-        ctx.fillRect(edge - contact, end, contact, height - end)
+        ctx.fillRect(edge - contact, 0, contact, height)
         ctx.fillStyle = lipLight
-        ctx.fillRect(edge, rail.y, rimWidth, start - rail.y)
-        ctx.fillRect(edge, end, rimWidth, bottom - end)
-        if (end > start) {
-            const g = ctx.createLinearGradient(rail.x, 0, edge, 0)
-            for (const t of [0, .25, .5, .75, 1])
-                g.addColorStop(t, mix(railSmoke, smoke, t * t * (3 - 2 * t)))
-            ctx.fillStyle = g
-            ctx.fillRect(rail.x, start, rail.width, end - start)
-        }
-        for (const y of railDividers) {
-            if (y - rimWidth >= rail.y) {
-                ctx.fillStyle = Qt.rgba(0, 0, 0, .20)
-                ctx.fillRect(rail.x, y - rimWidth, rail.width, rimWidth)
-            }
-            if (y + rimWidth <= bottom) {
-                ctx.fillStyle = Qt.rgba(.94, .94, .94, .10)
-                ctx.fillRect(rail.x, y, rail.width, rimWidth)
-            }
-        }
+        ctx.fillRect(edge, rail.y, rimWidth, rail.height)
     }
 
     onPaint: {

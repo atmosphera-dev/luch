@@ -14,7 +14,9 @@ TestCase {
     UI.PickerMetrics { id: testMetrics }
 
     FontLoader { id: labelFont; source: "../../assets/fonts/Luch.ttf" }
-    FontMetrics { id: lightFont; font.family: "Luch Labels"; font.pixelSize: testMetrics.px(9) }
+    FontLoader { source: "../../assets/fonts/Inter-Regular.ttf" }
+    FontLoader { source: "../../assets/fonts/JetBrainsMono-Regular.ttf" }
+    FontMetrics { id: anatomyFont; font.family: "JetBrains Mono"; font.pixelSize: testMetrics.px(11) }
 
     Item {
         id: stage
@@ -29,8 +31,6 @@ TestCase {
             anchors.fill: parent
             face: Qt.rect(120, 165, faceItem.width, faceItem.height)
             rail: Qt.rect(pills.x, pills.y, pills.width, pills.height)
-            railOpening: Qt.rect(pills.x, pills.y + pills.openingTop, pills.width, pills.openingHeight)
-            railDividers: pills.dividerOffsets.map(y => pills.y + y)
             topDrawer: Qt.rect(162, 113, 316, 52)
             bottomDrawer: Qt.rect(162, 315, 316, 148)
         }
@@ -39,13 +39,22 @@ TestCase {
             id: pills
             metrics: testMetrics
             anchors.right: faceItem.left
-            anchors.top: faceItem.top
-            anchors.topMargin: testMetrics.px(16)
-            maxHeight: fixture.laneHeight
+            anchors.verticalCenter: faceItem.verticalCenter
+            spineHeight: fixture.laneHeight
         }
     }
 
-    Component { id: lightsComponent; UI.LightsStrip { width: 500; metrics: testMetrics } }
+    Component { id: lightsComponent; UI.LightsStrip { width: implicitWidth; height: implicitHeight; metrics: testMetrics } }
+    Component {
+        id: anatomyComponent
+        UI.DissectionPanel {
+            width: 310
+            height: implicitHeight
+            metrics: testMetrics
+            presentedUrl: "https://example.test/shop?item=42#details"
+            domainParser: QtObject { function eTLDPlusOne(host) { return host } }
+        }
+    }
 
     function makeVariants(n) {
         return Array.from({ length: n }, (_, i) => ({ url: "https://v" + i + ".example/", label: "version " + i }))
@@ -60,38 +69,36 @@ TestCase {
         tryCompare(labelFont, "status", FontLoader.Ready)
         compare(labelFont.name, "Luch Labels")
     }
-    function test_original_only_tab() {
+    function test_original_only_hides_spine() {
         pills.variants = makeVariants(1)
-        compare(pills.height, pills.cellHeight)
+        compare(pills.height, 0)
+        compare(pills.visible, false)
         compare(pills.x + pills.width, faceItem.x)
-        compare(pills.y, faceItem.y + testMetrics.px(16))
-        compare(pills.openingTop, 0)
-        compare(pills.openingHeight, pills.cellHeight)
-        const view = pills.children.find(item => item instanceof ListView)
-        tryVerify(() => view.itemAtIndex(0) !== null)
-        compare(view.itemAtIndex(0).Accessible.checked, true)
     }
     function test_counts_and_bounds() {
         for (const n of [2, 6, 7, 8, 9, 10, 29]) {
             pills.variants = makeVariants(n)
-            compare(pills.height, Math.min(laneHeight, n * pills.cellHeight))
-            verify(pills.height > 0 && pills.width > 0)
+            compare(pills.height, laneHeight)
+            verify(pills.visible && pills.width > 0)
             compare(pills.x + pills.width, faceItem.x)
-            compare(pills.y, faceItem.y + testMetrics.px(16))
+            compare(pills.y + pills.height / 2, faceItem.y + faceItem.height / 2)
         }
     }
     function test_width_stable_across_counts() {
         const firstWidth = pills.width
+        compare(firstWidth, 34)
         for (const n of [7, 10, 29, 99]) {
             pills.variants = makeVariants(n)
             compare(pills.width, firstWidth)
         }
+        pills.variants = makeVariants(110)
+        verify(pills.width > firstWidth)
     }
     function test_digit_size_stable() {
         const size = pills.digitSize
         pills.variants = makeVariants(110)
         compare(pills.digitSize, size)
-        compare(size, 10)
+        compare(size, 12)
     }
     function test_density_preserves_padding() {
         pills.variants = makeVariants(6)
@@ -109,9 +116,12 @@ TestCase {
         const cell = view.itemAtIndex(0)
         const label = cell.children.find(item => item instanceof Text)
         compare(label.text, "0")
+        compare(label.font.family, "JetBrains Mono")
+        compare(cell.mapToItem(pills, 0, 0).y, pills.padV)
+        compare(view.itemAtIndex(1).y - cell.y, pills.cellHeight + view.spacing)
         tryVerify(() => Math.abs(label.x + label.width / 2 - cell.width / 2) <= .5)
         tryVerify(() => Math.abs(label.y + label.height / 2 - cell.height / 2) <= .5)
-        verify(label.x >= pills.padH - .5)
+        verify(label.x >= pills.chipPadH - .5)
     }
     function test_panel_move_tracks_structurally() {
         faceItem.anchors.horizontalCenterOffset = 30
@@ -123,20 +133,32 @@ TestCase {
         laneHeight = 60
         compare(pills.height, 60)
         pills.selection = 19
-        tryVerify(() => pills.openingHeight > 0)
-        verify(pills.openingTop + pills.openingHeight <= pills.height)
+        const view = pills.children.find(item => item instanceof ListView)
+        tryVerify(() => {
+            const selected = view.itemAtIndex(19)
+            if (!selected)
+                return false
+            const top = selected.mapToItem(view, 0, 0).y
+            return top >= 0 && top + selected.height <= view.height
+        })
     }
-    function test_selection_opens_without_moving_rail() {
+    function test_selection_moves_chip_without_moving_spine() {
         pills.variants = makeVariants(3)
+        const view = pills.children.find(item => item instanceof ListView)
+        tryVerify(() => view.itemAtIndex(2) !== null)
+        const first = view.itemAtIndex(0)
+        const third = view.itemAtIndex(2)
+        const firstChip = first.children.find(item => item instanceof Rectangle)
+        const thirdChip = third.children.find(item => item instanceof Rectangle)
+        compare(firstChip.color, Qt.rgba(1, 1, 1, .16))
+        compare(thirdChip.color, Qt.rgba(0, 0, 0, 0))
         const geometry = [pills.x, pills.y, pills.width, pills.height]
         pills.selection = 2
         compare([pills.x, pills.y, pills.width, pills.height], geometry)
-        compare(pills.openingTop, pills.cellHeight * 2)
-        compare(pills.openingHeight, pills.cellHeight)
-        compare(glass.railDividers, [pills.y + 22, pills.y + 44])
-        const view = pills.children.find(item => item instanceof ListView)
-        compare(view.itemAtIndex(2).Accessible.checked, true)
-        compare(view.itemAtIndex(0).Accessible.checked, false)
+        compare(firstChip.color, Qt.rgba(0, 0, 0, 0))
+        compare(thirdChip.color, Qt.rgba(1, 1, 1, .16))
+        compare(third.Accessible.checked, true)
+        compare(first.Accessible.checked, false)
     }
     function test_surface_palette() {
         const blur = glass.surfacePalette(true)
@@ -148,7 +170,7 @@ TestCase {
     }
     function test_rendered_blur_availability_toggle() {
         const x = glass.face.x + 50, y = glass.face.y + 33
-        const railX = glass.face.x - 10, railY = glass.rail.y + 33
+        const railX = glass.face.x - 10, railY = glass.rail.y + 64
         const bounds = glass.blurRects
         tryVerify(() => Math.abs(grabImage(glass).red(x, y) - 179) <= 2)
         fuzzyCompare(grabImage(glass).red(railX, railY), 155, 2)
@@ -169,21 +191,24 @@ TestCase {
     }
     function test_rendered_material_has_no_stacked_tint_at_join() {
         pills.variants = makeVariants(3)
-        const x = glass.face.x, y = glass.rail.y + 11
-        tryVerify(() => Math.abs(grabImage(glass).red(x - 1, y) - 179) <= 2)
+        const x = glass.face.x, y = glass.rail.y + 16
+        const clearRail = glass.rail.y + glass.rail.height - 19
+        tryVerify(() => Math.abs(grabImage(glass).red(x - 10, clearRail) - 155) <= 2)
         const frame = grabImage(glass)
         // grabImage samples the opaque window. Check tint composited on white.
         fuzzyCompare(frame.red(x + 12, y), 179, 2)
-        fuzzyCompare(frame.red(x - 1, y), 179, 2)
-        fuzzyCompare(frame.red(x, y), 179, 2)
-        fuzzyCompare(frame.red(x - 10, y + 22), 155, 2)
-        verify(frame.red(x - 1, y + 22) < 155) // recessed idle contact
-        verify(frame.red(x + 60, glass.face.y - 1) < 179) // drawer contact
+        verify(frame.red(x - 1, y) < 155)
+        verify(frame.red(x, y) > 179)
+        fuzzyCompare(frame.red(x - 10, clearRail), 155, 2)
+        compare(frame.red(x - 1, y + 22), frame.red(x - 1, y))
+        compare(frame.red(x, y + 22), frame.red(x, y))
+        verify(frame.red(x + 60, glass.face.y - 1) < 179) // crown contact
+        verify(frame.red(x + 60, glass.bottomDrawer.y) < 179)
         compare(frame.red(x + 30, glass.topDrawer.y - 4), 255) // outside silhouette
         const bounds = glass.blurRects
         pills.selection = 1
-        tryVerify(() => Math.abs(grabImage(glass).red(x - 1, y + 22) - 179) <= 2)
-        verify(grabImage(glass).red(x - 1, y) < 155)
+        compare(grabImage(glass).red(x - 1, y), frame.red(x - 1, y))
+        compare(grabImage(glass).red(x - 1, y + 22), frame.red(x - 1, y + 22))
         compare(glass.blurRects, bounds)
     }
     function test_rendered_outer_edge_has_clipped_band_and_gradient() {
@@ -206,13 +231,12 @@ TestCase {
             return glass.blurRects.some(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
         }
         const x = pills.x + 4
-        const shortTail = pills.y + pills.height + 7
-        verify(at(x, pills.y + 20))
-        verify(!at(x, shortTail))
-        pills.variants = makeVariants(5)
-        verify(at(x, shortTail))
+        const center = pills.y + pills.height / 2
+        verify(at(x, center))
+        verify(!at(pills.x, pills.y)) // rounded spine corner
+        verify(!at(x, pills.y + pills.height + 7))
         pills.variants = makeVariants(1)
-        verify(!at(x, shortTail))
+        verify(!at(x, center))
         verify(!at(120, 165)) // main top-left corner stays outside
         verify(!at(162, 113)) // drawer top-left corner stays outside
         verify(at(210, 130) && at(210, 330))
@@ -228,20 +252,68 @@ TestCase {
         }
     }
     function test_lights_production_only() {
-        for (const n of [5, 9]) {
-            const roster = Array.from({ length: n }, (_, i) => ({ id: "p" + i, title: "plugin " + i, loaded: true }))
-            const strip = createTemporaryObject(lightsComponent, fixture, { roster: roster })
-            verify(strip)
-            const productionHeight = strip.lightSize + strip.labelGap + lightFont.height
-            tryVerify(() => Math.abs(strip.implicitHeight - productionHeight) <= 1,
-                1000, "measured=" + strip.implicitHeight + "; expected=" + productionHeight)
-            compare(strip.stateFor("p0"), "dim")
-            strip.processing = "p0"
-            compare(strip.stateFor("p0"), "shimmer")
-            strip.trace = [{ plugin: "p0", data: { url: "https://resolved.test/" } }]
-            compare(strip.stateFor("p0"), "shimmer")
-            strip.processing = ""
-            compare(strip.stateFor("p0"), "amber")
+        const strip = createTemporaryObject(lightsComponent, fixture, {
+            roster: [{ id: "plugin", title: "Clean URLs", loaded: true },
+                     { id: "unloaded", title: "Unloaded", loaded: false }]
+        })
+        verify(strip)
+        compare(strip.chain.length, 1)
+        compare(strip.stateFor("plugin"), "dim")
+        strip.processing = "plugin"
+        compare(strip.stateFor("plugin"), "shimmer")
+        strip.trace = [{ plugin: "plugin", data: { url: "https://resolved.test/" } }]
+        compare(strip.stateFor("plugin"), "shimmer")
+        strip.processing = ""
+        compare(strip.stateFor("plugin"), "amber")
+    }
+    function test_crown_columns_and_rendered_reflow() {
+        const strip = createTemporaryObject(lightsComponent, fixture, { maximumWidth: 260 })
+        compare([0, 1, 2, 3, 4, 6].map(count => strip.crownColumns(count)), [1, 1, 2, 3, 3, 3])
+        const grid = strip.children.find(item => item instanceof Grid)
+        for (const n of [2, 3, 6]) {
+            strip.roster = Array.from({ length: n }, (_, i) => ({
+                id: "p" + i, title: i === 0 ? "Clean URLs" : "Long plugin title " + i, loaded: true
+            }))
+            tryCompare(grid, "columns", Math.min(3, n))
+            const clusters = grid.children.filter(item => item instanceof Row)
+            tryVerify(() => clusters[1].x > clusters[0].x)
+            compare(clusters.length, n)
+            compare(clusters[0].y, clusters[1].y)
+            if (n === 6) {
+                tryVerify(() => clusters[3].y > clusters[0].y)
+                compare(clusters[5].y, clusters[3].y)
+            }
+            const label = clusters[0].children.find(item => item instanceof Text)
+            const lamp = clusters[0].children[0]
+            compare(label.text, "Clean URLs")
+            compare(label.font.family, "Inter")
+            compare(label.font.pixelSize, 12)
+            compare(lamp.width, 10)
+            compare(label.x - lamp.x - lamp.width, 8)
+            fuzzyCompare(lamp.y + lamp.height / 2, label.y + label.height / 2, .5)
+            tryVerify(() => strip.implicitWidth <= strip.maximumWidth, 5000,
+                "crown width " + strip.implicitWidth + " exceeds " + strip.maximumWidth)
         }
+    }
+    function test_anatomy_label_column_and_alignment() {
+        const panel = createTemporaryObject(anatomyComponent, fixture)
+        compare(panel.computeLabelCol([], anatomyFont, 22), 22)
+        const wideLabel = "localized fragment label"
+        compare(panel.computeLabelCol([{ label: wideLabel }, { label: "host" }], anatomyFont, 22),
+            Math.ceil(anatomyFont.advanceWidth(wideLabel)))
+        const expected = Math.max(panel.minLabelCol, Math.ceil(anatomyFont.advanceWidth("fragment")))
+        compare(panel.labelCol, expected)
+        const column = panel.children.find(item => item instanceof Column)
+        const rows = column.children.filter(item => item instanceof Row)
+        compare(rows.length, 7)
+        for (const row of rows) {
+            const [key, value] = row.children
+            compare(key.mapToItem(panel, 0, 0).x, 0)
+            compare(key.horizontalAlignment, Text.AlignRight)
+            compare(value.horizontalAlignment, Text.AlignLeft)
+            compare(value.mapToItem(panel, 0, 0).x, expected + panel.rowGap)
+        }
+        panel.width += 100
+        compare(panel.labelCol, expected)
     }
 }

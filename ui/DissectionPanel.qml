@@ -75,7 +75,7 @@ Item {
     readonly property int rowHeight: metrics.px(16)
     readonly property int rowGap: metrics.px(14) // common label/value gutter
     readonly property int minLabelCol: metrics.px(56)
-    readonly property int labelCol: Math.max(minLabelCol, Math.round(width * .37))
+    readonly property int labelCol: computeLabelCol(rows, anatomyFont, minLabelCol)
     readonly property int rowPad: 0   // the drawer's frame is the padding
     // Content width when the parent gives us the drawer's inner width —
     // the table fills the drawer horizontally (no void).
@@ -83,8 +83,21 @@ Item {
 
     // The drawer is geometry-driven and never sizes from this; the
     // standalone natural width must not itself depend on the assigned width.
-    implicitWidth: 2 * rowPad + minLabelCol + rowGap + metrics.px(340)
-    implicitHeight: rows.implicitHeight
+    implicitWidth: 2 * rowPad + labelCol + rowGap + metrics.px(340)
+    implicitHeight: rowColumn.implicitHeight
+
+    FontMetrics {
+        id: anatomyFont
+        font.family: "JetBrains Mono"
+        font.pixelSize: dissection.fontPx
+    }
+
+    function computeLabelCol(entries: var, fontMetrics: var, minimum: int): int {
+        let widest = minimum
+        for (const entry of entries)
+            widest = Math.max(widest, fontMetrics.advanceWidth(entry.label))
+        return Math.ceil(widest)
+    }
 
     Accessible.role: Accessible.StaticText
     Accessible.name: qsTr("URL anatomy: scheme %1, host %2, domain %3, "
@@ -99,7 +112,7 @@ Item {
                       .arg(dissection.rows[6].value)
 
     Column {
-        id: rows
+        id: rowColumn
 
         anchors.left: parent.left
         anchors.leftMargin: dissection.rowPad
@@ -121,21 +134,20 @@ Item {
                     height: dissection.rowHeight
                     text: row.modelData.label
                     color: "#b0b4b8"
-                    font.family: "JetBrains Mono"
-                    font.pixelSize: dissection.fontPx
+                    font: anatomyFont.font
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                 }
 
                 Text {
-                    width: dissection.contentWidth - dissection.labelCol
-                           - dissection.rowGap
+                    width: Math.max(0, dissection.contentWidth - dissection.labelCol
+                                    - dissection.rowGap)
                     height: dissection.rowHeight
                     text: row.modelData.value !== ""
                           ? row.modelData.value : "—"
                     color: row.modelData.dim ? "#a1a6ac" : "#f2f4f6"
-                    font.family: "JetBrains Mono"
-                    font.pixelSize: dissection.fontPx
+                    font: anatomyFont.font
+                    horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideMiddle
                     verticalAlignment: Text.AlignVCenter
                 }

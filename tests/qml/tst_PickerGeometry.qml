@@ -33,8 +33,8 @@ TestCase {
     Component { id: pickerComponent; UI.Main {} }
 
     function centeredGeometry(picker, face, browsers) {
-        verify(Math.abs(face.x + face.width / 2 - picker.width / 2) <= .5)
-        verify(Math.abs(face.y + face.height / 2 - picker.height / 2) <= .5)
+        tryVerify(() => Math.abs(face.x + face.width / 2 - picker.width / 2) <= .5)
+        tryVerify(() => Math.abs(face.y + face.height / 2 - picker.height / 2) <= .5)
         const center = browsers.mapToItem(face, browsers.width / 2, browsers.height / 2)
         verify(Math.abs(center.x - face.width / 2) <= .5)
         return [face.width, face.height, center.x, center.y]
@@ -69,7 +69,7 @@ TestCase {
             compare([hit.width, hit.height], [114, 101])
             compare(footer.fontPx, 14)
             compare(rail.cellHeight, 22)
-            compare(rail.openingHeight, rail.cellHeight)
+            compare(rail.height, 0)
             compare(rail.x + rail.width, face.x)
             compare(glass.face, Qt.rect(face.x, face.y, face.width, face.height))
             compare(glass.rail, Qt.rect(rail.x, rail.y, rail.width, rail.height))
@@ -79,7 +79,7 @@ TestCase {
                 && p.x > face.x + face.width - 20)
             verify(topRightStart)
             fuzzyCompare(face.x + face.width - topRightStart.x, 13.2, 0.001)
-            verify(glass.blurRects.some(r => r.x === rail.x && r.width === face.width + rail.width))
+            verify(!glass.blurRects.some(r => r.x < face.x))
             const copy = footer.children.find(item => item.Accessible.name === "Copy target")
             const copyHit = copy.children.find(item => item instanceof MouseArea)
             verify(copyHit)
@@ -98,20 +98,40 @@ TestCase {
         const face = findChild(picker.contentItem, "picker-face")
         const browsers = findChild(picker.contentItem, "picker-browsers")
         const footer = findChild(picker.contentItem, "picker-footer")
-        verify(face && browsers && footer)
+        const rail = findChild(picker.contentItem, "picker-history")
+        const glass = findChild(picker.contentItem, "picker-glass")
+        verify(face && browsers && footer && rail && glass)
         tryCompare(browsers, "count", 1)
         tryCompare(picker.contentItem, "width", picker.width)
         wait(0)
         const single = centeredGeometry(picker, face, browsers)
-        queue.count = 2
-        wait(0)
-        compare(centeredGeometry(picker, face, browsers), single)
-        settings.showDissection = true
-        wait(0)
-        compare(centeredGeometry(picker, face, browsers), single)
-        const browserBottom = browsers.mapToItem(face, 0, browsers.height).y
-        verify(footer.mapToItem(face, 0, 0).y > browserBottom)
-        queue.count = 1
-        settings.showDissection = false
+        try {
+            queue.count = 2
+            wait(0)
+            compare(centeredGeometry(picker, face, browsers), single)
+            settings.showDissection = true
+            tryVerify(() => glass.bottomDrawer.height > 0)
+            compare(centeredGeometry(picker, face, browsers), single)
+            compare(rail.height, 0)
+            pluginRoster = Array.from({ length: 6 }, (_, i) => ({
+                id: "p" + i, title: "A very long plugin title " + i, loaded: true
+            }))
+            tryVerify(() => glass.topDrawer.height > 0)
+            compare(centeredGeometry(picker, face, browsers), single)
+            compare(glass.topDrawer.x + glass.topDrawer.width / 2, face.x + face.width / 2)
+            verify(glass.topDrawer.width <= glass.bottomDrawer.width)
+            picker.variants = [{ url: picker.presentedUrl, label: "Original" },
+                               { url: "https://example.test/", label: "Clean URLs" }]
+            tryCompare(rail, "height", face.height - 40)
+            compare(centeredGeometry(picker, face, browsers), single)
+            compare(rail.y - face.y, 20)
+            verify(glass.blurRects.some(r => r.x === rail.x && r.width === face.width + rail.width))
+            const browserBottom = browsers.mapToItem(face, 0, browsers.height).y
+            verify(footer.mapToItem(face, 0, 0).y > browserBottom)
+        } finally {
+            queue.count = 1
+            settings.showDissection = false
+            pluginRoster = []
+        }
     }
 }
