@@ -46,6 +46,21 @@ TestCase {
 
     Component { id: lightsComponent; UI.LightsStrip { width: implicitWidth; height: implicitHeight; metrics: testMetrics } }
     Component {
+        id: browserComponent
+        UI.BrowserDelegate {
+            metrics: testMetrics
+            width: metrics.browserCellWidth
+            height: metrics.browserCellHeight
+            name: "Firefox"
+            iconName: ""
+            shortcutHint: "F"
+            selected: false
+            accent: "#7fc8ff"
+            textStrong: "white"
+            textFaint: "gray"
+        }
+    }
+    Component {
         id: anatomyComponent
         UI.DissectionPanel {
             width: 310
@@ -68,6 +83,55 @@ TestCase {
     function test_font_loads_as_luch_labels() {
         tryCompare(labelFont, "status", FontLoader.Ready)
         compare(labelFont.name, "Luch Labels")
+    }
+    function test_browser_card_fill() {
+        const tile = createTemporaryObject(browserComponent, stage)
+        verify(tile)
+        compare(tile.cardFill(false, false), "transparent")
+        compare(tile.cardFill(false, true), Qt.rgba(1, 1, 1, .04))
+        compare(tile.cardFill(true, false), Qt.rgba(1, 1, 1, .08))
+        compare(tile.cardFill(true, true), Qt.rgba(1, 1, 1, .08))
+    }
+    function test_browser_selection_encloses_centered_content() {
+        const tile = createTemporaryObject(browserComponent, stage, { x: 20, y: 20 })
+        verify(tile)
+        const frame = findChild(tile, "browser-selection-frame")
+        verify(frame)
+        const content = tile.children.find(item => item instanceof Column)
+        const [icon, name, mnemonic] = content.children
+        compare(frame.border.width, 0)
+        compare(frame.color, Qt.rgba(0, 0, 0, 0))
+        mouseMove(stage, 0, 0)
+        mouseMove(tile, tile.width / 2, tile.height / 2)
+        tryCompare(frame, "color", Qt.rgba(1, 1, 1, .04))
+        compare(frame.border.width, 0)
+
+        tile.selected = true
+        compare(frame.color, Qt.rgba(1, 1, 1, .08))
+        compare(frame.border.width, testMetrics.px(1.5))
+        compare(frame.border.color, tile.accent)
+        compare(frame.mapToItem(tile, 0, 0), Qt.point(0, 0))
+        compare([frame.width, frame.height], [tile.width, tile.height])
+        compare(icon.border.width, testMetrics.px(1))
+        compare(icon.border.color, Qt.rgba(242 / 255, 244 / 255, 246 / 255, .2))
+        compare(mnemonic.font.weight, Font.Bold)
+        compare(mnemonic.color, tile.textStrong)
+
+        const minimumPadding = testMetrics.px(6)
+        const stroke = frame.border.width
+        for (const item of [icon, name, mnemonic]) {
+            const { x, y } = item.mapToItem(frame, 0, 0)
+            const right = frame.width - x - item.width
+            const bottom = frame.height - y - item.height
+            const gap = Math.min(x, y, right, bottom)
+            // The spacing token is measured to the card's bounds.
+            verify(gap >= minimumPadding && gap > stroke,
+                   `Card padding for ${item}: left ${x}, top ${y}, right ${right}, bottom ${bottom}, stroke ${stroke}`)
+            fuzzyCompare(x, right, 1)
+        }
+        const top = icon.mapToItem(frame, 0, 0).y
+        const bottom = frame.height - mnemonic.mapToItem(frame, 0, mnemonic.height).y
+        fuzzyCompare(top, bottom, 1)
     }
     function test_original_only_hides_spine() {
         pills.variants = makeVariants(1)

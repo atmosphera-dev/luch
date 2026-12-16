@@ -66,7 +66,7 @@ TestCase {
             verify(icon && label && hit)
             compare(icon.width, 62)
             compare(label.font.pixelSize, 14)
-            compare([hit.width, hit.height], [114, 101])
+            compare([hit.width, hit.height], [114, 117])
             compare(footer.fontPx, 14)
             compare(rail.cellHeight, 22)
             compare(rail.height, 0)
@@ -125,6 +125,7 @@ TestCase {
             tryCompare(rail, "height", face.height - 40)
             compare(centeredGeometry(picker, face, browsers), single)
             compare(rail.y - face.y, 20)
+            compare(face.y + face.height - rail.y - rail.height, 20)
             verify(glass.blurRects.some(r => r.x === rail.x && r.width === face.width + rail.width))
             const browserBottom = browsers.mapToItem(face, 0, browsers.height).y
             verify(footer.mapToItem(face, 0, 0).y > browserBottom)

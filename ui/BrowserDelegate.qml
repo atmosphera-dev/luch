@@ -17,14 +17,30 @@ Item {
     signal hovered()
     signal launchRequested()
 
+    function cardFill(isSelected, isHovered) {
+        return isSelected ? Qt.rgba(1, 1, 1, .08) : (isHovered ? Qt.rgba(1, 1, 1, .04) : "transparent")
+    }
+
     Accessible.role: Accessible.Button
     Accessible.name: name
     Accessible.description: shortcutHint === "" ? "" : qsTr("Shortcut: %1").arg(shortcutHint)
     Accessible.selected: selected
     Accessible.onPressAction: launchRequested()
 
+    Rectangle {
+        id: selectionFrame
+        objectName: "browser-selection-frame"
+        anchors.fill: parent
+        radius: tile.metrics.length(12)
+        antialiasing: true
+        color: tile.cardFill(tile.selected, mouse.containsMouse)
+        border.width: tile.selected ? Math.max(1, tile.metrics.px(1.5)) : 0
+        border.color: tile.accent
+    }
+
     Column {
-        width: parent.width
+        anchors.centerIn: parent
+        width: parent.width - 2 * tile.metrics.px(6)
         spacing: tile.metrics.px(3)
 
         Rectangle {
@@ -32,9 +48,9 @@ Item {
             height: width
             anchors.horizontalCenter: parent.horizontalCenter
             radius: tile.metrics.length(14)
-            color: mouse.containsMouse ? "#ffffff" : "#eef1f5"
-            border.width: tile.metrics.px(tile.selected ? 2 : 1)
-            border.color: tile.selected ? tile.accent : "#33f2f4f6"
+            color: mouse.containsMouse || tile.selected ? "#ffffff" : "#eef1f5"
+            border.width: tile.metrics.px(1)
+            border.color: "#33f2f4f6"
 
             XdgIconLoader {
                 metrics: tile.metrics
@@ -61,9 +77,10 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: tile.shortcutHint
-            color: tile.textFaint
+            color: tile.selected ? tile.textStrong : tile.textFaint
             font.family: "Inter"
             font.pixelSize: tile.metrics.px(11)
+            font.weight: Font.Bold
             horizontalAlignment: Text.AlignHCenter
             Accessible.ignored: true
         }

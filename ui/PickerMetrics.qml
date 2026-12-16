@@ -9,7 +9,7 @@ QtObject {
     function length(base: real): real { return base * factor }
 
     readonly property int browserCellWidth: px(104)
-    readonly property int browserCellHeight: px(92)
+    readonly property int browserCellHeight: px(106)
     readonly property int browserRowClearance: px(32)
     readonly property int drawerContactAllowance: px(3)
     readonly property real faceRadius: length(12)
