@@ -137,6 +137,30 @@ TestCase {
         }
     }
 
+    function test_drawers_align_in_both_anatomy_states() {
+        pluginRoster = [{ id: "clean", title: "Clean URLs", loaded: true }]
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const glass = findChild(picker.contentItem, "picker-glass")
+            verify(glass)
+            tryVerify(() => glass.topDrawer.height > 0 && glass.bottomDrawer.height > 0)
+            const crownHeight = glass.topDrawer.height
+            const collapsedHeight = glass.bottomDrawer.height
+            compare(glass.topDrawer.width, glass.bottomDrawer.width)
+            compare(glass.topDrawer.x, glass.bottomDrawer.x)
+
+            settings.showDissection = true
+            tryVerify(() => glass.bottomDrawer.height > collapsedHeight)
+            compare(glass.topDrawer.height, crownHeight)
+            compare(glass.topDrawer.width, glass.bottomDrawer.width)
+            compare(glass.topDrawer.x, glass.bottomDrawer.x)
+        } finally {
+            settings.showDissection = false
+            pluginRoster = []
+        }
+    }
+
     function test_toggle_anatomy_updates_drawer_and_submitted_blur() {
         const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
         verify(picker)
@@ -146,26 +170,32 @@ TestCase {
         const handle = findChild(picker.contentItem, "anatomy-handle")
         verify(face && browsers && glass && handle)
         const maximumWidth = face.width - 2 * picker.drawerInset
-        tryVerify(() => glass.bottomDrawer.width > 0 && glass.bottomDrawer.width < maximumWidth)
+        tryVerify(() => glass.bottomDrawer.width === maximumWidth)
         const initialGeometry = centeredGeometry(picker, face, browsers)
-        const collapsedHeight = glass.bottomDrawer.height
-        const collapsedWidth = glass.bottomDrawer.width
-        verify(collapsedHeight >= 30 && collapsedHeight <= 34)
+        const drawer = glass.bottomDrawer
+        // Copy the rectangle's values; QML property references stay live.
+        const collapsedDrawer = Qt.rect(drawer.x, drawer.y, drawer.width, drawer.height)
+        compare(collapsedDrawer.y, face.y + face.height)
+        compare(handle.width, collapsedDrawer.width)
+        compare(handle.height, 24)
+        const handleTop = handle.mapToItem(picker.contentItem, 0, 0).y
+        compare(collapsedDrawer.y + collapsedDrawer.height - handleTop, 24)
         const collapsedRects = glass.blurRects
         compare(backgroundEffect.appliedRects, collapsedRects)
 
         try {
-            picker.toggleAnatomy()
+            mouseClick(handle, 12, handle.height / 2)
             compare(settings.showDissection, true)
             compare(picker.anatomyExpanded, true)
-            tryVerify(() => glass.bottomDrawer.width === maximumWidth
-                         && glass.bottomDrawer.height > collapsedHeight)
+            tryVerify(() => glass.bottomDrawer.height > collapsedDrawer.height)
             compare(centeredGeometry(picker, face, browsers), initialGeometry)
             const openDrawer = glass.bottomDrawer
+            compare(openDrawer.width, collapsedDrawer.width)
+            compare(openDrawer.x, collapsedDrawer.x)
             compare(openDrawer.y, face.y + face.height)
             fuzzyCompare(openDrawer.x + openDrawer.width / 2, face.x + face.width / 2, .5)
             const insideOpenDrawer = Qt.point(openDrawer.x + openDrawer.width / 2,
-                                               openDrawer.y + collapsedHeight + 1)
+                                               openDrawer.y + collapsedDrawer.height + 1)
             tryVerify(() => backgroundEffect.appliedRects.some(rect =>
                 insideOpenDrawer.x >= rect.x && insideOpenDrawer.x < rect.x + rect.width
                 && insideOpenDrawer.y >= rect.y && insideOpenDrawer.y < rect.y + rect.height))
@@ -174,9 +204,8 @@ TestCase {
             mouseClick(handle, handle.width / 2, handle.height / 2)
             compare(settings.showDissection, false)
             compare(picker.anatomyExpanded, false)
-            tryVerify(() => glass.bottomDrawer.width === collapsedWidth
-                         && glass.bottomDrawer.height === collapsedHeight)
             compare(centeredGeometry(picker, face, browsers), initialGeometry)
+            tryCompare(glass, "bottomDrawer", collapsedDrawer)
             tryCompare(backgroundEffect, "appliedRects", collapsedRects)
         } finally {
             settings.showDissection = false

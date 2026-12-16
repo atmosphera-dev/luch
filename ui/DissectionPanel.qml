@@ -81,8 +81,9 @@ Item {
     // the table fills the drawer horizontally (no void).
     readonly property real contentWidth: width - 2 * rowPad
 
-    readonly property real collapsedWidth: handle.implicitWidth
-    implicitWidth: expanded ? 2 * rowPad + labelCol + rowGap + metrics.px(340) : collapsedWidth
+    readonly property int handleWidth: metrics.px(36)
+    readonly property int handleHeight: metrics.px(22)
+    implicitWidth: 2 * rowPad + labelCol + rowGap + metrics.px(340)
     implicitHeight: content.implicitHeight
 
     FontMetrics {
@@ -99,13 +100,17 @@ Item {
     }
 
     function handleFill(isPressed: bool, isHovered: bool): color {
-        return isPressed ? Qt.rgba(1, 1, 1, .16) : (isHovered ? Qt.rgba(1, 1, 1, .08) : "transparent")
+        return isPressed ? Qt.rgba(1, 1, 1, .05) : (isHovered ? Qt.rgba(1, 1, 1, .10) : "transparent")
+    }
+
+    function chevronColor(isPressed: bool, isHovered: bool): color {
+        return (isPressed || isHovered) ? "#f2f4f6" : "#a3a6ab"
     }
 
     Column {
         id: content
         width: dissection.width
-        spacing: dissection.metrics.px(8)
+        spacing: dissection.metrics.px(6)
 
         Column {
             objectName: "anatomy-rows"
@@ -161,63 +166,50 @@ Item {
             }
         }
 
-        Rectangle {
-            id: handle
+        Item {
+            id: handleHit
             objectName: "anatomy-handle"
 
-            readonly property int padding: dissection.metrics.px(4)
-            implicitHeight: label.implicitHeight + 2 * padding
-            implicitWidth: 2 * padding + label.implicitWidth + handleContent.spacing + iconSlot.width
-            width: Math.min(implicitWidth, dissection.width)
-            height: implicitHeight
+            width: dissection.expanded ? handle.width : dissection.width
+            height: dissection.handleHeight
             anchors.horizontalCenter: parent.horizontalCenter
-            radius: dissection.metrics.length(6)
-            color: dissection.handleFill(mouse.pressed, mouse.containsMouse)
 
             Accessible.role: Accessible.Button
-            Accessible.name: label.text
+            Accessible.name: dissection.expanded ? qsTr("Hide URL details") : qsTr("Show URL details")
             Accessible.checkable: true
             Accessible.checked: dissection.expanded
             Accessible.onPressAction: dissection.toggleRequested()
 
-            Row {
-                id: handleContent
-                anchors.fill: parent
-                anchors.margins: handle.padding
-                spacing: dissection.metrics.px(6)
+            Rectangle {
+                id: handle
+                objectName: "anatomy-handle-capsule"
+                anchors.centerIn: parent
+                width: dissection.handleWidth
+                height: dissection.handleHeight
+                radius: height / 2
+                color: dissection.handleFill(mouse.pressed, mouse.containsMouse)
 
-                Text {
-                    id: label
-                    anchors.verticalCenter: iconSlot.verticalCenter
-                    width: Math.max(0, handleContent.width - handleContent.spacing - iconSlot.width)
-                    text: qsTr("URL details")
-                    font.family: "Inter"
-                    font.pixelSize: dissection.metrics.px(11)
-                    color: mouse.containsMouse ? "#f2f4f6" : "#c9ccd0"
-                    elide: Text.ElideRight
-                }
+                Shape {
+                    id: chevron
+                    objectName: "anatomy-handle-chevron"
+                    anchors.centerIn: parent
+                    anchors.alignWhenCentered: false
+                    width: dissection.metrics.length(20)
+                    height: dissection.metrics.length(5.5)
+                    rotation: dissection.expanded ? 180 : 0
 
-                Item {
-                    id: iconSlot
-                    width: height
-                    height: handleContent.height
-
-                    Shape {
-                        id: chevron
-                        anchors.centerIn: parent
-                        width: dissection.metrics.length(8)
-                        height: dissection.metrics.length(4)
-                        ShapePath {
-                            fillColor: "transparent"
-                            strokeColor: label.color
-                            strokeWidth: dissection.metrics.length(1.25)
-                            capStyle: ShapePath.RoundCap
-                            joinStyle: ShapePath.RoundJoin
-                            startX: 0
-                            startY: dissection.expanded ? chevron.height : 0
-                            PathLine { x: chevron.width / 2; y: dissection.expanded ? 0 : chevron.height }
-                            PathLine { x: chevron.width; y: dissection.expanded ? chevron.height : 0 }
-                        }
+                    ShapePath {
+                        id: chevronPath
+                        fillColor: "transparent"
+                        strokeColor: dissection.chevronColor(mouse.pressed, mouse.containsMouse)
+                        strokeWidth: dissection.metrics.length(1.5)
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+                        // Include the round stroke in the centered glyph box.
+                        startX: strokeWidth / 2
+                        startY: strokeWidth / 2
+                        PathLine { x: chevron.width / 2; y: chevron.height - chevronPath.strokeWidth / 2 }
+                        PathLine { x: chevron.width - chevronPath.strokeWidth / 2; y: chevronPath.startY }
                     }
                 }
             }

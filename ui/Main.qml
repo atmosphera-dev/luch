@@ -157,7 +157,7 @@ Window {
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.bottom: mainFace.top
         readonly property real maximumWidth: mainFace.width - 2 * root.drawerInset
-        width: Math.min(maximumWidth, lights.implicitWidth + 2 * root.crownPadH)
+        width: lightsDrawer.maximumWidth
         height: visible ? lights.implicitHeight + 2 * root.crownPadV + pickerMetrics.drawerContactAllowance : 0
 
         LightsStrip {
@@ -180,11 +180,11 @@ Window {
         visible: true
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.top: mainFace.bottom
-        readonly property real maximumWidth: mainFace.width - 2 * root.drawerInset
-        readonly property int padV: root.anatomyExpanded ? root.drawerPad : pickerMetrics.px(4)
-        readonly property int padH: root.anatomyExpanded ? root.drawerPad : root.crownPadH
-        width: root.anatomyExpanded ? maximumWidth : Math.min(maximumWidth, anatomy.collapsedWidth + 2 * padH)
-        height: anatomy.implicitHeight + 2 * padV + pickerMetrics.drawerContactAllowance
+        readonly property int padTop: root.anatomyExpanded ? root.drawerPad : 0
+        readonly property int padBottom: root.anatomyExpanded ? pickerMetrics.px(6) : 0
+        readonly property int padH: root.anatomyExpanded ? root.drawerPad : 0
+        width: mainFace.width - 2 * root.drawerInset
+        height: anatomy.implicitHeight + padTop + padBottom + pickerMetrics.drawerContactAllowance
 
         DissectionPanel {
             id: anatomy
@@ -192,8 +192,8 @@ Window {
             anchors.fill: parent
             anchors.leftMargin: anatomyDrawer.padH
             anchors.rightMargin: anatomyDrawer.padH
-            anchors.topMargin: anatomyDrawer.padV + pickerMetrics.drawerContactAllowance
-            anchors.bottomMargin: anatomyDrawer.padV
+            anchors.topMargin: anatomyDrawer.padTop + pickerMetrics.drawerContactAllowance
+            anchors.bottomMargin: anatomyDrawer.padBottom
             expanded: root.anatomyExpanded
             presentedUrl: root.presentedUrl
             domainParser: urlTools

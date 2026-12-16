@@ -382,35 +382,46 @@ TestCase {
         compare(panel.labelCol, expected)
     }
 
-    function test_anatomy_handle_fill() {
+    function test_anatomy_handle_palette() {
         const panel = createTemporaryObject(anatomyComponent, stage)
         verify(panel)
         compare(panel.handleFill(false, false), Qt.rgba(0, 0, 0, 0))
-        compare(panel.handleFill(false, true), Qt.rgba(1, 1, 1, .08))
-        compare(panel.handleFill(true, false), Qt.rgba(1, 1, 1, .16))
-        compare(panel.handleFill(true, true), Qt.rgba(1, 1, 1, .16))
+        compare(panel.handleFill(false, true), Qt.rgba(1, 1, 1, .10))
+        compare(panel.handleFill(true, false), Qt.rgba(1, 1, 1, .05))
+        compare(panel.handleFill(true, true), Qt.rgba(1, 1, 1, .05))
+        compare(panel.chevronColor(false, false), "#a3a6ab")
+        compare(panel.chevronColor(false, true), "#f2f4f6")
+        compare(panel.chevronColor(true, false), "#f2f4f6")
+        compare(panel.chevronColor(true, true), "#f2f4f6")
     }
 
     function test_anatomy_pull_geometry_and_click() {
-        const panel = createTemporaryObject(anatomyComponent, stage, { x: 20, y: 20 })
+        const panel = createTemporaryObject(anatomyComponent, stage, { x: 20, y: 20, width: 334 })
         verify(panel)
         const handle = findChild(panel, "anatomy-handle")
+        const capsule = findChild(handle, "anatomy-handle-capsule")
+        const chevron = findChild(handle, "anatomy-handle-chevron")
         const rows = findChild(panel, "anatomy-rows")
-        verify(handle && rows)
-        compare(panel.width, panel.collapsedWidth)
-        tryCompare(panel, "height", handle.height)
+        verify(handle && capsule && chevron && rows)
+        compare(handle.width, panel.width)
+        compare(handle.height, 24)
+        compare([capsule.width, capsule.height, capsule.radius], [40, 24, 12])
+        compare(chevron.width, 22)
+        fuzzyCompare(chevron.height, 6, .1)
+        const gaps = [chevron.x, capsule.width - chevron.x - chevron.width,
+                      chevron.y, capsule.height - chevron.y - chevron.height]
+        for (const gap of gaps)
+            fuzzyCompare(gap, 9, .1)
+        compare(chevron.rotation, 0)
+        for (const child of [handle, capsule, chevron])
+            verify(!child.children.some(item => item instanceof Text))
+        tryCompare(panel, "height", 24)
         verify(!rows.visible)
         compare(handle.mapToItem(panel, 0, 0).y, 0)
         compare(handle.Accessible.role, Accessible.Button)
-        compare(handle.Accessible.name, "URL details")
+        compare(handle.Accessible.name, "Show URL details")
+        compare(handle.Accessible.checkable, true)
         compare(handle.Accessible.checked, false)
-        const content = handle.children.find(item => item instanceof Row)
-        const [label, iconSlot] = content.children
-        compare(label.mapToItem(handle, 0, 0).x, handle.padding)
-        compare(handle.width - iconSlot.mapToItem(handle, iconSlot.width, 0).x, handle.padding)
-        compare(iconSlot.width, iconSlot.height)
-        fuzzyCompare(label.mapToItem(handle, 0, label.height / 2).y,
-                     iconSlot.mapToItem(handle, 0, iconSlot.height / 2).y, .5)
 
         let requests = 0
         panel.toggleRequested.connect(function applyToggle() {
@@ -418,24 +429,32 @@ TestCase {
             panel.expanded = !panel.expanded
         })
 
-        mouseMove(handle, handle.width / 2, handle.height / 2)
-        tryCompare(handle, "color", Qt.rgba(1, 1, 1, .08))
-        mousePress(handle, handle.width / 2, handle.height / 2)
-        compare(handle.color, Qt.rgba(1, 1, 1, .16))
+        const edgeX = 12
+        verify(edgeX < capsule.x)
+        mouseMove(handle, edgeX, handle.height / 2)
+        tryCompare(capsule, "color", Qt.rgba(1, 1, 1, .10))
+        mousePress(handle, edgeX, handle.height / 2)
+        compare(capsule.color, Qt.rgba(1, 1, 1, .05))
         compare(requests, 0)
-        mouseRelease(handle, handle.width / 2, handle.height / 2)
+        mouseRelease(handle, edgeX, handle.height / 2)
         compare(requests, 1)
         verify(rows.visible)
+        compare(handle.Accessible.name, "Hide URL details")
         compare(handle.Accessible.checked, true)
-        verify(panel.width > panel.collapsedWidth)
-        tryCompare(panel, "height", rows.height + testMetrics.px(8) + handle.height)
+        compare(chevron.rotation, 180)
+        compare(handle.width, capsule.width)
+        tryCompare(panel, "height", rows.height + testMetrics.px(6) + handle.height)
         fuzzyCompare(handle.mapToItem(panel, handle.width / 2, 0).x, panel.width / 2, .5)
-        compare(handle.mapToItem(panel, 0, 0).y, rows.height + testMetrics.px(8))
+        compare(handle.mapToItem(panel, 0, 0).y, rows.height + testMetrics.px(6))
+
+        mouseClick(panel, edgeX, panel.height - handle.height / 2)
+        compare(requests, 1)
 
         mouseClick(handle, handle.width / 2, handle.height / 2)
         compare(requests, 2)
         tryCompare(panel, "height", handle.height)
-        compare(panel.width, panel.collapsedWidth)
+        compare(handle.width, panel.width)
+        compare(chevron.rotation, 0)
         verify(!rows.visible)
     }
 }
