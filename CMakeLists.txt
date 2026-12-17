@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Luch VERSION 0.1.0 LANGUAGES C CXX)
+project(Luch VERSION 0.3.0 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 
@@ -105,6 +105,7 @@ qt_add_qml_module(luch
 
 target_include_directories(luch PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(luch PRIVATE
+    LUCH_VERSION="${PROJECT_VERSION}"
     LUCH_INSTALLED_PLUGINS_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/luch/plugins"
     LUCH_INSTALLED_LISTS_DIR="${CMAKE_INSTALL_FULL_DATADIR}/luch/lists")
 target_link_libraries(luch PRIVATE

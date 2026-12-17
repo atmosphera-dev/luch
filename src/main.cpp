@@ -218,7 +218,7 @@ const QString priorShellIntegration =
 
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(LUCH_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
 
     // Multisample the picker's surface: vertex AA does not reach the

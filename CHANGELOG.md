@@ -1,45 +1,70 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0] - 2026-12-17
 
 ### Feature
 
-The payload has a consumer: the picker becomes three zones. A top
-lights subpanel shows one signal light per chain plugin (dim queued,
-shimmer working, green noop, amber found/changed, red dangerous, with a
-trace-driven pulse per landing entry and an "online" marker on
-declared-online plugins). Left-edge radio pills materialize one per URL
-variant the chain produced — the last auto-selects, and footer, launch
-and copy all follow the presented URL. A bottom dissection panel
-exposes the URL anatomy (scheme, host, eTLD+1 domain, port, path,
-query, fragment), hidden by default, auto-showing on a red verdict with
-a "flagged by {source}" warning line — launch is never gated.
+Luch moves from priority fan-out to a sequential Unwrap -> Clean -> Detect
+plugin chain with two off-UI workers: the offline worker runs under a
+per-thread seccomp network sandbox (`AF_UNIX` allowed; `AF_INET`/`AF_INET6`
+denied at the syscall level), and the inet worker hosts opt-in online
+plugins (disabled by default). The monolithic `urlclean` plugin splits into
+`debounce` and `brave-clean-url` stage plugins. A minimal settings daemon
+(`luch --daemon`) and settings window (`luch --settings`) manage
+`~/.config/luch/settings.json` and automatically migrate legacy per-plugin
+configs.
 
-Underneath, execution changed from priority fan-out to a sequential
-chain over the system-owned phases Unwrap → Clean → Detect: each stage
-receives the working URL, runs to fixpoint (maxHops cap), and every
-iteration lands in the payload's `trace`; the payload gains main-level
-`url` and `detected` fields. The `urlclean` monolith split into
-`debounce` (unwrap) and `brave-clean-url` (clean) stage plugins with
-identical battery behavior. Two shared workers take plugins off the UI
-thread: the offline worker runs under a per-thread seccomp network
-sandbox (AF_UNIX allowed, AF_INET/AF_INET6 fail at the syscall level),
-the inet worker is the event-loop home for declared-online plugins —
-which are disabled by default; nothing phones home until you opt in. A
-minimal settings daemon (`luch --daemon`) owns the unified
-`~/.config/luch/settings.json` and a tray menu (`luch --settings` opens
-the UI directly); pickers read settings at startup, and legacy
-per-plugin config files migrate once automatically.
+The picker is redesigned in neutral graphite Town frosted glass over
+compositor blur (`ext-background-effect-v1`), with an automatic denser
+fallback tint when a compositor does not advertise blur and an optional
+`/usr/share/luch/niri/luch-picker.kdl` snippet (`xray false`, `saturation
+0.60`) for live-window blur on niri. A full-width slim top crown displays
+per-stage gel marble lights and sentence-case Inter labels; a top-aligned
+rounded left history spine switches between the original URL (`0`) and
+distinct URL-changing stages (`1+`, hidden when only one version exists);
+a full-width bottom drawer stays visible as a slim chevron-only pull and
+expands on click to a left-aligned 7-row URL anatomy table while persisting
+`ui.showDissection`. Browser items gain letter mnemonics, bold hints, and a
+whole-cell cyan selection card; bundled Inter, JetBrains Mono, and Luch
+Labels fonts ship with installed OFL/MIT license notices.
 
-- feat: chain model — working-URL state, trace, detected, main-level url, phase ordering (`60c2ea2`)
-- feat: split urlclean into debounce and brave-clean-url stage plugins (`39f87e0`)
-- feat: offline/inet workers with seccomp network sandbox (`f294a97`)
-- feat: QML-owned URL decomposition and presented-URL footer (`5522b8c`)
-- feat: top lights subpanel with per-plugin signal lights (`43e4a85`)
-- feat: variant radio pills and variant-agnostic main panel (`81b8b8c`)
-- feat: bottom dissection panel with contextual visibility (`83dbf31`)
-- feat: minimal settings daemon with tray and panel preferences (`6db1d37`)
-- feat: accessibility annotations for payload UI (`c3e0d29`)
+- feat: chain model - working-URL state, trace, detected, main-level url, phase ordering (`0c38e2b`)
+- feat: split urlclean into debounce and brave-clean-url stage plugins (`bfd084d`)
+- feat: offline/inet workers with seccomp network sandbox (`a4ac5dc`)
+- feat: QML-owned URL decomposition and presented-URL footer (`d624ffb`)
+- feat: top lights subpanel with per-plugin signal lights (`82c4b10`)
+- feat: variant radio pills and variant-agnostic main panel (`469ffe7`)
+- feat: bottom dissection panel with contextual visibility (`8010f2f`)
+- feat: minimal settings daemon with tray and panel preferences (`aa6f767`)
+- feat: accessibility annotations for payload UI (`b56a4c1`)
+- feat: frosted-glass picker - backdrop blur, elevation shadow, anatomy fixes (`ec4fead`)
+- feat: picker visual overhaul - bundled typography, MSAA corners, marble lights (`7ca4bf3`)
+- feat: finish the frosted picker and URL history rail (`822b659`)
+- feat: restore compositor-blur Town glass with no-blur fallback (`fbc922d`)
+- feat: adopt O1 slim crown, top-aligned spine and left-aligned anatomy (`d002d35`)
+- feat: border the whole selected browser cell and bold its mnemonic (`5e62d04`)
+- feat: add persistent one-line URL details handle to bottom drawer (`5b83a4d`)
+- feat: use chevron-only drawer pull and match top drawer width (`58359bb`)
+
+### Fix
+
+Async augmentation results and processing lights now bind strictly to each
+target's queue identity instead of the active cursor, preventing delayed
+results for target A from contaminating target B on display, copy, or
+launch. Wayland blur regions use one-shot frame-callback confirmation and
+native-surface recreation replay, skip duplicate normalized rectangle
+lists, and default `luch.blur` logging to `QtWarningMsg`. Text rendering
+forces grayscale distance-field antialiasing inside the picker without
+leaking the environment setting to launched browsers.
+
+- fix: restore Town glass and enlarge the picker (`0f376d2`)
+- fix: confirm the blur region after the first applied commit (`2450043`)
+- fix: make blur logging opt-in and deduplicate blur regions (`3db2e74`)
+- fix: address CodeRabbit review comments (`99c2cc3`)
+
+### Docs
+
+- docs: payload UI - chain model, phases, lights, pills, panels (`8b22988`)
 
 ## [0.2.0] — 2026-08-31
 
