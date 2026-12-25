@@ -49,7 +49,8 @@ private Q_SLOTS:
         QTest::addColumn<bool>("staysOpen");
         QTest::addColumn<int>("focusRequests");
         QTest::newRow("dismiss") << FocusLoss::Dismiss << false << 0;
-        QTest::newRow("a launch is outstanding") << FocusLoss::Ignore << true << 0;
+        QTest::newRow("links wait or a launch is outstanding")
+            << FocusLoss::Ignore << true << 0;
         QTest::newRow("links are left") << FocusLoss::TakeBack << true << 1;
     }
 
@@ -92,6 +93,25 @@ private Q_SLOTS:
             QCOMPARE(dismissed.size(), 1);
             QVERIFY(!window.isVisible());
         }
+    }
+
+    // Another app took the focus, the user came back and then left.
+    void aPickerThatStayedOpenStillClosesForTheUser()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.setFocusLossAnswer([] { return FocusLoss::Ignore; });
+        QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
+        picker.show();
+        send(window, QEvent::WindowActivate);
+        send(window, QEvent::WindowDeactivate);
+        QCOMPARE(dismissed.size(), 0);
+        ++*platform.inputs;
+        send(window, QEvent::WindowActivate);
+        ++*platform.inputs;
+        send(window, QEvent::WindowDeactivate);
+        QCOMPARE(dismissed.size(), 1);
+        QVERIFY(!window.isVisible());
     }
 
     // Where the platform cannot tell, it was the user.

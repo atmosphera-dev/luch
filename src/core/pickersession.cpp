@@ -41,8 +41,9 @@ FocusLoss PickerSession::focusLossAnswer() const
 {
     if (m_launcher->hasOutstanding())
         return FocusLoss::Ignore; // its result asks to restore the picker
-    return m_openedAny && m_queue->count() > 0 ? FocusLoss::TakeBack
-                                               : FocusLoss::Dismiss;
+    if (m_openedAny && m_queue->count() > 0)
+        return FocusLoss::TakeBack;
+    return m_queue->count() > 1 ? FocusLoss::Ignore : FocusLoss::Dismiss;
 }
 
 void PickerSession::onLaunched(quint64 identity)

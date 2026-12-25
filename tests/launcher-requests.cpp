@@ -658,11 +658,26 @@ private Q_SLOTS:
     }
 
     // What to do when something other than the user takes the focus.
+    void oneLinkIsGivenUpWhenAnotherAppTakesTheFocus()
+    {
+        Picker picker({"a"});
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss);
+    }
+
+    void waitingLinksAreKeptWhenAnotherAppTakesTheFocus()
+    {
+        Picker picker({"a", "b"});
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+        QVERIFY(picker.queue.removeCurrent()); // dismissed, not opened
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss);
+        picker.forward(QStringLiteral("c"));
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+    }
+
     void focusIsTakenBackForLinksLeftAfterALaunch()
     {
         Picker picker({"a", "b", "c"});
         picker.launcher.applicationPath = QStringLiteral("/Browser.app");
-        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss); // nothing launched
         QVERIFY(picker.launch("/Browser.app"));
         QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
         picker.activation.completeLast("");
