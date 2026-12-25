@@ -225,6 +225,11 @@ if(APPLE)
     endfunction()
 
     luch_bundle_resources(Resources assets/luch.icns)
+    luch_bundle_resources(Resources/licenses
+        LICENSE
+        assets/fonts/MIT-Tabler.txt
+        assets/fonts/OFL-Inter.txt
+        assets/fonts/OFL-JetBrainsMono.txt)
     luch_bundle_resources(Resources/lists
         assets/lists/clean-urls.json
         assets/lists/debounce.json

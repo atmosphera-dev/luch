@@ -123,4 +123,10 @@ if(APPLE)
     target_include_directories(test-mac-default-handler PRIVATE ../src/core ../src/mac)
     target_link_libraries(test-mac-default-handler PRIVATE Qt6::Core "${APPKIT_FRAMEWORK}")
     add_test(NAME mac-default-handler COMMAND test-mac-default-handler)
+
+    add_test(NAME mac-bundle-check
+        COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-check.sh" "${CMAKE_SOURCE_DIR}")
+    add_test(NAME mac-package
+        COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/mac-package.sh"
+                "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")
 endif()
