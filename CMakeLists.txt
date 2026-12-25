@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Quick Widgets
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Network Quick Widgets
                                             WaylandClient
                                             WaylandScannerTools)
 if(NOT TARGET Qt6::GuiPrivate)
@@ -113,6 +113,7 @@ target_link_libraries(luch PRIVATE
     Qt6::DBus
     Qt6::Gui
     Qt6::GuiPrivate
+    Qt6::Network
     Qt6::Quick
     Qt6::Widgets
     Qt6::WaylandClient
@@ -192,6 +193,9 @@ foreach(luch_icon_size 256 128 64 48 32)
             RENAME luch.png)
 endforeach()
 
-# Verification plugins and native regressions — built, never installed.
-enable_testing()
-add_subdirectory(tests)
+# Verification plugins and regressions: built, never installed.
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS QuickTest Test)
+    add_subdirectory(tests)
+endif()

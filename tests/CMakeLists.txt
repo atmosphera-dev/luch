@@ -48,3 +48,17 @@ add_executable(test-settings-persistence settings-persistence.cpp ../src/setting
 target_include_directories(test-settings-persistence PRIVATE ../src)
 target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
 add_test(NAME settings-persistence COMMAND test-settings-persistence)
+
+# Loads the components from ui/ as plain files, so no module build is needed.
+add_executable(test-qml qml-runner.cpp)
+target_compile_definitions(test-qml PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+target_link_libraries(test-qml PRIVATE Qt6::QuickTest)
+function(luch_add_qml_test name file)
+    add_test(NAME ${name} COMMAND test-qml
+        -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/${file}")
+    set_tests_properties(${name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+luch_add_qml_test(picker-geometry tst_PickerGeometry.qml)
+luch_add_qml_test(visual-finish tst_VisualFinish.qml)
