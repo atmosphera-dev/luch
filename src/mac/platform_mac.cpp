@@ -28,8 +28,11 @@ QList<PluginDirectory> installedPluginDirs()
 
 QIcon trayIcon()
 {
-    QIcon icon(QStringLiteral(":/Luch/assets/luch-32.png"));
-    icon.addFile(QStringLiteral(":/Luch/assets/luch-64.png"));
+    // 18 pt, the menu bar's icon height, at 1x and 2x. As a mask it becomes a
+    // template image, which macOS draws in the menu bar's text color.
+    QIcon icon(QStringLiteral(":/Luch/assets/luch-tray-18.png"));
+    icon.addFile(QStringLiteral(":/Luch/assets/luch-tray-36.png"));
+    icon.setIsMask(true);
     return icon;
 }
 

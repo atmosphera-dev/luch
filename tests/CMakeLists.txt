@@ -130,6 +130,17 @@ if(APPLE)
     target_link_libraries(test-mac-picker-position PRIVATE Qt6::Quick "${APPKIT_FRAMEWORK}")
     add_test(NAME mac-picker-position COMMAND test-mac-picker-position)
 
+    add_executable(test-mac-tray-icon mac-tray-icon.cpp
+        ../src/mac/bundleiconprovider.mm ../src/mac/platform_mac.cpp)
+    qt_add_resources(test-mac-tray-icon "mac-tray-test" PREFIX "/Luch"
+        BASE "${CMAKE_SOURCE_DIR}"
+        FILES ../assets/luch-tray-18.png ../assets/luch-tray-36.png)
+    set_target_properties(test-mac-tray-icon PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-tray-icon PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-tray-icon PRIVATE Qt6::Quick "${APPKIT_FRAMEWORK}")
+    add_test(NAME mac-tray-icon COMMAND test-mac-tray-icon)
+    set_tests_properties(mac-tray-icon PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(test-mac-backdrop mac-backdrop.cpp
         ../src/core/backdrop.h ../src/mac/backdrop_mac.mm)
     set_target_properties(test-mac-backdrop PROPERTIES OBJCXX_STANDARD 20)
