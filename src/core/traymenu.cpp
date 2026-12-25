@@ -1,5 +1,6 @@
 #include "traymenu.h"
 
+#include "platform.h"
 #include "settings.h"
 #include "settingtoggle.h"
 
@@ -20,7 +21,7 @@ void fillTrayMenu(QMenu *menu, Settings *settings)
         &Settings::logPayloadChanged);
 
     menu->addSeparator();
-    QObject::connect(menu->addAction(QObject::tr("Quit")), &QAction::triggered,
+    QObject::connect(menu->addAction(Platform::trayQuitText()), &QAction::triggered,
                      qApp, &QCoreApplication::quit);
 }
 

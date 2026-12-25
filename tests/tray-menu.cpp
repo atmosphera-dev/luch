@@ -17,6 +17,12 @@ class TrayMenuTest : public QObject
 
     std::unique_ptr<QTemporaryDir> m_config;
 
+#ifdef Q_OS_MACOS
+    const QString quitText = QStringLiteral("Quit Luch");
+#else
+    const QString quitText = QStringLiteral("Quit");
+#endif
+
     static QStringList entries(const QMenu &menu)
     {
         QStringList texts;
@@ -39,7 +45,7 @@ private Q_SLOTS:
         fillTrayMenu(&menu, &settings);
         QCOMPARE(entries(menu), QStringList({QStringLiteral("Always show bottom panel"),
                                              QStringLiteral("Log payload"),
-                                             QStringLiteral("-"), QStringLiteral("Quit")}));
+                                             QStringLiteral("-"), quitText}));
 
         menu.actions().at(0)->trigger();
         QVERIFY(Settings().showDissection());

@@ -37,6 +37,12 @@ struct PluginDirectory {
 QList<PluginDirectory> installedPluginDirs();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
+QString trayQuitText();
+bool oneTrayPerUser();
+// Only the running app can tell why macOS started it. It may have to become the
+// tray, which needs a QApplication from the beginning.
+bool startMayBecomeTray();
+void activateSettingsWindow(QQuickWindow *window);
 
 std::unique_ptr<Backdrop> createBackdrop();
 std::unique_ptr<FocusTokenRequester> createFocusTokenRequester();
