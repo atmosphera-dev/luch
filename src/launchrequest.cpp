@@ -175,19 +175,22 @@ bool isTrustedProgram(const QString &canonicalPath, const TrustedLayout &layout)
     return layout.programDirectories.contains(QFileInfo(canonicalPath).path());
 }
 
-// A customized launcher script can pick the profile itself, which our argv does
-// not show. The scripts browser packages install never mention one.
-bool scriptChoosesProfile(const QString &program)
+// A customized launcher script can add options that our argv does not show. The
+// scripts browser packages install only pass their arguments on, so any option
+// or browser variable in one means it is not understood.
+bool scriptAddsOptions(const QString &program)
 {
     QFile file(program);
     if (!file.open(QIODevice::ReadOnly))
         return true; // unknown content may matter
     if (file.read(2) != "#!")
         return false;
-    static const QRegularExpression choice(QStringLiteral(
-        "user-data-dir|profile|incognito|private|no-remote|new-instance"
-        "|\\s-P\\s"));
-    return choice.match(QString::fromUtf8(file.readAll())).hasMatch();
+    // Both families take their options with one dash or two. Single letters are
+    // left to the shell's own commands, except Firefox's -P.
+    static const QRegularExpression option(QStringLiteral(
+        "(^|\\W)(--?[A-Za-z][\\w-]+|-P)(\\W|$)"
+        "|CHROME_USER_DATA_DIR|CHROME_CONFIG_HOME|MOZ_|XRE_"));
+    return option.match(QString::fromUtf8(file.readAll())).hasMatch();
 }
 
 bool hasActiveContent(const QString &configFile)
@@ -473,7 +476,7 @@ LaunchRoute routeRequest(const LaunchRequest &request,
 
     const QString program = resolveProgram(
         request.program, request.environment.value(QStringLiteral("PATH")));
-    if (!isTrustedProgram(program, layout) || scriptChoosesProfile(program))
+    if (!isTrustedProgram(program, layout) || scriptAddsOptions(program))
         return route;
     // A link may lead to a different browser than its name says.
     const QString programName = QFileInfo(program).fileName();
