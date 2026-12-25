@@ -40,7 +40,8 @@ bool checkBothGranted()
         std::thread([done] { done({}); }).detach();
     };
     const auto result = system.run();
-    return result.registered && result.errors.isEmpty() && system.requested == schemes
+    return result.registered && result.changed && result.errors.isEmpty()
+        && system.requested == schemes
         && result.handlers == QStringList{self, self};
 }
 
@@ -57,14 +58,41 @@ bool checkSecondRefusedAfterSwitch()
         && result.errors == QStringList{QStringLiteral("https: Refused")};
 }
 
+bool checkFirstConsentSwitchesBoth()
+{
+    FakeSystem system;
+    system.answer = [&](const QString &, auto done) {
+        system.handlers = {{schemes[0], self}, {schemes[1], self}};
+        done({});
+    };
+    const auto result = system.run();
+    return result.registered && system.requested == QStringList{schemes[0]};
+}
+
 bool checkDenied()
 {
     FakeSystem system;
     system.answer = [](const QString &, auto done) { done(QStringLiteral("Declined")); };
     const auto result = system.run();
-    return !result.registered && result.handlers == QStringList{other, other}
-        && result.errors == QStringList{QStringLiteral("http: Declined"),
-                                        QStringLiteral("https: Declined")};
+    return !result.registered && !result.changed && system.requested == QStringList{schemes[0]}
+        && result.handlers == QStringList{other, other}
+        && result.errors == QStringList{QStringLiteral("http: Declined")}
+        && Luch::defaultHandlerFailure(result) == QStringLiteral("nothing was changed");
+}
+
+bool checkSecondDenied()
+{
+    FakeSystem system;
+    system.answer = [&](const QString &scheme, auto done) {
+        if (scheme == schemes[0])
+            system.handlers[scheme] = self;
+        done(scheme == schemes[0] ? QString() : QStringLiteral("Declined"));
+    };
+    const auto result = system.run();
+    return !result.registered && result.changed
+        && result.handlers == QStringList{self, other}
+        && Luch::defaultHandlerFailure(result)
+            == QStringLiteral("Luch is not the default for both http and https");
 }
 
 bool checkNoAnswer()
@@ -75,9 +103,8 @@ bool checkNoAnswer()
     const auto result = system.run(0);
     for (const auto &done : late)
         done({}); // must be harmless after the wait has ended
-    return !result.registered && late.size() == 2
-        && result.errors == QStringList{QStringLiteral("http: no answer"),
-                                        QStringLiteral("https: no answer")};
+    return !result.registered && !result.changed && late.size() == 1
+        && result.errors == QStringList{QStringLiteral("http: no answer")};
 }
 
 bool checkAlreadyDefault()
@@ -100,7 +127,9 @@ int main(int argc, char *argv[])
     } cases[] = {
         {"both granted", checkBothGranted},
         {"second refused but already switched", checkSecondRefusedAfterSwitch},
+        {"first consent switches both", checkFirstConsentSwitchesBoth},
         {"denied", checkDenied},
+        {"second denied", checkSecondDenied},
         {"no answer", checkNoAnswer},
         {"already the default", checkAlreadyDefault},
     };

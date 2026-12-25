@@ -60,6 +60,10 @@ DefaultHandlerResult registerDefaultHandler(const QString &self,
                                             int timeoutMs)
 {
     DefaultHandlerResult result;
+    QStringList before;
+    for (const QString &scheme : schemes)
+        before.append(readHandler(scheme));
+
     for (const QString &scheme : schemes) {
         if (readHandler(scheme) == self)
             continue;
@@ -70,6 +74,8 @@ DefaultHandlerResult registerDefaultHandler(const QString &self,
             result.errors.append(scheme + QStringLiteral(": no answer"));
         else if (!error->isEmpty())
             result.errors.append(scheme + QStringLiteral(": ") + *error);
+        if (!result.errors.isEmpty())
+            break;
     }
 
     result.registered = true;
@@ -77,7 +83,15 @@ DefaultHandlerResult registerDefaultHandler(const QString &self,
         result.handlers.append(readHandler(scheme));
         result.registered &= result.handlers.last() == self;
     }
+    result.changed = result.handlers != before;
     return result;
+}
+
+QString defaultHandlerFailure(const DefaultHandlerResult &result)
+{
+    return result.changed
+        ? QStringLiteral("Luch is not the default for both http and https")
+        : QStringLiteral("nothing was changed");
 }
 
 QString Platform::defaultHandlerHelp()
@@ -111,9 +125,9 @@ int Platform::setDefaultHandler()
         for (qsizetype i = 0; i < schemes.size(); ++i)
             printf("  %s -> %s\n", qPrintable(schemes.at(i)), qPrintable(result.handlers.at(i)));
         if (!result.registered) {
+            qCritical().noquote() << "luch:" << defaultHandlerFailure(result);
             for (const QString &error : result.errors)
-                qCritical().noquote() << "luch: default handler for" << error;
-            qCritical("luch: Launch Services did not report Luch as the default for both schemes");
+                qCritical().noquote() << "luch: macOS answered for" << error;
             return 1;
         }
 

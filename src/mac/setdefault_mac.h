@@ -22,16 +22,20 @@ using DefaultHandlerRequest =
 
 struct DefaultHandlerResult {
     bool registered = false;
+    bool changed = false; // at least one scheme has another handler now
     QStringList handlers; // one per scheme, read back after all requests
     QStringList errors;
 };
 
-// One consent can switch both schemes and make the second request fail, so
-// only the handlers read back at the end decide the result.
+// Stops after the first refused or unanswered request, so a person who says no
+// is not asked again. One consent can switch both schemes and make the second
+// request fail, so only the handlers read back at the end decide the result.
 DefaultHandlerResult registerDefaultHandler(const QString &self,
                                             const QStringList &schemes,
                                             const DefaultHandlerReader &readHandler,
                                             const DefaultHandlerRequest &requestChange,
                                             int timeoutMs);
+
+QString defaultHandlerFailure(const DefaultHandlerResult &result);
 
 } // namespace Luch
