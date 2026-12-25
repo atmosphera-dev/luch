@@ -168,6 +168,13 @@ add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
 set_tests_properties(target-forwarding-socket PROPERTIES
     ENVIRONMENT "LUCH_TEST_ROUTE=socket")
 
+add_executable(test-socket-handoff socket-handoff.cpp
+    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
+target_include_directories(test-socket-handoff PRIVATE ../src/core)
+target_link_libraries(test-socket-handoff PRIVATE Qt6::Network Qt6::Test)
+add_test(NAME socket-handoff COMMAND test-socket-handoff)
+set_tests_properties(socket-handoff PROPERTIES TIMEOUT 60)
+
 set_tests_properties(setting-toggle PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 set_tests_properties(launch-request launcher-requests launcher-commands picker-window
