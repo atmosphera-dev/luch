@@ -5,6 +5,7 @@
 #include <memory>
 
 class QQmlApplicationEngine;
+class QQuickWindow;
 
 namespace Luch {
 
@@ -22,8 +23,11 @@ public:
     // Opens the window, also after it was closed or minimized. Returns false
     // if the UI cannot be loaded.
     bool show();
+    void close();
 
 private:
+    QQuickWindow *window() const;
+
     Settings &m_settings;
     QUrl m_source;
     std::unique_ptr<QQmlApplicationEngine> m_engine;

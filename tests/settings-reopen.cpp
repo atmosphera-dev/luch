@@ -20,6 +20,7 @@ private Q_SLOTS:
         QVERIFY(!testConfigHome(config).isEmpty());
         Settings settings;
         SettingsWindow settingsWindow(settings, QUrl::fromLocalFile(QStringLiteral(SETTINGS_QML)));
+        settingsWindow.close(); // nothing to close yet
         QVERIFY(QGuiApplication::topLevelWindows().isEmpty());
 
         QVERIFY(settingsWindow.show());
@@ -27,7 +28,7 @@ private Q_SLOTS:
         QWindow *const window = QGuiApplication::topLevelWindows().constFirst();
         QVERIFY(window->isVisible());
 
-        QVERIFY(window->close());
+        settingsWindow.close();
         QVERIFY(!window->isVisible());
         QVERIFY(settingsWindow.show());
         QVERIFY(window->isVisible());

@@ -1,8 +1,9 @@
+#include "platform.h"
 #include "settings.h"
 #include "test-config-home.h"
 #include "traymenu.h"
 
-#include <QMenu>
+#include <QMenuBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -57,6 +58,25 @@ private Q_SLOTS:
         QVERIFY(!Settings().logPayload());
         menu.actions().at(1)->trigger();
         QVERIFY(Settings().logPayload());
+    }
+
+    void quitKeyClosesTheWindowOnly()
+    {
+        int closed = 0;
+        const auto appMenu = Platform::createTrayAppMenu([&closed] { ++closed; });
+#ifdef Q_OS_MACOS
+        QVERIFY(appMenu);
+        QVERIFY(!appMenu->parentWidget());
+        QAction *const entry = appMenu->actions().constFirst()->menu()->actions().constFirst();
+        QCOMPARE(entry->menuRole(), QAction::QuitRole);
+        QCOMPARE(entry->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Q));
+        QSignalSpy aboutToQuit(qApp, &QCoreApplication::aboutToQuit);
+        entry->trigger();
+        QCOMPARE(closed, 1);
+        QCOMPARE(aboutToQuit.count(), 0);
+#else
+        QVERIFY(!appMenu);
+#endif
     }
 
     void quitEndsTheTray()

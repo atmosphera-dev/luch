@@ -11,7 +11,7 @@
 #include <QApplication>
 #include <QIcon>
 #include <QLockFile>
-#include <QMenu>
+#include <QMenuBar>
 #include <QSystemTrayIcon>
 
 namespace Luch {
@@ -48,6 +48,7 @@ int runTray(OpenRequests &requests)
     SettingsWindow settingsWindow(settings);
     QObject::connect(&requests, &OpenRequests::openedAgain, &tray,
                      [&settingsWindow] { settingsWindow.show(); });
+    const auto appMenu = Platform::createTrayAppMenu([&settingsWindow] { settingsWindow.close(); });
     // Closing the settings leaves the tray running.
     QApplication::setQuitOnLastWindowClosed(false);
     return QApplication::exec();

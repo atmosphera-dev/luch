@@ -32,11 +32,22 @@ bool SettingsWindow::show()
         m_engine = std::move(engine);
     }
 
-    auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().constFirst());
+    QQuickWindow *const window = this->window();
     if (reopen)
         window->showNormal();
     Platform::activateSettingsWindow(window);
     return true;
+}
+
+void SettingsWindow::close()
+{
+    if (m_engine)
+        window()->close();
+}
+
+QQuickWindow *SettingsWindow::window() const
+{
+    return qobject_cast<QQuickWindow *>(m_engine->rootObjects().constFirst());
 }
 
 } // namespace Luch

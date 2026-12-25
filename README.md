@@ -108,7 +108,8 @@ to `dist`. The app in it contains Qt and both bundled plugins.
 Opening Luch puts its icon in the menu bar and leaves it running. The menu has
 two settings, "Make Luch the default browser" and "Quit Luch". Open Luch once
 more, from Finder or Spotlight, to get the settings window, for example when the
-icon is hidden behind the notch. Closing that window keeps the icon.
+icon is hidden behind the notch. Closing that window, also with Cmd+W or Cmd+Q,
+keeps the icon.
 
 Links work without the icon too: each one opens the picker, also after you quit
 Luch. The icon does not come back by itself after a restart.

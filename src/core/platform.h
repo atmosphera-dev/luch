@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <functional>
 #include <memory>
 
 #include "config.h"
@@ -8,6 +9,7 @@
 class QCoreApplication;
 class QIcon;
 class QMenu;
+class QMenuBar;
 class QQmlEngine;
 class QQuickWindow;
 
@@ -41,6 +43,9 @@ QIcon trayIcon();
 void addTrayEntries(QMenu *menu); // between the switches and Quit
 QString trayQuitText();
 bool oneTrayPerUser();
+// The app menu of the tray while its settings window is active; null where
+// there is none. Its Quit key only closes the window.
+std::unique_ptr<QMenuBar> createTrayAppMenu(const std::function<void()> &closeWindow);
 // Only the running app can tell why macOS started it. It may have to become the
 // tray, which needs a QApplication from the beginning.
 bool startMayBecomeTray();

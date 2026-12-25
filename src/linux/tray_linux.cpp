@@ -1,6 +1,6 @@
 #include "platform.h"
 
-#include <QObject>
+#include <QMenuBar>
 
 namespace Luch::Platform {
 
@@ -15,6 +15,11 @@ bool oneTrayPerUser()
 }
 
 void addTrayEntries(QMenu *) {}
+
+std::unique_ptr<QMenuBar> createTrayAppMenu(const std::function<void()> &)
+{
+    return nullptr;
+}
 
 QString trayQuitText()
 {

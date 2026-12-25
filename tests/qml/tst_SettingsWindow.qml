@@ -71,6 +71,17 @@ TestCase {
         compare(control.on, true)
     }
 
+    // Qt's Ctrl is Cmd on macOS.
+    function test_close_key_is_for_macos_only() {
+        const store = createTemporaryObject(storeComponent, fixture)
+        const window = createTemporaryObject(windowComponent, fixture, { settings: store })
+        verify(window)
+        window.requestActivate()
+        tryCompare(window, "active", true)
+        keyClick(Qt.Key_W, Qt.ControlModifier)
+        compare(window.visible, Qt.platform.os !== "osx")
+    }
+
     function test_error_appears_below_the_switches() {
         const store = createTemporaryObject(storeComponent, fixture)
         const window = createTemporaryObject(windowComponent, fixture, { settings: store })
