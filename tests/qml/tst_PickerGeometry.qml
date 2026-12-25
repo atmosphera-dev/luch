@@ -31,7 +31,10 @@ TestCase {
         function setBlurRects(rects) { appliedRects = rects }
     }
     property QtObject launcher: QtObject { signal launchFailed(string message) }
-    property QtObject urlTools: QtObject { function eTLDPlusOne(host) { return host } }
+    property QtObject urlTools: QtObject {
+        function eTLDPlusOne(host) { return host }
+        function normalizeDomain(host) { return host }
+    }
     property var pluginRoster: []
 
     Component { id: pickerComponent; UI.Main {} }

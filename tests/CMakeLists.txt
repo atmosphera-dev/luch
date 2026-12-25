@@ -61,19 +61,23 @@ set_tests_properties(setting-toggle PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # Loads the components from ui/ as plain files, so no module build is needed.
-add_executable(test-qml qml-runner.cpp)
+add_executable(test-qml qml-runner.cpp ../src/urltools.cpp ../src/urltools.h)
+target_include_directories(test-qml PRIVATE ../src)
 target_compile_definitions(test-qml PRIVATE
+    LUCH_INSTALLED_LISTS_DIR="${CMAKE_SOURCE_DIR}/assets/lists"
     QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
-target_link_libraries(test-qml PRIVATE Qt6::QuickTest)
+target_link_libraries(test-qml PRIVATE
+    Qt6::Quick Qt6::QuickTest luch-urlclean-engine)
 function(luch_add_qml_test name file)
     add_test(NAME ${name} COMMAND test-qml
         -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/${file}")
     set_tests_properties(${name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LUCH_LISTS_DIR=${CMAKE_SOURCE_DIR}/assets/lists")
 endfunction()
 luch_add_qml_test(picker-geometry tst_PickerGeometry.qml)
 luch_add_qml_test(visual-finish tst_VisualFinish.qml)
 luch_add_qml_test(settings-switches tst_SettingsWindow.qml)
+luch_add_qml_test(host-split tst_HostSplit.qml)
 
 # Starts the real binary: only that proves the window is packaged.
 add_executable(test-settings-window settings-window.cpp)
@@ -82,3 +86,7 @@ target_compile_definitions(test-settings-window PRIVATE
 target_link_libraries(test-settings-window PRIVATE Qt6::Core Qt6::Test)
 add_dependencies(test-settings-window luch)
 add_test(NAME settings-window COMMAND test-settings-window)
+
+add_executable(test-effective-tld effective-tld.cpp)
+target_link_libraries(test-effective-tld PRIVATE luch-urlclean-engine Qt6::Test)
+add_test(NAME effective-tld COMMAND test-effective-tld)

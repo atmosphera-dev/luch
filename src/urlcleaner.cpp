@@ -408,21 +408,12 @@ QString UrlCleaner::debounce(const QUrl &url, bool &changed,
             continue;
         // Failsafe: never redirect to the same site (host equality or
         // shared eTLD+1, ICANN-only).
-        bool same = newUrl.host() == url.host();
-        if (!same) {
-            const QString domain = m_tld.eTLDPlusOne(newUrl.host());
-            same = !domain.isEmpty()
-                && domain == m_tld.eTLDPlusOne(url.host());
-        }
-        if (same)
+        if (sameSite(newUrl.host(), url.host()))
             continue;
         // Failsafe: naive-parse hostname must equal the parsed host
         // (anti parser-confusion; compare against the canonical
         // punycode/lowercase, dot-stripped form).
-        QString parsed = QUrl::toAce(newUrl.host());
-        while (parsed.endsWith(QLatin1Char('.')))
-            parsed.chop(1);
-        if (naiveHost(value) != parsed)
+        if (naiveHost(value) != normalizeDomain(newUrl.host()))
             continue;
         // Failsafe: destination must have a non-empty eTLD+1.
         if (m_tld.eTLDPlusOne(newUrl.host()).isEmpty())
@@ -435,6 +426,20 @@ QString UrlCleaner::debounce(const QUrl &url, bool &changed,
         // Rule produced the original URL: keep scanning (Brave).
     }
     return QString();
+}
+
+bool UrlCleaner::sameSite(const QString &a, const QString &b) const
+{
+    // IP literals have no normalized form, so compare the text first.
+    if (a == b)
+        return true;
+    const QString host = normalizeDomain(a);
+    if (host.isEmpty())
+        return false;
+    if (host == normalizeDomain(b))
+        return true;
+    const QString domain = m_tld.eTLDPlusOne(a);
+    return !domain.isEmpty() && domain == m_tld.eTLDPlusOne(b);
 }
 
 // --------------------------------------------------------- strip stages

@@ -3,7 +3,32 @@
 #include <QFile>
 #include <QUrl>
 
+#include <utility>
+
 namespace Luch {
+
+namespace {
+
+// A rule that cannot be converted would match every other failed name.
+void insertRule(QSet<QString> &rules, const QByteArray &body)
+{
+    const QString key = normalizeDomain(QString::fromUtf8(body));
+    if (!key.isEmpty())
+        rules.insert(key);
+}
+
+} // namespace
+
+QString normalizeDomain(const QString &domain)
+{
+    // IDNA reads the three wide characters as dots too.
+    constexpr QStringView dots = u".\u3002\uff0e\uff61";
+    qsizetype end = domain.size();
+    while (end > 0 && dots.contains(domain.at(end - 1)))
+        --end;
+    return QString::fromLatin1(QUrl::toAce(domain.left(end).toLower()))
+        .toLower();
+}
 
 bool EffectiveTld::load(const QString &pslPath)
 {
@@ -12,6 +37,8 @@ bool EffectiveTld::load(const QString &pslPath)
         return false;
 
     const QByteArray all = file.readAll();
+    if (file.error() != QFileDevice::NoError)
+        return false;
     const QByteArray beginMarker = "// ===BEGIN ICANN DOMAINS===";
     const QByteArray endMarker = "// ===END ICANN DOMAINS===";
     const int begin = all.indexOf(beginMarker);
@@ -22,17 +49,23 @@ bool EffectiveTld::load(const QString &pslPath)
     const QByteArray section = all.mid(begin + beginMarker.size(),
                                        end - begin - beginMarker.size());
     const QList<QByteArray> lines = section.split('\n');
+    QSet<QString> exact;
+    QSet<QString> wildcard;
+    QSet<QString> exception;
     for (QByteArray line : lines) {
         line = line.trimmed();
         if (line.isEmpty() || line.startsWith("//"))
             continue;
         if (line.startsWith('!'))
-            m_exception.insert(QString::fromUtf8(line.mid(1)).toLower());
+            insertRule(exception, line.mid(1));
         else if (line.startsWith("*."))
-            m_wildcard.insert(QString::fromUtf8(line.mid(2)).toLower());
+            insertRule(wildcard, line.mid(2));
         else
-            m_exact.insert(QString::fromUtf8(line).toLower());
+            insertRule(exact, line);
     }
+    m_exact = std::move(exact);
+    m_wildcard = std::move(wildcard);
+    m_exception = std::move(exception);
     m_loaded = true;
     return true;
 }
@@ -41,10 +74,7 @@ QString EffectiveTld::eTLDPlusOne(const QString &host) const
 {
     // Mirrors Chromium: trailing dot removed before matching, IDN handled
     // in punycode, case-insensitive.
-    QString h = host;
-    while (h.endsWith(QLatin1Char('.')))
-        h.chop(1);
-    h = QUrl::toAce(h.toLower());
+    const QString h = normalizeDomain(host);
     if (h.isEmpty())
         return QString();
 

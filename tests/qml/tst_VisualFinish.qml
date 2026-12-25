@@ -68,7 +68,10 @@ TestCase {
             metrics: testMetrics
             expanded: false
             presentedUrl: "https://example.test/shop?item=42#details"
-            domainParser: QtObject { function eTLDPlusOne(host) { return host } }
+            domainParser: QtObject {
+                function eTLDPlusOne(host) { return host }
+                function normalizeDomain(host) { return host }
+            }
         }
     }
 
