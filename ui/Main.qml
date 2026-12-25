@@ -28,7 +28,10 @@ Window {
     readonly property bool queued: queue.count > 1
     readonly property bool lightsShown: lights.hasStages
     readonly property var drawerSettings: settings
-    readonly property bool anatomyExpanded: drawerSettings.showDissection || (redVerdict && !redDissectionDismissed)
+    // The state asked for in this session when it could not be saved, else undefined.
+    property var unsavedAnatomy: undefined
+    readonly property bool anatomyExpanded: (unsavedAnatomy ?? drawerSettings.showDissection)
+                                            || (redVerdict && !redDissectionDismissed)
     readonly property int drawerInset: Math.round(faceWidth * .105)
     readonly property real sideReserve: history.implicitWidth + edgePad
     readonly property real verticalReserve: Math.max(lightsDrawer.height, anatomyDrawer.height) + edgePad
@@ -59,6 +62,8 @@ Window {
         const next = !anatomyExpanded
         redDissectionDismissed = !next && redVerdict
         drawerSettings.showDissection = next
+        // A failed save leaves the old value in place.
+        unsavedAnatomy = drawerSettings.showDissection === next ? undefined : next
     }
 
     function selectVariant(index: int) {

@@ -23,7 +23,12 @@ TestCase {
         function execAt(index) { return "capture %u" }
         function idAt(index) { return "capture" }
     }
-    property QtObject settings: QtObject { property bool showDissection: false }
+    property QtObject settings: QtObject {
+        property bool showDissection: false
+        // Set to a bool to act like settings that cannot be saved.
+        property var stuckAt: undefined
+        onShowDissectionChanged: showDissection = stuckAt ?? showDissection
+    }
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
         property var appliedRects: []
@@ -290,6 +295,42 @@ TestCase {
             queue.currentPayload = original
             queue.currentChanged()
             queue.payloadChanged()
+        }
+    }
+
+    function test_panel_toggles_when_settings_cannot_be_saved_data() {
+        return [{ tag: "saved closed", saved: false }, { tag: "saved open", saved: true }]
+    }
+
+    function test_panel_toggles_when_settings_cannot_be_saved(data) {
+        const original = queue.currentPayload
+        settings.showDissection = data.saved
+        settings.stuckAt = data.saved
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const handle = findChild(picker.contentItem, "anatomy-handle")
+            verify(handle)
+            compare(picker.anatomyExpanded, data.saved)
+            for (const expected of [!data.saved, data.saved, !data.saved]) {
+                mouseClick(handle, handle.width / 2, handle.height / 2)
+                compare(picker.anatomyExpanded, expected)
+                compare(settings.showDissection, data.saved, "The saved value stays")
+            }
+
+            if (picker.anatomyExpanded)
+                mouseClick(handle, handle.width / 2, handle.height / 2)
+            compare(picker.anatomyExpanded, false)
+            queue.currentPayload = { original: original.original, detected: [{ verdict: "phishing" }] }
+            select("2")
+            compare(picker.anatomyExpanded, true, "A dangerous link opens the panel")
+            mouseClick(handle, handle.width / 2, handle.height / 2)
+            compare(picker.anatomyExpanded, false)
+        } finally {
+            settings.stuckAt = undefined
+            settings.showDissection = false
+            queue.currentPayload = original
+            select("1")
         }
     }
 }
