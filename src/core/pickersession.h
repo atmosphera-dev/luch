@@ -1,5 +1,7 @@
 #pragma once
 
+#include "focusloss.h"
+
 #include <QObject>
 
 namespace Luch {
@@ -22,9 +24,8 @@ public:
     void start();
     void dismiss();
 
-    // True while losing focus does not mean the user left the picker: a launch
-    // is outstanding, or more links wait behind the current one.
-    bool outlivesFocusLoss() const;
+    // For a focus loss that the user did not cause.
+    FocusLoss focusLossAnswer() const;
 
 Q_SIGNALS:
     void showRequested();
@@ -44,6 +45,7 @@ private:
     bool m_started = false;
     bool m_shown = false;
     bool m_handledAny = false;
+    bool m_openedAny = false;
     bool m_done = false;
 };
 

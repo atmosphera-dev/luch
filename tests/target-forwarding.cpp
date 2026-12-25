@@ -17,7 +17,10 @@
 #include <QUrl>
 #include <QtTest>
 
+#include <algorithm>
 #include <cstdio>
+#include <memory>
+#include <vector>
 
 using namespace Luch;
 
@@ -87,6 +90,23 @@ int runSender(const QString &encoded)
     if (!Target::parse(argument, target, &error))
         return 2;
     return SingleInstance().tryClaim(target) ? 3 : 0;
+}
+
+// One of several processes started at once. Every link that ends up here is
+// printed; the process stays only if it is the one the others hand over to.
+int runContender(QCoreApplication &app, const QString &url)
+{
+    SingleInstance single;
+    QObject::connect(&single, &SingleInstance::targetArrived, &app,
+                     [](const QString &argument) { printLine(argument.toUtf8()); });
+    Target own;
+    QString error;
+    if (!Target::parse(url, own, &error))
+        return 2;
+    if (!single.tryClaim(own))
+        return 0;
+    printLine(own.forwardingArgument().toUtf8());
+    return app.exec();
 }
 
 } // namespace
@@ -237,6 +257,67 @@ private Q_SLOTS:
         }
     }
 
+    // Whether the last owner went away cleanly or left its socket behind.
+    void processesStartedAtOnceShareOneOwner_data()
+    {
+        QTest::addColumn<bool>("ownerWasKilled");
+        QTest::newRow("first start") << false;
+        QTest::newRow("after a killed owner") << true;
+    }
+
+    void processesStartedAtOnceShareOneOwner()
+    {
+        QFETCH(bool, ownerWasKilled);
+        const QString program = QCoreApplication::applicationFilePath();
+        for (int round = 0; round < 10; ++round) {
+            const QTemporaryDir directory(shortTemplate());
+            QVERIFY(directory.isValid());
+            const QDir root(directory.path());
+            if (ownerWasKilled) {
+                QList<QJsonObject> received;
+                forward(root, {}, received);
+                if (QTest::currentTestFailed())
+                    return;
+            }
+            QVERIFY(root.mkpath(runtimeDirectory(root)));
+            QVERIFY(QFile::setPermissions(runtimeDirectory(root),
+                                          QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            if (!usesSocketRoute())
+                QTRY_VERIFY(!busNameTaken());
+
+            QStringList urls;
+            std::vector<std::unique_ptr<QProcess>> contenders;
+            for (int i = 0; i < 6; ++i) {
+                urls << QStringLiteral("https://example.test/%1").arg(i);
+                contenders.push_back(std::make_unique<QProcess>());
+                contenders.back()->setProcessEnvironment(peerEnvironment(root));
+            }
+            for (int i = 0; i < 6; ++i)
+                contenders[i]->start(program, {QStringLiteral("--contend"), urls.at(i)});
+
+            const auto running = [&contenders] {
+                return std::count_if(contenders.cbegin(), contenders.cend(), [](const auto &process) {
+                    return process->state() != QProcess::NotRunning;
+                });
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(running(), 1, 30000);
+            QStringList received;
+            QTRY_COMPARE_WITH_TIMEOUT(([&] {
+                for (const auto &process : contenders)
+                    while (process->canReadLine())
+                        received << QString::fromUtf8(process->readLine()).trimmed();
+                return received.size();
+            }()), urls.size(), 30000);
+            received.sort();
+            QCOMPARE(received, urls);
+            QCOMPARE(running(), 1);
+            for (const auto &process : contenders) {
+                process->kill();
+                process->waitForFinished();
+            }
+        }
+    }
+
     void fileArgumentIsAnEncodedAbsoluteUri()
     {
         const QTemporaryDir directory(shortTemplate());
@@ -265,6 +346,8 @@ int main(int argc, char **argv)
         return runOwner(app);
     if (args.value(1) == QLatin1String("--send"))
         return runSender(args.value(2));
+    if (args.value(1) == QLatin1String("--contend"))
+        return runContender(app, args.value(2));
     TargetForwardingTest test;
     return QTest::qExec(&test, argc, argv);
 }

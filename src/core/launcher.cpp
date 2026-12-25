@@ -75,7 +75,12 @@ void Launcher::setActivationSource(FocusTokenRequester *requester,
 
 bool Launcher::isBusy() const
 {
-    return m_active || m_settling || !m_waiting.isEmpty();
+    return hasOutstanding() || m_settling;
+}
+
+bool Launcher::hasOutstanding() const
+{
+    return m_active || !m_waiting.isEmpty();
 }
 
 bool Launcher::hasOutstanding(quint64 identity) const

@@ -3,6 +3,9 @@
 #include <QEventLoop>
 #include <QScopedValueRollback>
 
+#include <memory>
+#include <utility>
+
 namespace Luch {
 
 QString OpenRequests::takeNext()
@@ -44,10 +47,23 @@ void OpenRequests::deliver()
         Q_EMIT targetArrived(takeNext());
 }
 
-bool relayOpenRequest(const QString &executable, const QString &target,
-                      const PickerStarter &start)
+void relayOpenRequests(OpenRequests &requests, QObject &context,
+                       const QString &executable, const PickerStarter &start)
 {
-    return start(executable, {target});
+    const auto together = std::make_shared<QStringList>();
+    const auto startPicker = [together, executable, start] {
+        if (!start(executable, std::exchange(*together, {})))
+            qWarning("luch: could not start the picker for an open request");
+    };
+    // The system reports each link of a request on its own, so the picker is
+    // started once they have all been reported.
+    QObject::connect(&requests, &OpenRequests::targetArrived, &context,
+                     [&context, together, startPicker](const QString &target) {
+                         if (together->isEmpty())
+                             QMetaObject::invokeMethod(&context, startPicker,
+                                                       Qt::QueuedConnection);
+                         together->append(target);
+                     });
 }
 
 } // namespace Luch

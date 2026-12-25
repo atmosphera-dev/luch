@@ -146,6 +146,13 @@ target_link_libraries(test-settings-window PRIVATE Qt6::Core Qt6::Test)
 add_dependencies(test-settings-window luch)
 add_test(NAME settings-window COMMAND test-settings-window)
 
+add_executable(test-picker-arguments picker-arguments.cpp)
+target_compile_definitions(test-picker-arguments PRIVATE
+    LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+target_link_libraries(test-picker-arguments PRIVATE Qt6::Core Qt6::Test)
+add_dependencies(test-picker-arguments luch)
+add_test(NAME picker-arguments COMMAND test-picker-arguments)
+
 add_executable(test-launch-request launch-request.cpp ../src/core/launchrequest.cpp)
 target_include_directories(test-launch-request PRIVATE ../src/core)
 target_link_libraries(test-launch-request PRIVATE Qt6::Core Qt6::Test)
@@ -161,6 +168,11 @@ add_test(NAME launcher-requests COMMAND test-launcher-requests)
 add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
 add_executable(test-picker-window picker-window.cpp
     ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+add_executable(test-picker-focus picker-focus.cpp ../src/core/focusloss.h
+    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+target_include_directories(test-picker-focus PRIVATE ../src/core)
+target_link_libraries(test-picker-focus PRIVATE Qt6::Quick Qt6::Test)
+add_test(NAME picker-focus COMMAND test-picker-focus)
 add_executable(test-target-forwarding target-forwarding.cpp
     ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
 add_executable(test-plugin-restrictions plugin-restrictions.cpp
@@ -180,7 +192,8 @@ if(APPLE)
     target_sources(test-plugin-restrictions PRIVATE ../src/mac/networksandbox_mac.cpp)
     foreach(target test-launcher-commands test-picker-window)
         set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 20)
-        target_link_libraries(${target} PRIVATE "${APPKIT_FRAMEWORK}")
+        target_link_libraries(${target} PRIVATE
+            "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     endforeach()
 else()
     target_sources(test-launcher-commands PRIVATE ../src/linux/launcher_linux.cpp)
@@ -213,9 +226,16 @@ add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
 set_tests_properties(target-forwarding-socket PROPERTIES
     ENVIRONMENT "LUCH_TEST_ROUTE=socket")
 
+add_executable(test-socket-handoff socket-handoff.cpp
+    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
+target_include_directories(test-socket-handoff PRIVATE ../src/core)
+target_link_libraries(test-socket-handoff PRIVATE Qt6::Network Qt6::Test)
+add_test(NAME socket-handoff COMMAND test-socket-handoff)
+set_tests_properties(socket-handoff PROPERTIES TIMEOUT 60)
+
 set_tests_properties(setting-toggle tray-menu settings-reopen PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
-set_tests_properties(launch-request launcher-requests launcher-commands picker-window
+set_tests_properties(launch-request launcher-requests launcher-commands picker-window picker-focus
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
 set_tests_properties(plugin-restrictions PROPERTIES TIMEOUT 60)
 
@@ -343,8 +363,17 @@ if(APPLE)
         ../src/mac/pickerwindow_mac.mm)
     set_target_properties(test-mac-picker-position PROPERTIES OBJCXX_STANDARD 20)
     target_include_directories(test-mac-picker-position PRIVATE ../src/core ../src/mac)
-    target_link_libraries(test-mac-picker-position PRIVATE Qt6::Quick "${APPKIT_FRAMEWORK}")
+    target_link_libraries(test-mac-picker-position PRIVATE
+        Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     add_test(NAME mac-picker-position COMMAND test-mac-picker-position)
+
+    add_executable(test-mac-user-input mac-user-input.cpp
+        ../src/mac/pickerwindow_mac.mm)
+    set_target_properties(test-mac-user-input PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-user-input PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-user-input PRIVATE
+        Qt6::Quick Qt6::Test "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    add_test(NAME mac-user-input COMMAND test-mac-user-input)
 
     add_executable(test-mac-tray-icon mac-tray-icon.cpp
         ../src/mac/bundleiconprovider.mm ../src/mac/platform_mac.cpp)

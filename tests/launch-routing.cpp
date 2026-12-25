@@ -183,7 +183,7 @@ private Q_SLOTS:
                  command);
     }
 
-    void scriptThatChoosesAProfileRunsAsTheCommand_data()
+    void scriptThatAddsOptionsRunsAsTheCommand_data()
     {
         QTest::addColumn<QString>("name");
         QTest::addColumn<QByteArray>("content");
@@ -196,17 +196,38 @@ private Q_SLOTS:
             << chromium << QByteArray("#!/bin/sh\nexec c --incognito \"$@\"\n") << true;
         QTest::newRow("profile name")
             << firefox << QByteArray("#!/bin/sh\nexec f -P work \"$@\"\n") << true;
+        QTest::newRow("profile name, lower case")
+            << firefox << QByteArray("#!/bin/sh\nexec f -p work \"$@\"\n") << true;
         QTest::newRow("profile directory")
             << firefox << QByteArray("#!/bin/sh\nexec f --profile /w \"$@\"\n") << true;
+        QTest::newRow("guest mode")
+            << chromium << QByteArray("#!/bin/sh\nexec c --guest \"$@\"\n") << true;
+        QTest::newRow("any option, one dash")
+            << chromium << QByteArray("#!/bin/sh\nexec c -anything=1 \"$@\"\n") << true;
+        QTest::newRow("option in a variable")
+            << chromium << QByteArray("#!/bin/sh\nF='--app-id=x'\nexec c $F \"$@\"\n") << true;
+        QTest::newRow("data directory variable")
+            << chromium
+            << QByteArray("#!/bin/sh\nexport CHROME_USER_DATA_DIR=/w\nexec c \"$@\"\n") << true;
+        QTest::newRow("firefox variable")
+            << firefox << QByteArray("#!/bin/sh\nMOZ_NO_REMOTE=1 exec f \"$@\"\n") << true;
+        // The shape of the script in the Arch brave-bin package.
         QTest::newRow("packaged chromium script")
-            << chromium << QByteArray("#!/bin/sh\nexec c $FLAGS \"$@\"\n") << false;
+            << chromium
+            << QByteArray("#!/usr/bin/env bash\n"
+                          "XDG_CONFIG_HOME=\"${XDG_CONFIG_HOME:-\"${HOME}/.config\"}\"\n"
+                          "CONF_FILE=\"${XDG_CONFIG_HOME}/brave-flags.conf\"\n"
+                          "if test -f \"${CONF_FILE}\"; then mapfile -t L < \"${CONF_FILE}\"; fi\n"
+                          "export CHROME_VERSION_EXTRA='stable'\n"
+                          "exec /opt/brave-bin/brave \"${L[@]}\" \"${@}\"\n")
+            << false;
         QTest::newRow("packaged firefox script")
             << firefox << QByteArray("#!/bin/sh\nexec /usr/lib/f/f \"$@\"\n") << false;
         QTest::newRow("binary that knows the option")
             << chromium << QByteArray("\x7f" "ELF --user-data-dir") << false;
     }
 
-    void scriptThatChoosesAProfileRunsAsTheCommand()
+    void scriptThatAddsOptionsRunsAsTheCommand()
     {
         QFETCH(QString, name);
         QFETCH(QByteArray, content);
@@ -224,7 +245,7 @@ private Q_SLOTS:
 
     void unreadableProgramRunsAsTheCommand()
     {
-        QVERIFY(scriptChoosesProfile(path("usr/bin/missing")));
+        QVERIFY(scriptAddsOptions(path("usr/bin/missing")));
     }
 
     void packagedDirectoriesAreExact()

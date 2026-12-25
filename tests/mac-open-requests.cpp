@@ -59,19 +59,32 @@ bool checkOpenRequests(QGuiApplication &app)
     return received == QStringList{second, forwarded, later};
 }
 
-bool checkRelay()
+// Links that come together go to one picker, in order.
+bool checkRelay(QGuiApplication &app)
 {
     const QString executable = QStringLiteral("/Applications/Luch Test.app/Contents/MacOS/Luch");
-    const QString target = QStringLiteral("https://example.test/a%2Fb?q=%25%20%23");
-    int calls = 0;
-    const bool started = Luch::relayOpenRequest(executable, target,
+    const QStringList together{QStringLiteral("https://example.test/a%2Fb?q=%25%20%23"),
+                               QStringLiteral("file:///Users/user/a%20b%23%25.html"),
+                               QStringLiteral("https://example.test/third")};
+    const QString later = QStringLiteral("https://example.test/later");
+    auto requests = Luch::Platform::createOpenRequests(app);
+    QObject context;
+    QList<QStringList> started;
+    bool rightProgram = true;
+    Luch::relayOpenRequests(*requests, context, executable,
         [&](const QString &program, const QStringList &arguments) {
-            ++calls;
-            return program == executable && arguments == QStringList{target};
+            rightProgram = rightProgram && program == executable;
+            started.append(arguments);
+            return started.size() > 1; // a failed start does not stop the next one
         });
-    const bool failed = Luch::relayOpenRequest(executable, target,
-        [](const QString &, const QStringList &) { return false; });
-    return started && !failed && calls == 1;
+    sendOpenRequest(app, together.first()); // before delivery starts
+    requests->beginDelivery();
+    sendOpenRequest(app, together.at(1));
+    sendOpenRequest(app, together.at(2));
+    QCoreApplication::processEvents();
+    sendOpenRequest(app, later);
+    QCoreApplication::processEvents();
+    return rightProgram && started == QList<QStringList>{together, {later}};
 }
 
 void finishLaunching()
@@ -140,8 +153,8 @@ int main(int argc, char *argv[])
         qCritical("Opening the running app again was not noticed");
         return 1;
     }
-    if (!checkRelay()) {
-        qCritical("Picker relay did not pass exactly one encoded argument");
+    if (!checkRelay(app)) {
+        qCritical("Links opened together did not start one picker");
         return 1;
     }
     return 0;

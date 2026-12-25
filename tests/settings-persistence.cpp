@@ -405,11 +405,25 @@ private Q_SLOTS:
         QCOMPARE(settings.pluginConfigs().value("p").toMap().value("enabled"),
                  QVariant(false));
 
-        // An unreadable file must not bring defaults back.
+        // A broken file means the defaults, not what was allowed before. A
+        // legacy file could allow a plugin the broken one turned off.
+        writeFile(Settings::settingsPath(),
+                  "{\"logPayload\":true,\"plugins\":{\"p\":{\"enabled\":true}}}");
+        settings.reload();
+        QVERIFY(settings.logPayload());
+        writeFile(inConfig("plugins/old.json"), "{\"enabled\":true}");
         writeFile(Settings::settingsPath(), "{broken");
         settings.reload();
         QVERIFY(!settings.errorString().isEmpty());
-        QCOMPARE(settings.maxHops(), 3);
+        QVERIFY(!settings.logPayload());
+        QCOMPARE(settings.pluginConfigs(), QVariantMap());
+
+        // What a legacy file turned off stays off, also after a fresh start.
+        writeFile(inConfig("plugins/off.json"), "{\"enabled\":false,\"key\":1}");
+        const QVariantMap off{{"off", QVariantMap{{"enabled", false}}}};
+        settings.reload();
+        QCOMPARE(settings.pluginConfigs(), off);
+        QCOMPARE(Settings().pluginConfigs(), off);
 
         writeFile(Settings::settingsPath(), "{\"maxHops\":4}");
         settings.reload();

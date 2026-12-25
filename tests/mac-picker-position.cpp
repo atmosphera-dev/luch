@@ -52,7 +52,10 @@ bool checkGrowth()
         if (window.size() != size || !isCenteredOn(window, screens[1]))
             return false;
     }
-    return true;
+
+    // Taking the focus back leaves it there too.
+    Luch::Platform::showPickerWindow(&window);
+    return isCenteredOn(window, screens[1]);
 }
 
 } // namespace

@@ -1,4 +1,5 @@
 #include "pickerwindow.h"
+#include "platform.h"
 
 #include <QGuiApplication>
 #include <QQuickWindow>
@@ -78,54 +79,9 @@ private Q_SLOTS:
         QVERIFY(window.isVisible());
     }
 
-    void focusLossIsIgnoredWhileThePickerIsKeptOpen()
+    void userInputIsUnknownWithoutADesktop()
     {
-        QQuickWindow window;
-        PickerWindow picker(&window);
-        bool keepOpen = true;
-        picker.setKeepOpenOnDeactivate([&keepOpen] { return keepOpen; });
-        QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
-        picker.show();
-        send(window, QEvent::WindowActivate);
-        send(window, QEvent::WindowDeactivate);
-        QCOMPARE(dismissed.size(), 0);
-        QVERIFY(window.isVisible());
-        keepOpen = false;
-        send(window, QEvent::WindowDeactivate);
-        QCOMPARE(dismissed.size(), 1);
-    }
-
-    // The browser can take focus before or after the open request completes.
-    void aBrowserTakingFocusDoesNotDismissARestoredPicker_data()
-    {
-        QTest::addColumn<bool>("browserFocusedFirst");
-        QTest::newRow("before the answer") << true;
-        QTest::newRow("after the answer") << false;
-    }
-
-    void aBrowserTakingFocusDoesNotDismissARestoredPicker()
-    {
-        QFETCH(bool, browserFocusedFirst);
-        QQuickWindow window;
-        PickerWindow picker(&window);
-        bool launching = false;
-        picker.setKeepOpenOnDeactivate([&launching] { return launching; });
-        QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
-        picker.show();
-        send(window, QEvent::WindowActivate);
-        launching = true;
-        if (browserFocusedFirst)
-            send(window, QEvent::WindowDeactivate);
-        launching = false;
-        picker.restore();
-        if (!browserFocusedFirst)
-            send(window, QEvent::WindowDeactivate);
-        QCOMPARE(dismissed.size(), 0);
-        QVERIFY(window.isVisible());
-
-        send(window, QEvent::WindowActivate);
-        send(window, QEvent::WindowDeactivate); // a click outside
-        QCOMPARE(dismissed.size(), 1);
+        QVERIFY(!Platform::watchDesktop([](DesktopEvent) {}));
     }
 
     void restoringAHiddenPickerDoesNothing()

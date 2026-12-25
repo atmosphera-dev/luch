@@ -75,6 +75,33 @@ void adoptLegacyPlugins(QJsonObject &document)
         document.insert(QStringLiteral("plugins"), plugins);
 }
 
+// A migration that is not stored yet still applies to this process.
+QJsonObject withLegacyPlugins(QJsonObject document)
+{
+    adoptLegacyPlugins(document);
+    return document;
+}
+
+// What applies while the file cannot be read: the defaults. Of the legacy files
+// only a plugin turned off counts, because the broken file may have turned off
+// what they allow.
+QJsonObject brokenFileSettings()
+{
+    QJsonObject document = defaultSettings();
+    const QJsonObject legacy = withLegacyPlugins(document)
+                                   .value(QStringLiteral("plugins")).toObject();
+    QJsonObject restrictions;
+    for (auto it = legacy.begin(); it != legacy.end(); ++it) {
+        const QJsonValue enabled =
+            it.value().toObject().value(QStringLiteral("enabled"));
+        if (enabled == QJsonValue(false))
+            restrictions.insert(
+                it.key(), QJsonObject{{QStringLiteral("enabled"), false}});
+    }
+    document.insert(QStringLiteral("plugins"), restrictions);
+    return document;
+}
+
 // Runs one change against the file as it is now. The lock keeps another
 // Luch process from storing a change between the read and the write.
 bool storeDelta(const QString &path,
@@ -130,9 +157,10 @@ void Settings::load()
     const JsonRead stored = readSettings(settingsPath());
     if (stored.state == JsonRead::Failed) {
         setError(tr("Cannot read settings: %1").arg(stored.error));
+        installDocument(brokenFileSettings());
         return;
     }
-    installDocument(stored.document);
+    installDocument(withLegacyPlugins(stored.document));
 }
 
 void Settings::reload()
@@ -140,18 +168,15 @@ void Settings::reload()
     const JsonRead stored = readSettings(settingsPath());
     if (stored.state == JsonRead::Failed) {
         setError(tr("Cannot read settings: %1").arg(stored.error));
+        publish(brokenFileSettings());
         return;
     }
     setError({});
-    publish(stored.document);
+    publish(withLegacyPlugins(stored.document));
 }
 
-void Settings::installDocument(const QJsonObject &document)
+void Settings::installDocument(const QJsonObject &effective)
 {
-    // A migration that is not stored yet still applies to this process.
-    QJsonObject effective = document;
-    adoptLegacyPlugins(effective);
-
     m_ui.showDissection = effective.value(QStringLiteral("ui")).toObject()
                               .value(QStringLiteral("showDissection"))
                               .toBool();
@@ -164,12 +189,12 @@ void Settings::installDocument(const QJsonObject &document)
 
 // The committed file can carry changes other processes made, so any
 // property may differ, not only the one this change was about.
-void Settings::publish(const QJsonObject &document)
+void Settings::publish(const QJsonObject &effective)
 {
     const bool hadDissection = m_ui.showDissection;
     const bool hadLogPayload = m_logPayload;
     const int hadMaxHops = m_maxHops;
-    installDocument(document);
+    installDocument(effective);
     const bool dissectionChanged = m_ui.showDissection != hadDissection;
     const bool logChanged = m_logPayload != hadLogPayload;
     const bool hopsChanged = m_maxHops != hadMaxHops;
@@ -200,7 +225,7 @@ bool Settings::commit(const Delta &delta)
         return false;
     }
     setError({});
-    publish(committed);
+    publish(withLegacyPlugins(committed));
     return true;
 }
 
