@@ -48,7 +48,7 @@ private:
 
     void rebuild();
     void assignShortcuts();
-    void scanDesktopEntries(QSet<QString> &seenIds);
+    void scanDesktopEntries(QSet<QString> &shownIds);
     static bool parseDesktopEntry(const QString &path, Item &item,
                                   const QStringList &mimeMatches,
                                   bool &handlesTarget);

@@ -90,3 +90,10 @@ add_test(NAME settings-window COMMAND test-settings-window)
 add_executable(test-effective-tld effective-tld.cpp)
 target_link_libraries(test-effective-tld PRIVATE luch-urlclean-engine Qt6::Test)
 add_test(NAME effective-tld COMMAND test-effective-tld)
+
+add_executable(test-browser-precedence browser-precedence.cpp
+    ../src/atomicjson.cpp ../src/browserregistry.cpp ../src/browserregistry.h
+    ../src/config.cpp ../src/config.h)
+target_include_directories(test-browser-precedence PRIVATE ../src)
+target_link_libraries(test-browser-precedence PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME browser-precedence COMMAND test-browser-precedence)
