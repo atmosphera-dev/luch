@@ -26,9 +26,11 @@ public:
     // to skip the Mozilla path. pinnedProfile: `-P`/`--profile` value from
     // the Exec line, used to disambiguate profile bus names; empty means
     // any profile. desktopId: entry id used for the FDO Application path.
+    // workingDirectory: where the launch was asked for, not where we are now.
     // Returns true when a transport accepted the target.
     bool openUrl(const QString &mozillaApp, const QString &pinnedProfile,
                  const QString &desktopId, const QString &url,
+                 const QString &workingDirectory,
                  const QString &activationToken);
 };
 

@@ -53,7 +53,11 @@ qt_add_executable(luch
     src/dbustransport.h
     src/launcher.cpp
     src/launcher.h
+    src/launchrequest.cpp
+    src/launchrequest.h
     src/main.cpp
+    src/pickersession.cpp
+    src/pickersession.h
     src/pickerwindow.cpp
     src/pickerwindow.h
     src/queue.cpp

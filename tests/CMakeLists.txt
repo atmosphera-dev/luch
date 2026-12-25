@@ -79,6 +79,7 @@ luch_add_qml_test(visual-finish tst_VisualFinish.qml)
 luch_add_qml_test(settings-switches tst_SettingsWindow.qml)
 luch_add_qml_test(host-split tst_HostSplit.qml)
 luch_add_qml_test(url-display tst_UrlDisplay.qml)
+luch_add_qml_test(launch-errors tst_LaunchErrors.qml)
 
 # Starts the real binary: only that proves the window is packaged.
 add_executable(test-settings-window settings-window.cpp)
@@ -139,3 +140,32 @@ target_link_libraries(test-xdg-activation PRIVATE
 add_test(NAME xdg-activation COMMAND test-xdg-activation)
 set_tests_properties(xdg-activation PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
+
+add_executable(test-launch-request launch-request.cpp
+    ../src/launchrequest.cpp ../src/launchrequest.h)
+target_include_directories(test-launch-request PRIVATE ../src)
+target_link_libraries(test-launch-request PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME launch-request COMMAND test-launch-request)
+
+add_executable(test-launcher-requests launcher-requests.cpp
+    ../src/chromiumsocket.cpp ../src/chromiumsocket.h
+    ../src/dbustransport.cpp ../src/dbustransport.h
+    ../src/launcher.cpp ../src/launcher.h
+    ../src/launchrequest.cpp ../src/launchrequest.h
+    ../src/pickersession.cpp ../src/pickersession.h
+    ../src/queue.cpp ../src/queue.h
+    ../src/xdgactivation.cpp ../src/xdgactivation.h)
+target_include_directories(test-launcher-requests PRIVATE ../src)
+target_link_libraries(test-launcher-requests PRIVATE
+    test-activation-protocol Qt6::DBus Qt6::GuiPrivate Qt6::Test)
+add_test(NAME launcher-requests COMMAND test-launcher-requests)
+
+add_executable(test-picker-window picker-window.cpp
+    ../src/pickerwindow.cpp ../src/pickerwindow.h)
+target_include_directories(test-picker-window PRIVATE ../src)
+target_link_libraries(test-picker-window PRIVATE
+    LayerShellQt::Interface Qt6::Quick Qt6::Test)
+add_test(NAME picker-window COMMAND test-picker-window)
+
+set_tests_properties(launch-request launcher-requests picker-window
+    PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)

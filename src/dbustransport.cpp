@@ -5,7 +5,6 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusReply>
-#include <QDir>
 #include <QtEndian>
 
 Q_LOGGING_CATEGORY(luchTransport, "luch.transport")
@@ -53,7 +52,8 @@ QByteArray mozillaCommandLinePayload(const QString &workingDir,
 }
 
 bool tryMozilla(const QString &app, const QString &pinnedProfile,
-                const QString &url, const QString &activationToken)
+                const QString &url, const QString &workingDirectory,
+                const QString &activationToken)
 {
     const QString prefix = QStringLiteral("org.mozilla.%1.").arg(app);
     QStringList candidates;
@@ -89,7 +89,7 @@ bool tryMozilla(const QString &app, const QString &pinnedProfile,
     QDBusMessage call = QDBusMessage::createMethodCall(
         service, QStringLiteral("/org/mozilla/%1/Remote").arg(app),
         QStringLiteral("org.mozilla.%1").arg(app), QStringLiteral("OpenURL"));
-    call << mozillaCommandLinePayload(QDir::currentPath(), {argv0, url});
+    call << mozillaCommandLinePayload(workingDirectory, {argv0, url});
     const QDBusMessage reply =
         QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui);
     if (reply.type() == QDBusMessage::ErrorMessage) {
@@ -142,6 +142,7 @@ bool tryFreeDesktop(const QString &desktopId, const QString &url,
 // carries URIs under "ephy-shell-startup-context": a{iv} entry
 // CTX_ARGUMENTS(2) → variant(as[uris]); mode 0 = new tab.
 bool tryGtkApplication(const QString &desktopId, const QString &url,
+                       const QString &workingDirectory,
                        const QString &activationToken)
 {
     if (!desktopId.contains(QLatin1String("epiphany"), Qt::CaseInsensitive))
@@ -157,7 +158,7 @@ bool tryGtkApplication(const QString &desktopId, const QString &url,
 
     QVariantMap platformData;
     platformData.insert(QStringLiteral("cwd"),
-                        QDir::currentPath().toUtf8() + '\0');
+                        workingDirectory.toUtf8() + '\0');
     if (!activationToken.isEmpty()) {
         // X11-interop key — Gtk merges X11 startup notifications and
         // xdg-activation (wayland-protocols x11-interoperation.rst).
@@ -202,14 +203,16 @@ DbusTransport::DbusTransport(QObject *parent)
 bool DbusTransport::openUrl(const QString &mozillaApp,
                             const QString &pinnedProfile,
                             const QString &desktopId, const QString &url,
+                            const QString &workingDirectory,
                             const QString &activationToken)
 {
     if (!mozillaApp.isEmpty()
-        && tryMozilla(mozillaApp, pinnedProfile, url, activationToken))
+        && tryMozilla(mozillaApp, pinnedProfile, url, workingDirectory,
+                      activationToken))
         return true;
     if (tryFreeDesktop(desktopId, url, activationToken))
         return true;
-    if (tryGtkApplication(desktopId, url, activationToken))
+    if (tryGtkApplication(desktopId, url, workingDirectory, activationToken))
         return true;
     return false;
 }

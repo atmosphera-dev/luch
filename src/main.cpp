@@ -26,6 +26,7 @@
 #include "dbustransport.h"
 #include "backgroundeffect.h"
 #include "launcher.h"
+#include "pickersession.h"
 #include "pickerwindow.h"
 #include "queue.h"
 #include "settings.h"
@@ -218,6 +219,8 @@ const QString priorShellIntegration =
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setApplicationVersion(QStringLiteral(LUCH_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
+    // Accepted launches outlive the picker window; PickerSession ends us.
+    app.setQuitOnLastWindowClosed(false);
 
     // Multisample the picker's surface: vertex AA does not reach the
     // rounded-rectangle path, so arcs render stepped without it. 4x
@@ -301,7 +304,7 @@ const QString priorShellIntegration =
 
     Luch::BrowserRegistry registry(&config, mimeMatches);
     Luch::Launcher launcher;
-    launcher.setTarget(target);
+    launcher.setTarget(target, queue.currentId());
     launcher.setShellIntegrationRestore(hadShellIntegration,
                                         priorShellIntegration);
 
@@ -372,9 +375,11 @@ const QString priorShellIntegration =
     QObject::connect(&queue, &Luch::TargetQueue::currentChanged, &app,
                      [&queue, &launcher, &registry] {
                          const Luch::Target *t = queue.current();
-                         if (!t)
+                         if (!t) {
+                             launcher.clearTarget();
                              return;
-                         launcher.setTarget(*t);
+                         }
+                         launcher.setTarget(*t, queue.currentId());
                          registry.setMimeMatches(
                              t->kind == Luch::Target::HtmlFile
                                  ? QStringList{QStringLiteral("text/html"),
@@ -384,36 +389,17 @@ const QString priorShellIntegration =
                                      "x-scheme-handler/http")});
                      });
 
-    bool done = false;
-    bool handledAny = false;
     Luch::PickerWindow picker(window);
-    QObject::connect(&picker, &Luch::PickerWindow::dismissed, &app,
-                     [&app, &done, &handledAny](int) {
-                         if (done)
-                             return;
-                         done = true;
-                         app.exit(handledAny ? 0 : 1);
-                     });
-    QObject::connect(&launcher, &Luch::Launcher::launched, &app,
-                     [&queue, &handledAny] {
-                         handledAny = true;
-                         queue.removeCurrent();
-                     });
-    QObject::connect(&launcher, &Luch::Launcher::copied, &app,
-                     [&queue, &handledAny] {
-                         handledAny = true;
-                         queue.removeCurrent();
-                     });
-    QObject::connect(&queue, &Luch::TargetQueue::countChanged, &app,
-                     [&app, &done, &handledAny, &queue] {
-                         if (done)
-                             return;
-                         if (queue.count() > 0)
-                             return;
-                         done = true;
-                         app.exit(handledAny ? 0 : 1);
-                     });
-    window->show();
+    Luch::PickerSession session(&queue, &launcher);
+    QObject::connect(&session, &Luch::PickerSession::showRequested, &picker,
+                     &Luch::PickerWindow::show);
+    QObject::connect(&session, &Luch::PickerSession::hideRequested, &picker,
+                     &Luch::PickerWindow::hide);
+    QObject::connect(&picker, &Luch::PickerWindow::dismissed, &session,
+                     &Luch::PickerSession::dismiss);
+    QObject::connect(&session, &Luch::PickerSession::finished, &app,
+                     &QCoreApplication::exit);
+    session.start();
 
     return app.exec();
 }

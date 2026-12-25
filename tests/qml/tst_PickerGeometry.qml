@@ -36,7 +36,7 @@ TestCase {
         property string presented: ""
         property string launched: ""
         property string copied: ""
-        signal launchFailed(string message)
+        signal launchFailed(var identity, string message)
         function setPresentedUrl(url) { presented = url }
         function launch(exec, id) { launched = presented }
         function copyToClipboard(text) { copied = text }
@@ -276,7 +276,7 @@ TestCase {
                                      detected: [{ verdict: "phishing", source: "list" }] }
             queue.payloadChanged()
             compare(alert.text, "Flagged by list")
-            launcher.launchFailed("Launch failed")
+            launcher.launchFailed(1, "Launch failed")
             compare(alert.text, "Launch failed")
         } finally {
             settings.errorString = ""

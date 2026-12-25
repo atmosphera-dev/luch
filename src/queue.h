@@ -30,10 +30,13 @@ public:
     quint64 reserveIdentity() { return m_nextIdentity++; }
     void append(quint64 identity, const Target &target, const QString &processing);
     Q_INVOKABLE bool removeCurrent();
+    // Removes that target only; the cursor stays on the same current target.
+    bool removeByIdentity(quint64 identity);
     Q_INVOKABLE void moveCursor(int delta);
     Q_INVOKABLE void clear();
 
     const Target *current() const;
+    quint64 currentId() const; // 0 when the queue is empty
     QString currentIdentity() const;
     QString currentProcessing() const;
     QString currentRaw() const;
