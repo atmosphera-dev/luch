@@ -1,5 +1,4 @@
 import QtQuick
-import XdgIcon
 
 Item {
     id: iconRoot
@@ -8,24 +7,24 @@ Item {
     property string iconName: ""
     property string fallbackText: ""
 
-    XdgIcon {
-        id: xdgIcon
+    IconResolver {
+        id: icon
         name: iconRoot.iconName
         size: iconRoot.metrics.px(48)
     }
 
     Image {
         anchors.fill: parent
-        source: xdgIcon.path
+        source: icon.path
         fillMode: Image.PreserveAspectFit
-        visible: xdgIcon.found
+        visible: icon.found
         smooth: true
         mipmap: true
     }
 
     Rectangle {
         anchors.fill: parent
-        visible: !xdgIcon.found
+        visible: !icon.found
         radius: width / 2
         color: "#e2e8f0"
 

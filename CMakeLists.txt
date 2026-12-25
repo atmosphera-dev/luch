@@ -99,6 +99,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         LayerShellQt::Interface
         PkgConfig::SECCOMP
     )
+    set(luch_icon_resolver ui/XdgIconResolver.qml)
+else()
+    set(luch_icon_resolver ui/MacIconResolver.qml)
 endif()
 
 qt_add_qml_module(luch
@@ -106,7 +109,9 @@ qt_add_qml_module(luch
     VERSION 1.0
     QML_FILES
         ui/BrowserDelegate.qml
+        ui/BrowserIcon.qml
         ui/DissectionPanel.qml
+        ui/IconResolver.qml
         ui/LightsStrip.qml
         ui/Main.qml
         ui/PickerMetrics.qml
@@ -114,7 +119,7 @@ qt_add_qml_module(luch
         ui/QueueChrome.qml
         ui/TargetFooter.qml
         ui/VariantPills.qml
-        ui/XdgIconLoader.qml
+        ${luch_icon_resolver}
         ui/decompose.js
         ui/silhouette.js
     RESOURCES
