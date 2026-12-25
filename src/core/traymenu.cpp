@@ -9,7 +9,8 @@
 
 namespace Luch {
 
-void fillTrayMenu(QMenu *menu, Settings *settings)
+void fillTrayMenu(QMenu *menu, Settings *settings,
+                  const std::function<void(const QString &)> &notify)
 {
     // Before the entries show them: another process may have changed them.
     QObject::connect(menu, &QMenu::aboutToShow, settings, &Settings::reload);
@@ -23,7 +24,7 @@ void fillTrayMenu(QMenu *menu, Settings *settings)
         &Settings::logPayloadChanged);
 
     menu->addSeparator();
-    Platform::addTrayEntries(menu);
+    Platform::addTrayEntries(menu, notify);
     QObject::connect(menu->addAction(Platform::trayQuitText()), &QAction::triggered,
                      qApp, &QCoreApplication::quit);
 }

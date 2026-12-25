@@ -33,7 +33,9 @@ int runTray(OpenRequests &requests)
     tray.setToolTip(QStringLiteral("luch — link router settings"));
 
     QMenu menu;
-    fillTrayMenu(&menu, &settings);
+    fillTrayMenu(&menu, &settings, [&tray](const QString &text) {
+        tray.showMessage(QStringLiteral("Luch"), text);
+    });
     tray.setContextMenu(&menu);
     tray.show();
     // After show(): a hidden icon drops its messages.

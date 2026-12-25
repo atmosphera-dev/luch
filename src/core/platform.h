@@ -44,7 +44,8 @@ struct PluginDirectory {
 QList<PluginDirectory> installedPluginDirs();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
-void addTrayEntries(QMenu *menu); // between the switches and Quit
+// Between the switches and Quit. notify tells the user something.
+void addTrayEntries(QMenu *menu, const std::function<void(const QString &)> &notify);
 QString trayQuitText();
 bool oneTrayPerUser();
 // The app menu of the tray while its settings window is active; null where

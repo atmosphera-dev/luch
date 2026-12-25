@@ -43,6 +43,7 @@ bool checkBothGranted()
     };
     const auto result = system.run();
     return result.registered && result.changed && result.errors.isEmpty()
+        && Luch::partialChangeNote(schemes, result).isEmpty()
         && system.requested == schemes
         && result.handlers == QStringList{self, self};
 }
@@ -79,7 +80,8 @@ bool checkDenied()
     return !result.registered && !result.changed && system.requested == QStringList{schemes[0]}
         && result.handlers == QStringList{other, other}
         && result.errors == QStringList{QStringLiteral("http: Declined")}
-        && Luch::defaultHandlerFailure(result) == QStringLiteral("nothing was changed");
+        && Luch::defaultHandlerFailure(result) == QStringLiteral("nothing was changed")
+        && Luch::partialChangeNote(schemes, result).isEmpty();
 }
 
 bool checkSecondDenied()
@@ -94,7 +96,9 @@ bool checkSecondDenied()
     return !result.registered && result.changed
         && result.handlers == QStringList{self, other}
         && Luch::defaultHandlerFailure(result)
-            == QStringLiteral("Luch is not the default for both http and https");
+            == QStringLiteral("Luch is not the default for both http and https")
+        && Luch::partialChangeNote(schemes, result)
+            == QStringLiteral("Luch now opens http links, but not https links.");
 }
 
 bool checkNoAnswer()
@@ -123,7 +127,7 @@ struct PendingChange {
     QList<Luch::DefaultHandlerCompletion> open;
     QList<Luch::DefaultHandlerResult> results;
 
-    void start()
+    void start(int timeoutMs = 60000)
     {
         system.answer = [this](const QString &, auto done) { open.append(done); };
         Luch::DefaultHandlerChange::start(
@@ -132,12 +136,17 @@ struct PendingChange {
                 system.requested.append(scheme);
                 system.answer(scheme, std::move(done));
             },
-            [this](const Luch::DefaultHandlerResult &result) { results.append(result); });
+            timeoutMs, [this](const Luch::DefaultHandlerResult &result) { results.append(result); });
     }
 
     void answer(qsizetype request, const QString &error)
     {
         std::thread([done = open.at(request), error] { done(error); }).join();
+        runMainQueue();
+    }
+
+    static void runMainQueue()
+    {
         while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) == kCFRunLoopRunHandledSource) {}
     }
 };
@@ -168,6 +177,31 @@ bool checkRefusalInBackground()
         && change.results[0].errors == QStringList{QStringLiteral("http: Declined")};
 }
 
+// The question stays open: the menu entry must not wait for it forever.
+bool checkNoAnswerInBackground()
+{
+    PendingChange change;
+    change.start(0);
+    if (!change.results.isEmpty())
+        return false;
+    for (int second = 0; second < 30 && change.results.isEmpty(); ++second)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1, true);
+    change.answer(0, {}); // too late to ask for the next one
+    return change.system.requested == QStringList{schemes[0]} && change.results.size() == 1
+        && change.results[0].errors == QStringList{QStringLiteral("http: no answer")};
+}
+
+// Luch had https before, and the user refused http: nothing to report.
+bool checkNothingNewIsSilent()
+{
+    FakeSystem system;
+    system.handlers[schemes[1]] = self;
+    system.answer = [](const QString &, auto done) { done(QStringLiteral("Declined")); };
+    const auto result = system.run();
+    return !result.registered && result.own == QStringList{schemes[1]}
+        && Luch::partialChangeNote(schemes, result).isEmpty();
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -187,6 +221,8 @@ int main(int argc, char *argv[])
         {"already the default", checkAlreadyDefault},
         {"change in the background", checkChangeInBackground},
         {"refusal in the background", checkRefusalInBackground},
+        {"no answer in the background", checkNoAnswerInBackground},
+        {"nothing new", checkNothingNewIsSilent},
     };
     int failures = 0;
     for (const auto &test : cases) {

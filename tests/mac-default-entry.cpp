@@ -28,10 +28,12 @@ private Q_SLOTS:
     void followsTheRequestAndTheSystem()
     {
         bool isDefault = false;
-        QList<std::function<void()>> requests;
+        QList<std::function<void(const QString &)>> requests;
+        QStringList notes;
         QMenu menu;
         addDefaultBrowserEntry(&menu, [&] { return isDefault; },
-                               [&](const std::function<void()> &finished) { requests.append(finished); });
+                               [&](const auto &finished) { requests.append(finished); },
+                               [&](const QString &note) { notes.append(note); });
         QAction *const entry = menu.actions().constFirst();
         QCOMPARE(entry->text(), make);
 
@@ -44,14 +46,16 @@ private Q_SLOTS:
         QCOMPARE(requests.size(), 1);
 
         // Refused: available again.
-        requests.at(0)();
+        requests.at(0)({});
+        QCOMPARE(notes, QStringList());
         QCOMPARE(entry->text(), make);
         QVERIFY(entry->isEnabled());
 
         entry->trigger();
         QCOMPARE(requests.size(), 2);
         isDefault = true;
-        requests.at(1)();
+        requests.at(1)({});
+        QCOMPARE(notes, QStringList());
         QCOMPARE(entry->text(), done);
         QVERIFY(!entry->isEnabled());
 
@@ -60,18 +64,27 @@ private Q_SLOTS:
         Q_EMIT menu.aboutToShow();
         QCOMPARE(entry->text(), make);
         QVERIFY(entry->isEnabled());
+
+        // Only a part changed: the user is told, and can ask again.
+        entry->trigger();
+        requests.at(2)(QStringLiteral("a part"));
+        QCOMPARE(notes, QStringList{QStringLiteral("a part")});
+        QVERIFY(entry->isEnabled());
     }
 
     void answerAfterTheMenuIsGone()
     {
-        std::function<void()> finished;
+        std::function<void(const QString &)> finished;
+        bool notified = false;
         {
             QMenu menu;
             addDefaultBrowserEntry(&menu, [] { return false; },
-                                   [&](const std::function<void()> &done) { finished = done; });
+                                   [&](const auto &done) { finished = done; },
+                                   [&](const QString &) { notified = true; });
             menu.actions().constFirst()->trigger();
         }
-        finished();
+        finished(QStringLiteral("a part"));
+        QVERIFY(!notified);
     }
 };
 

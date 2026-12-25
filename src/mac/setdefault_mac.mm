@@ -4,7 +4,6 @@
 #include "platform.h"
 #include "setdefault_mac.h"
 
-#include <QDeadlineTimer>
 #include <QDebug>
 
 #include <algorithm>
@@ -15,7 +14,7 @@ namespace Luch {
 
 namespace {
 
-// The consent dialog waits for a person.
+// The consent dialog waits for a person, who may have left it open.
 constexpr int consentTimeoutMs = 5 * 60 * 1000;
 
 QString currentHandler(const QString &scheme)
@@ -54,12 +53,10 @@ void requestLuch(const QString &scheme, DefaultHandlerCompletion done)
 
 // --set-default has only a QCoreApplication, whose event loop does not drain
 // the main dispatch queue. The native run loop does.
-bool waitOnMainQueue(const std::function<bool()> &done, int timeoutMs)
+void waitOnMainQueue(const std::function<bool()> &done)
 {
-    const QDeadlineTimer deadline(timeoutMs);
-    while (!done() && !deadline.hasExpired())
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, deadline.remainingTime() / 1000.0, true);
-    return done();
+    while (!done())
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, true);
 }
 
 } // namespace
@@ -67,7 +64,8 @@ bool waitOnMainQueue(const std::function<bool()> &done, int timeoutMs)
 std::shared_ptr<DefaultHandlerChange> DefaultHandlerChange::start(
     const QString &self, const QStringList &schemes,
     const DefaultHandlerReader &readHandler,
-    const DefaultHandlerRequest &requestChange, const Finished &finished)
+    const DefaultHandlerRequest &requestChange, int timeoutMs,
+    const Finished &finished)
 {
     const std::shared_ptr<DefaultHandlerChange> change(new DefaultHandlerChange);
     change->m_self = self;
@@ -75,6 +73,7 @@ std::shared_ptr<DefaultHandlerChange> DefaultHandlerChange::start(
     change->m_readHandler = readHandler;
     change->m_requestChange = requestChange;
     change->m_finished = finished;
+    change->m_timeoutMs = timeoutMs;
     change->m_before = change->readHandlers();
     change->askNext();
     return change;
@@ -99,11 +98,15 @@ void DefaultHandlerChange::askNext()
             answeredChange->answered(answeredRequest, message);
         });
     });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, m_timeoutMs * NSEC_PER_MSEC),
+                   dispatch_get_main_queue(), ^{
+        change->answered(request, QStringLiteral("no answer"));
+    });
 }
 
 void DefaultHandlerChange::answered(int request, const QString &error)
 {
-    // An answer can come after giveUp().
+    // Only the first answer to the open request counts.
     if (!m_finished || request != m_requests)
         return;
     if (error.isEmpty()) {
@@ -115,19 +118,15 @@ void DefaultHandlerChange::answered(int request, const QString &error)
     finish();
 }
 
-void DefaultHandlerChange::giveUp()
-{
-    if (!m_finished)
-        return;
-    m_errors.append(m_schemes.at(m_current) + QStringLiteral(": no answer"));
-    finish();
-}
-
 void DefaultHandlerChange::finish()
 {
     DefaultHandlerResult result;
     result.handlers = readHandlers();
-    result.registered = result.handlers.count(m_self) == m_schemes.size();
+    for (qsizetype i = 0; i < m_schemes.size(); ++i) {
+        if (result.handlers.at(i) == m_self)
+            result.own.append(m_schemes.at(i));
+    }
+    result.registered = result.own == m_schemes;
     result.changed = result.handlers != m_before;
     result.errors = m_errors;
     std::exchange(m_finished, {})(result);
@@ -148,15 +147,10 @@ DefaultHandlerResult registerDefaultHandler(const QString &self,
                                             int timeoutMs)
 {
     std::optional<DefaultHandlerResult> result;
-    const auto change = DefaultHandlerChange::start(
-        self, schemes, readHandler, requestChange,
+    DefaultHandlerChange::start(
+        self, schemes, readHandler, requestChange, timeoutMs,
         [&result](const DefaultHandlerResult &finished) { result = finished; });
-    while (!result) {
-        const int request = change->requests();
-        const auto progress = [&] { return result || change->requests() != request; };
-        if (!waitOnMainQueue(progress, timeoutMs))
-            change->giveUp();
-    }
+    waitOnMainQueue([&result] { return result.has_value(); });
     return *result;
 }
 
@@ -165,6 +159,16 @@ QString defaultHandlerFailure(const DefaultHandlerResult &result)
     return result.changed
         ? QStringLiteral("Luch is not the default for both http and https")
         : QStringLiteral("nothing was changed");
+}
+
+QString partialChangeNote(const QStringList &schemes, const DefaultHandlerResult &result)
+{
+    if (!result.changed || result.registered || result.own.isEmpty())
+        return {};
+    QStringList others = schemes;
+    others.removeIf([&result](const QString &scheme) { return result.own.contains(scheme); });
+    return QObject::tr("Luch now opens %1 links, but not %2 links.")
+        .arg(result.own.join(QStringLiteral(", ")), others.join(QStringLiteral(", ")));
 }
 
 bool isDefaultBrowser()
@@ -179,17 +183,19 @@ bool isDefaultBrowser()
     }
 }
 
-void requestDefaultBrowser(const std::function<void()> &finished)
+void requestDefaultBrowser(const std::function<void(const QString &note)> &finished)
 {
     @autoreleasepool {
         NSBundle *bundle = luchBundle();
         if (!bundle) {
-            finished();
+            finished({});
             return;
         }
         DefaultHandlerChange::start(QString::fromNSString(bundle.bundleIdentifier), webSchemes,
-                                    currentHandler, requestLuch,
-                                    [finished](const DefaultHandlerResult &) { finished(); });
+                                    currentHandler, requestLuch, consentTimeoutMs,
+                                    [finished](const DefaultHandlerResult &result) {
+                                        finished(partialChangeNote(webSchemes, result));
+                                    });
     }
 }
 

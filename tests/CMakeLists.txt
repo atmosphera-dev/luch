@@ -410,6 +410,7 @@ if(APPLE)
     target_include_directories(test-mac-default-handler PRIVATE ../src/core ../src/mac)
     target_link_libraries(test-mac-default-handler PRIVATE Qt6::Core "${APPKIT_FRAMEWORK}")
     add_test(NAME mac-default-handler COMMAND test-mac-default-handler)
+    set_tests_properties(mac-default-handler PROPERTIES TIMEOUT 60)
 
     add_executable(test-mac-default-entry mac-default-entry.cpp
         ../src/mac/defaultbrowserentry_mac.cpp)

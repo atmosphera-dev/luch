@@ -47,7 +47,7 @@ private Q_SLOTS:
     {
         Settings settings;
         QMenu menu;
-        fillTrayMenu(&menu, &settings);
+        fillTrayMenu(&menu, &settings, [](const QString &) {});
         QCOMPARE(entries(menu), QStringList({QStringLiteral("Always show bottom panel"),
                                              QStringLiteral("Log payload"),
                                              QStringLiteral("-")})
@@ -65,7 +65,7 @@ private Q_SLOTS:
     {
         Settings settings;
         QMenu menu;
-        fillTrayMenu(&menu, &settings);
+        fillTrayMenu(&menu, &settings, [](const QString &) {});
         QAction *const panel = menu.actions().at(0);
         QAction *const log = menu.actions().at(1);
         QVERIFY(!panel->isChecked());
@@ -103,7 +103,7 @@ private Q_SLOTS:
     {
         Settings settings;
         QMenu menu;
-        fillTrayMenu(&menu, &settings);
+        fillTrayMenu(&menu, &settings, [](const QString &) {});
         QSignalSpy aboutToQuit(qApp, &QCoreApplication::aboutToQuit);
         QTimer::singleShot(0, menu.actions().constLast(), &QAction::trigger);
         QCOMPARE(QCoreApplication::exec(), 0);

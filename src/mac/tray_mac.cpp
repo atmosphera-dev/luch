@@ -11,9 +11,9 @@ bool oneTrayPerUser()
     return true;
 }
 
-void addTrayEntries(QMenu *menu)
+void addTrayEntries(QMenu *menu, const std::function<void(const QString &)> &notify)
 {
-    addDefaultBrowserEntry(menu, isDefaultBrowser, requestDefaultBrowser);
+    addDefaultBrowserEntry(menu, isDefaultBrowser, requestDefaultBrowser, notify);
     menu->addSeparator();
 }
 
