@@ -42,6 +42,8 @@ public:
 
     // True from an accepted launch until idle().
     bool isBusy() const;
+    // A launch was accepted and its result is not known yet.
+    bool hasOutstanding() const;
 
     // Captures the launch and returns whether it was accepted. Ignored without
     // a target, or while a launch of the same target is still outstanding.

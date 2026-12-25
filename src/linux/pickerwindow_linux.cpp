@@ -20,4 +20,9 @@ void showPickerWindow(QQuickWindow *window)
     window->show();
 }
 
+std::unique_ptr<DesktopWatch> watchDesktop(std::function<void(DesktopEvent)>)
+{
+    return nullptr;
+}
+
 } // namespace Luch::Platform

@@ -35,7 +35,8 @@ private:
 };
 
 using PickerStarter = std::function<bool(const QString &, const QStringList &)>;
-bool relayOpenRequest(const QString &executable, const QString &target,
-                      const PickerStarter &start);
+// Starts one picker with all links that arrive together. Ends with the context.
+void relayOpenRequests(OpenRequests &requests, QObject &context,
+                       const QString &executable, const PickerStarter &start);
 
 } // namespace Luch

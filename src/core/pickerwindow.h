@@ -1,8 +1,12 @@
 #pragma once
 
+#include "focusloss.h"
+#include "desktopwatch.h"
+
 #include <QObject>
 
 #include <functional>
+#include <memory>
 
 class QQuickWindow;
 
@@ -14,15 +18,15 @@ class PickerWindow : public QObject
 
 public:
     explicit PickerWindow(QQuickWindow *window, QObject *parent = nullptr);
+    ~PickerWindow() override;
 
-    // While it answers true, losing focus does not dismiss the picker.
-    void setKeepOpenOnDeactivate(std::function<bool()> predicate);
+    // Asked when the picker loses the focus and the user did not cause it. The
+    // user always dismisses the picker, and so does any loss without an answer.
+    void setFocusLossAnswer(std::function<FocusLoss()> answer);
 
     void show();
     void hide();
-    // Brings a shown picker back after a browser launch. The browser may take
-    // focus before or after this, so losing focus dismisses the picker only
-    // once it has become active again.
+    // Gives a shown picker the focus again.
     void restore();
 
 Q_SIGNALS:
@@ -34,11 +38,18 @@ protected:
 
 private:
     void dismiss();
+    void onDesktopEvent(DesktopEvent event);
+    void onFocusLost();
+    bool userTookFocus() const;
 
     QQuickWindow *m_window = nullptr;
-    std::function<bool()> m_keepOpenOnDeactivate;
+    std::function<FocusLoss()> m_focusLossAnswer;
+    std::unique_ptr<DesktopWatch> m_watch;
+    // The last input since the picker became active was the user turning away.
+    bool m_userLeaving = false;
     bool m_shown = false;
     bool m_wasActive = false;
+    bool m_takingBack = false; // asked for the focus, not active yet
 };
 
 } // namespace Luch

@@ -50,15 +50,10 @@ void logPayload(const QVariantMap &payload)
 
 void relayOpenRequests(Luch::OpenRequests &requests, QObject &context)
 {
-    QObject::connect(&requests, &Luch::OpenRequests::targetArrived, &context,
-                     [](const QString &target) {
-                         const auto start = [](const QString &exe, const QStringList &args) {
-                             return QProcess::startDetached(exe, args);
-                         };
-                         if (!Luch::relayOpenRequest(QCoreApplication::applicationFilePath(),
-                                                     target, start))
-                             qWarning("luch: could not start the picker for an open request");
-                     });
+    Luch::relayOpenRequests(requests, context, QCoreApplication::applicationFilePath(),
+                            [](const QString &exe, const QStringList &args) {
+                                return QProcess::startDetached(exe, args);
+                            });
     requests.beginDelivery();
 }
 
@@ -243,7 +238,8 @@ int main(int argc, char *argv[])
     parser.addOption(setDefaultOption);
     parser.addPositionalArgument(
         QStringLiteral("target"),
-        QStringLiteral("URL or local HTML file to route to a browser."));
+        QStringLiteral("URLs or local HTML files to route to a browser."),
+        QStringLiteral("[target...]"));
     parser.process(app);
 
     const QStringList args = parser.positionalArguments();
@@ -262,6 +258,8 @@ int main(int argc, char *argv[])
         }
     } else {
         raw = args.first();
+        for (const QString &arg : args.sliced(1))
+            requests->submit(arg);
     }
 
     Luch::SingleInstance single;
@@ -269,7 +267,6 @@ int main(int argc, char *argv[])
                      requests.get(), &Luch::OpenRequests::submit);
     Luch::Target target;
     int exitWithoutPicker = 2;
-    bool fromArgv = !args.isEmpty();
     for (;;) {
         QString parseError;
         if (Luch::Target::parse(raw, target, &parseError)) {
@@ -277,16 +274,11 @@ int main(int argc, char *argv[])
                 break;
             exitWithoutPicker = 0;
         } else {
-            if (fromArgv) {
-                qCritical().noquote() << parseError;
-                return 2;
-            }
             qWarning().noquote() << parseError;
         }
         if (!requests->hasPending())
             return exitWithoutPicker;
         raw = requests->takeNext();
-        fromArgv = false;
     }
 
     Luch::Config config;
@@ -421,8 +413,7 @@ int main(int argc, char *argv[])
     QObject::connect(&session, &Luch::PickerSession::finished, &app,
                      &QCoreApplication::exit);
     if (Luch::Platform::browserLaunchDeactivatesPicker()) {
-        picker.setKeepOpenOnDeactivate(
-            [&session] { return session.outlivesFocusLoss(); });
+        picker.setFocusLossAnswer([&session] { return session.focusLossAnswer(); });
         QObject::connect(&session, &Luch::PickerSession::restoreRequested,
                          &picker, &Luch::PickerWindow::restore);
     }
