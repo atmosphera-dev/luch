@@ -57,6 +57,13 @@ void configurePickerWindow(QQuickWindow *window)
     layer->setScope(QStringLiteral("luch-picker"));
 }
 
+bool browserLaunchDeactivatesPicker()
+{
+    return false;
+}
+
+void installImageProviders(QQmlEngine &) {}
+
 QList<PluginDirectory> installedPluginDirs()
 {
     const QString path = QStringLiteral(LUCH_INSTALLED_PLUGINS_DIR);

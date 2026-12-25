@@ -1,13 +1,13 @@
 #include "platform.h"
 
 #include "backdrop.h"
+#include "bundleiconprovider.h"
 #include "bundlepaths.h"
-#include "focustoken.h"
-#include "launcherbackend.h"
 #include "transport.h"
 
 #include <QDebug>
 #include <QIcon>
+#include <QQmlEngine>
 
 namespace Luch::Platform {
 
@@ -19,16 +19,6 @@ public:
     bool blurAvailable() const override { return false; }
     void setWindow(QWindow *) override {}
     void setBlurRects(const QVariantList &) override {}
-};
-
-class UnavailableLauncher final : public LauncherBackend
-{
-public:
-    void open(const LaunchCommand &, Done done) override
-    {
-        done(false, QStringLiteral("Browser launching is unavailable"));
-    }
-    void persistClipboard(const QString &) override {}
 };
 
 } // namespace
@@ -43,16 +33,21 @@ int setDefaultHandler()
 
 void configurePickerWindow(QQuickWindow *) {}
 
+bool browserLaunchDeactivatesPicker()
+{
+    return true;
+}
+
+void installImageProviders(QQmlEngine &engine)
+{
+    engine.addImageProvider(QStringLiteral("appicon"), new BundleIconProvider);
+}
+
 QList<PluginDirectory> installedPluginDirs()
 {
     const QDir contents = bundleContents();
     return {{contents.filePath(QStringLiteral("Resources/plugins")),
              contents.filePath(QStringLiteral("PlugIns/luch"))}};
-}
-
-QList<BrowserEntry> scanBrowsers(const QStringList &)
-{
-    return {};
 }
 
 QIcon trayIcon()
@@ -63,16 +58,6 @@ QIcon trayIcon()
 std::unique_ptr<Backdrop> createBackdrop()
 {
     return std::make_unique<NoBackdrop>();
-}
-
-std::unique_ptr<FocusTokenRequester> createFocusTokenRequester()
-{
-    return nullptr;
-}
-
-std::unique_ptr<LauncherBackend> createLauncherBackend()
-{
-    return std::make_unique<UnavailableLauncher>();
 }
 
 std::unique_ptr<Transport> createTransport()

@@ -34,10 +34,12 @@ public:
     quint64 reserveIdentity() { return m_nextIdentity++; }
     void append(quint64 identity, const Target &target, const QString &processing);
     Q_INVOKABLE bool removeCurrent();
+    bool remove(quint64 identity);
     Q_INVOKABLE void moveCursor(int delta);
     Q_INVOKABLE void clear();
 
     const Target *current() const;
+    quint64 currentId() const;
     QString currentIdentity() const;
     QString currentProcessing() const;
     QString currentRaw() const;
@@ -59,6 +61,8 @@ Q_SIGNALS:
     void targetRemoved(quint64 identity);
 
 private:
+    bool removeAt(qsizetype index);
+
     struct Entry {
         quint64 identity;
         Target target;

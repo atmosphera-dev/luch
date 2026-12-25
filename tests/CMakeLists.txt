@@ -81,4 +81,21 @@ if(APPLE)
     add_test(NAME mac-bundle-inspect
         COMMAND "${CMAKE_COMMAND}" "-DLUCH=$<TARGET_FILE:luch>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-inspect.cmake")
+
+    add_executable(test-mac-browsers mac-browsers.cpp
+        ../src/core/backdrop.h
+        ../src/core/browserregistry.cpp ../src/core/browserregistry.h
+        ../src/core/config.cpp ../src/core/config.h
+        ../src/core/focustoken.h
+        ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
+        ../src/mac/browserregistry_mac.mm
+        ../src/mac/bundleiconprovider.mm
+        ../src/mac/launcher_mac.mm
+        ../src/mac/platform_mac.cpp)
+    set_target_properties(test-mac-browsers PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-browsers PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-browsers PRIVATE
+        Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    add_test(NAME mac-browsers COMMAND test-mac-browsers "${CMAKE_SOURCE_DIR}/ui")
+    set_tests_properties(mac-browsers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

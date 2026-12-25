@@ -6,6 +6,7 @@
 #include "config.h"
 
 class QIcon;
+class QQmlEngine;
 class QQuickWindow;
 
 namespace Luch {
@@ -21,6 +22,8 @@ namespace Platform {
 void preAppInit();
 int setDefaultHandler();
 void configurePickerWindow(QQuickWindow *window);
+bool browserLaunchDeactivatesPicker();
+void installImageProviders(QQmlEngine &engine);
 
 struct PluginDirectory {
     QString manifests;

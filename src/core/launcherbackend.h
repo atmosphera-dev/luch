@@ -9,6 +9,7 @@ struct LaunchCommand {
     QString program;
     QStringList arguments;
     QString activationToken;
+    bool activate = false;
 };
 
 class LauncherBackend

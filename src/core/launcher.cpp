@@ -110,8 +110,25 @@ void Launcher::setTransport(Transport *transport)
     m_transport = transport;
 }
 
+bool Launcher::launchPending() const
+{
+    return m_applicationPending || m_pendingActivation || m_openRequests > 0;
+}
+
 bool Launcher::launch(const QString &execLine, const QString &desktopId)
 {
+    if (m_applicationPending)
+        return false;
+    if (m_backend.isApplication(execLine)) {
+        if (launchPending())
+            return false;
+        const QString url = targetForm(m_target, m_presentedUrl);
+        m_applicationPending = true;
+        Q_EMIT applicationLaunchStarted();
+        startLaunch(execLine, {url}, desktopId, {});
+        return true;
+    }
+
     const QStringList tokens = QProcess::splitCommand(execLine);
     if (tokens.isEmpty()) {
         Q_EMIT launchFailed(QStringLiteral("Empty Exec line"));
@@ -144,21 +161,26 @@ bool Launcher::launch(const QString &execLine, const QString &desktopId)
     }
 
     const QString program = expanded.takeFirst();
+    startLaunch(program, expanded, desktopId, pinnedProfile);
+    return true;
+}
 
+void Launcher::startLaunch(const QString &program, const QStringList &args,
+                           const QString &desktopId, const QString &profile)
+{
     if (!m_activationRequester || !m_activationWindow) {
-        doLaunch(program, expanded, QString());
-        return true;
+        doLaunch(program, args, QString());
+        return;
     }
 
     m_pendingProgram = program;
-    m_pendingArgs = expanded;
+    m_pendingArgs = args;
     m_pendingDesktopId = desktopId;
-    m_pendingProfile = pinnedProfile;
+    m_pendingProfile = profile;
     m_proceeded = false;
     m_pendingActivation = true;
     m_activationTimer->start();
     m_activationRequester->requestToken(m_activationWindow);
-    return true;
 }
 
 void Launcher::proceedPending(const QString &token)
@@ -169,7 +191,7 @@ void Launcher::proceedPending(const QString &token)
     m_pendingActivation = false;
     m_activationTimer->stop();
 
-    if (m_transport && m_transport->openInRunningInstance(
+    if (!m_applicationPending && m_transport && m_transport->openInRunningInstance(
                            m_pendingDesktopId, m_pendingProfile,
                            m_pendingProgram, targetForm(m_target, m_presentedUrl),
                            token)) {
@@ -182,7 +204,8 @@ void Launcher::proceedPending(const QString &token)
 void Launcher::doLaunch(const QString &program, const QStringList &args,
                         const QString &token)
 {
-    m_backend.open({program, args, token},
+    ++m_openRequests;
+    m_backend.open({program, args, token, m_activationRequester != nullptr},
                    [self = QPointer<Launcher>(this)](bool ok, const QString &error) {
                        if (self)
                            self->finishLaunch(ok, error);
@@ -191,6 +214,8 @@ void Launcher::doLaunch(const QString &program, const QStringList &args,
 
 void Launcher::finishLaunch(bool ok, const QString &error)
 {
+    --m_openRequests;
+    m_applicationPending = false;
     if (ok)
         Q_EMIT launched();
     else

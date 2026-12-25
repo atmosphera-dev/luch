@@ -1,5 +1,6 @@
 #include "queue.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace Luch {
@@ -33,16 +34,37 @@ void TargetQueue::append(quint64 identity, const Target &target,
 
 bool TargetQueue::removeCurrent()
 {
-    if (m_cursor < 0 || m_cursor >= m_items.size())
+    return removeAt(m_cursor);
+}
+
+bool TargetQueue::remove(quint64 identity)
+{
+    const auto entry = std::find_if(m_items.cbegin(), m_items.cend(),
+                                    [identity](const Entry &item) {
+                                        return item.identity == identity;
+                                    });
+    return removeAt(entry - m_items.cbegin());
+}
+
+bool TargetQueue::removeAt(qsizetype index)
+{
+    if (index < 0 || index >= m_items.size())
         return false;
-    const auto identity = m_items.takeAt(m_cursor).identity;
-    if (m_cursor >= m_items.size())
+    const bool removingCurrent = index == m_cursor;
+    const int previousCursor = m_cursor;
+    const auto identity = m_items.takeAt(index).identity;
+    if (index < m_cursor)
+        --m_cursor;
+    else if (m_cursor >= m_items.size())
         m_cursor = qMax(0, m_items.size() - 1);
     Q_EMIT targetRemoved(identity);
     Q_EMIT countChanged();
-    Q_EMIT cursorChanged();
-    Q_EMIT currentChanged();
-    Q_EMIT payloadChanged();
+    if (removingCurrent || m_cursor != previousCursor)
+        Q_EMIT cursorChanged();
+    if (removingCurrent) {
+        Q_EMIT currentChanged();
+        Q_EMIT payloadChanged();
+    }
     return true;
 }
 
@@ -80,7 +102,13 @@ const Target *TargetQueue::current() const
 
 QString TargetQueue::currentIdentity() const
 {
-    return current() ? QString::number(m_items.at(m_cursor).identity) : QString{};
+    const quint64 id = currentId();
+    return id ? QString::number(id) : QString();
+}
+
+quint64 TargetQueue::currentId() const
+{
+    return current() ? m_items.at(m_cursor).identity : 0;
 }
 
 QString TargetQueue::currentProcessing() const

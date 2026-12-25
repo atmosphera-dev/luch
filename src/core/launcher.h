@@ -29,17 +29,21 @@ public:
     void setActivationSource(FocusTokenRequester *requester,
                              QWindow *window);
     void setTransport(Transport *transport);
+    bool launchPending() const;
 
     Q_INVOKABLE bool launch(const QString &execLine,
                             const QString &desktopId = QString());
     Q_INVOKABLE void copyToClipboard(const QString &text);
 
 Q_SIGNALS:
+    void applicationLaunchStarted();
     void launched();
     void launchFailed(const QString &message);
     void copied();
 
 private:
+    void startLaunch(const QString &program, const QStringList &args,
+                     const QString &desktopId, const QString &profile);
     void proceedPending(const QString &token);
     void doLaunch(const QString &program, const QStringList &args,
                   const QString &token);
@@ -58,6 +62,8 @@ private:
     QString m_pendingProfile;
     bool m_pendingActivation = false;
     bool m_proceeded = false;
+    bool m_applicationPending = false;
+    int m_openRequests = 0;
 };
 
 } // namespace Luch

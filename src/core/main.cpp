@@ -16,6 +16,7 @@
 #include <QUrl>
 
 #include <cstring>
+#include <utility>
 
 #include "augmentationpipeline.h"
 #include "backdrop.h"
@@ -279,6 +280,7 @@ int main(int argc, char *argv[])
                      });
 
     QQmlApplicationEngine engine;
+    Luch::Platform::installImageProviders(engine);
     engine.rootContext()->setContextProperty(QStringLiteral("queue"),
                                              &queue);
     engine.rootContext()->setContextProperty(QStringLiteral("browserRegistry"),
@@ -347,6 +349,13 @@ int main(int argc, char *argv[])
     bool done = false;
     bool handledAny = false;
     Luch::PickerWindow picker(window);
+    const bool restorePickerAfterLaunch =
+        Luch::Platform::browserLaunchDeactivatesPicker();
+    if (restorePickerAfterLaunch) {
+        picker.setKeepOpenOnDeactivate([&launcher, &queue] {
+            return launcher.launchPending() || queue.count() > 1;
+        });
+    }
     QObject::connect(&picker, &Luch::PickerWindow::dismissed, &app,
                      [&app, &done, &handledAny](int) {
                          if (done)
@@ -354,10 +363,28 @@ int main(int argc, char *argv[])
                          done = true;
                          app.exit(handledAny ? 0 : 1);
                      });
+    quint64 launchingTarget = 0;
+    QObject::connect(&launcher, &Luch::Launcher::applicationLaunchStarted, &app,
+                     [&] { launchingTarget = queue.currentId(); });
+    const auto reactivatePicker = [&] {
+        if (restorePickerAfterLaunch && !done && queue.count() > 0) {
+            window->show();
+            window->requestActivate();
+        }
+    };
     QObject::connect(&launcher, &Luch::Launcher::launched, &app,
-                     [&queue, &handledAny] {
+                     [&] {
                          handledAny = true;
-                         queue.removeCurrent();
+                         if (launchingTarget)
+                             queue.remove(std::exchange(launchingTarget, 0));
+                         else
+                             queue.removeCurrent();
+                         reactivatePicker();
+                     });
+    QObject::connect(&launcher, &Luch::Launcher::launchFailed, &app,
+                     [&] {
+                         if (std::exchange(launchingTarget, 0))
+                             reactivatePicker();
                      });
     QObject::connect(&launcher, &Luch::Launcher::copied, &app,
                      [&queue, &handledAny] {

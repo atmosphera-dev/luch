@@ -107,13 +107,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 elseif(APPLE)
     enable_language(OBJCXX)
     find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
+    find_library(COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
     set_target_properties(luch PROPERTIES
         MACOSX_BUNDLE TRUE
         OUTPUT_NAME Luch
         OBJCXX_STANDARD 20
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/mac/Info.plist.in")
-    target_sources(luch PRIVATE src/mac/platform_mac.cpp src/mac/networksandbox_mac.cpp)
-    target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}")
+    target_sources(luch PRIVATE
+        src/mac/browserregistry_mac.mm
+        src/mac/bundleiconprovider.mm
+        src/mac/launcher_mac.mm
+        src/mac/networksandbox_mac.cpp
+        src/mac/platform_mac.cpp)
+    target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     set(luch_icon_resolver ui/MacIconResolver.qml)
 else()
     message(FATAL_ERROR "Luch supports Linux and macOS")

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <functional>
 
 class QQuickWindow;
 
@@ -12,6 +13,7 @@ class PickerWindow : public QObject
 
 public:
     explicit PickerWindow(QQuickWindow *window, QObject *parent = nullptr);
+    void setKeepOpenOnDeactivate(std::function<bool()> predicate);
 
 Q_SIGNALS:
     void dismissed(int exitCode);
@@ -21,6 +23,7 @@ protected:
 
 private:
     QQuickWindow *m_window = nullptr;
+    std::function<bool()> m_keepOpenOnDeactivate;
     bool m_wasActive = false;
 };
 

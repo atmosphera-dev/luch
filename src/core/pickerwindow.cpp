@@ -4,6 +4,7 @@
 
 #include <QEvent>
 #include <QQuickWindow>
+#include <utility>
 
 namespace Luch {
 
@@ -19,6 +20,11 @@ PickerWindow::PickerWindow(QQuickWindow *window, QObject *parent)
     });
 }
 
+void PickerWindow::setKeepOpenOnDeactivate(std::function<bool()> predicate)
+{
+    m_keepOpenOnDeactivate = std::move(predicate);
+}
+
 bool PickerWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_window) {
@@ -27,7 +33,7 @@ bool PickerWindow::eventFilter(QObject *watched, QEvent *event)
             m_wasActive = true;
             break;
         case QEvent::WindowDeactivate:
-            if (m_wasActive)
+            if (m_wasActive && !(m_keepOpenOnDeactivate && m_keepOpenOnDeactivate()))
                 m_window->close();
             break;
         default:
