@@ -5,12 +5,16 @@
 
 #include <QLocalServer>
 #include <QLocalSocket>
-#include <QLockFile>
 #include <QSemaphore>
 #include <QtTest>
 
 #include <atomic>
 #include <thread>
+#include <utility>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 using namespace Luch;
 
@@ -55,6 +59,57 @@ QByteArray serveOne(QLocalServer &server, const QByteArray &answer)
     return received;
 }
 
+// Another process that holds the lock. QLockFile reads the lock file to see
+// whether its owner is alive, so a pipe in its place shows who wants the lock
+// and holds them there.
+class HeldLock
+{
+public:
+    explicit HeldLock(const QString &path)
+        : m_path(QFile::encodeName(path))
+        , m_held(mkfifo(m_path.constData(), 0600) == 0)
+    {
+    }
+
+    ~HeldLock() { release(); }
+
+    bool isHeld() const { return m_held; }
+
+    // True once somebody has tried the lock, and tried it again after that.
+    bool waitForWaiter()
+    {
+        return QTest::qWaitFor([this] { return tried(); }, 30000)
+            && QTest::qWaitFor([this] { return !tried(); }, 30000)
+            && QTest::qWaitFor([this] { return tried(); }, 30000);
+    }
+
+    void release()
+    {
+        if (std::exchange(m_held, false))
+            unlink(m_path.constData());
+        letGo();
+    }
+
+private:
+    void letGo()
+    {
+        if (m_pipe >= 0)
+            close(std::exchange(m_pipe, -1));
+    }
+
+    // Opening succeeds only while somebody reads.
+    bool tried()
+    {
+        letGo();
+        m_pipe = open(m_path.constData(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+        return m_pipe >= 0;
+    }
+
+    QByteArray m_path;
+    bool m_held;
+    int m_pipe = -1;
+};
+
 } // namespace
 
 // What a second Luch reports about the link it hands to the first one.
@@ -94,22 +149,20 @@ private Q_SLOTS:
         QFile leftover(m_socket); // nobody answers here
         QVERIFY(leftover.open(QIODevice::WriteOnly));
         leftover.close();
-        QLockFile other(m_socket + QStringLiteral(".lock"));
-        QVERIFY(other.tryLock(0));
-        QSemaphore claiming;
+        HeldLock other(m_socket + QStringLiteral(".lock"));
+        QVERIFY(other.isHeld());
         bool keptHere = true;
-        std::thread second([&] {
-            claiming.release();
-            keptHere = SingleInstance().tryClaim(link());
-        });
-        claiming.acquire();
-        QTest::qWait(300); // time to do it wrong
+        std::thread second([&] { keptHere = SingleInstance().tryClaim(link()); });
+        const bool waiting = other.waitForWaiter();
+        const bool untouched = QFile::exists(m_socket);
         QLocalServer owner;
         QFile::remove(m_socket);
         const bool listening = owner.listen(m_socket);
-        other.unlock();
+        other.release();
         serveOne(owner, kAnswer);
         second.join();
+        QVERIFY(waiting);
+        QVERIFY(untouched);
         QVERIFY2(listening, qPrintable(owner.errorString()));
         QVERIFY(!keptHere);
     }
@@ -126,15 +179,16 @@ private Q_SLOTS:
             leave.acquire();
         });
         claimed.acquire();
-        QLockFile other(m_socket + QStringLiteral(".lock"));
-        const bool locked = other.tryLock(0);
+        HeldLock other(m_socket + QStringLiteral(".lock"));
+        const bool locked = other.isHeld();
         leave.release();
-        QTest::qWait(300); // time to do it wrong
+        const bool waiting = other.waitForWaiter();
         const bool kept = QFile::exists(m_socket);
-        other.unlock();
+        other.release();
         owner.join();
         QVERIFY(keptHere);
         QVERIFY(locked);
+        QVERIFY(waiting);
         QVERIFY(kept);
         QVERIFY(!QFile::exists(m_socket));
     }
