@@ -1,6 +1,7 @@
 # Verification plugins — built but never installed. Each exercises one
 # contract: socket-probe proves the offline sandbox; delay-unwrap
 # proves the async contract (picker before slices, late patchSlice).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 add_library(test-plugin-socket-probe MODULE
     plugins/socket-probe/socketprobeplugin.cpp
     plugins/socket-probe/socketprobeplugin.h
@@ -10,6 +11,7 @@ set_target_properties(test-plugin-socket-probe PROPERTIES
 target_include_directories(test-plugin-socket-probe PRIVATE
     ${CMAKE_SOURCE_DIR}/src/pluginapi)
 target_link_libraries(test-plugin-socket-probe PRIVATE Qt6::Core)
+endif()
 
 add_library(test-plugin-delay-unwrap MODULE
     plugins/delay-unwrap/delayunwrapplugin.cpp
@@ -55,8 +57,10 @@ target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
 add_test(NAME settings-persistence COMMAND test-settings-persistence)
 
 add_executable(test-lists-dir lists-dir.cpp)
-target_compile_definitions(test-lists-dir PRIVATE
-    LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
+if(NOT APPLE)
+    target_compile_definitions(test-lists-dir PRIVATE
+        LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
+endif()
 target_link_libraries(test-lists-dir PRIVATE luch-urlclean-engine)
 add_test(NAME lists-dir COMMAND test-lists-dir)
 
@@ -65,3 +69,16 @@ add_executable(test-launcher launcher.cpp
 target_include_directories(test-launcher PRIVATE ../src/core)
 target_link_libraries(test-launcher PRIVATE Qt6::Gui)
 add_test(NAME launcher COMMAND test-launcher)
+
+if(APPLE)
+    find_program(QML_TEST_RUNNER qmltestrunner
+        HINTS "${Qt6_DIR}/../../../bin" NO_DEFAULT_PATH REQUIRED)
+    add_test(NAME qml
+        COMMAND "${QML_TEST_RUNNER}" -input "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+                -import "${CMAKE_SOURCE_DIR}/ui")
+    set_tests_properties(qml PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_test(NAME mac-bundle-inspect
+        COMMAND "${CMAKE_COMMAND}" "-DLUCH=$<TARGET_FILE:luch>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-inspect.cmake")
+endif()

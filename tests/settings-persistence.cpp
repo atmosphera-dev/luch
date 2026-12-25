@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "test-config-home.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -27,16 +28,17 @@ static bool checkStoredState(const QString &path, bool expected)
 
 int main(int argc, char **argv)
 {
-    const QCoreApplication app(argc, argv);
     const QTemporaryDir config;
-    if (!config.isValid() || !qputenv("XDG_CONFIG_HOME", QFile::encodeName(config.path()))) {
-        qCritical() << "Cannot isolate XDG_CONFIG_HOME:" << config.errorString();
+    const QString configHome = testConfigHome(config);
+    if (configHome.isEmpty()) {
+        qCritical() << "Cannot isolate settings paths";
         return 1;
     }
+    const QCoreApplication app(argc, argv);
 
     const auto path = Luch::Settings::settingsPath();
     Luch::Settings settings;
-    if (path != config.filePath(QStringLiteral("luch/settings.json"))
+    if (path != QDir(configHome).filePath(QStringLiteral("luch/settings.json"))
         || QFile::exists(path) || settings.showDissection()) {
         qCritical() << "Expected a fresh configuration with URL details closed:" << path;
         return 1;

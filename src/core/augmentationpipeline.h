@@ -110,12 +110,11 @@ private:
         LuchTargetAugmenter *plugin = nullptr;
     };
 
-    QStringList pluginDirs() const;
     // Reads + validates a sidecar manifest ({id,title,description,
     // phase,inet} where id must equal the file's base name and phase
     // must be in the closed set).
     static bool readManifest(const QString &manifestPath,
-                             Manifest &manifest);
+                             const QString &libraryDirectory, Manifest &manifest);
     static bool phaseFromString(const QString &name, Phase &phase);
     static QString phaseToString(Phase phase);
 

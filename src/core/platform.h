@@ -21,7 +21,12 @@ namespace Platform {
 void preAppInit();
 int setDefaultHandler();
 void configurePickerWindow(QQuickWindow *window);
-QStringList installedPluginDirs();
+
+struct PluginDirectory {
+    QString manifests;
+    QString libraries;
+};
+QList<PluginDirectory> installedPluginDirs();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
 

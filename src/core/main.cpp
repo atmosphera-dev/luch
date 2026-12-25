@@ -164,6 +164,13 @@ int main(int argc, char *argv[])
         }
     }
 
+    // A version probe does not need a screen.
+    if (argc == 2 && (qstrcmp(argv[1], "--version") == 0
+                      || qstrcmp(argv[1], "-v") == 0)) {
+        printf("Luch %s\n", LUCH_VERSION);
+        return 0;
+    }
+
     Luch::Platform::preAppInit();
 
     QGuiApplication app(argc, argv);

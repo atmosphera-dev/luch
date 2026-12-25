@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 
+if(CMAKE_HOST_APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "14.4" CACHE STRING "Minimum macOS version")
+endif()
+
 project(Luch VERSION 0.3.0 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
@@ -100,8 +104,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         PkgConfig::SECCOMP
     )
     set(luch_icon_resolver ui/XdgIconResolver.qml)
-else()
+elseif(APPLE)
+    enable_language(OBJCXX)
+    find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
+    set_target_properties(luch PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME Luch
+        OBJCXX_STANDARD 20
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/mac/Info.plist.in")
+    target_sources(luch PRIVATE src/mac/platform_mac.cpp src/mac/networksandbox_mac.cpp)
+    target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}")
     set(luch_icon_resolver ui/MacIconResolver.qml)
+else()
+    message(FATAL_ERROR "Luch supports Linux and macOS")
 endif()
 
 qt_add_qml_module(luch
@@ -156,14 +171,18 @@ add_library(luch-urlclean-engine STATIC
 set_target_properties(luch-urlclean-engine PROPERTIES
     POSITION_INDEPENDENT_CODE ON)
 target_include_directories(luch-urlclean-engine PUBLIC src/core)
-set(LUCH_INSTALLED_LISTS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/luch/lists")
-target_compile_definitions(luch-urlclean-engine PRIVATE
-    LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
+if(APPLE)
+    target_sources(luch-urlclean-engine PRIVATE src/mac/listsdir_mac.cpp)
+else()
+    target_sources(luch-urlclean-engine PRIVATE src/linux/listsdir_linux.cpp)
+    set(LUCH_INSTALLED_LISTS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/luch/lists")
+    target_compile_definitions(luch-urlclean-engine PRIVATE
+        LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
+endif()
 target_link_libraries(luch-urlclean-engine PUBLIC Qt6::Core)
 
 # Stage plugins over the URL-cleaning engine: each calls one stage of
-# luch-urlclean-engine and ships as a runtime-loadable .so (+ sidecar
-# manifest <id>.json installed next to it).
+# luch-urlclean-engine and ships as a runtime-loadable .so and JSON manifest.
 add_library(luch-plugin-debounce MODULE
     src/plugins/debounce/debounceplugin.cpp
     src/plugins/debounce/debounceplugin.h
@@ -185,6 +204,33 @@ target_include_directories(luch-plugin-brave-clean-url PRIVATE
 target_link_libraries(luch-plugin-brave-clean-url PRIVATE
     luch-urlclean-engine Qt6::Core)
 
+if(APPLE)
+    function(luch_bundle_resources location)
+        set_source_files_properties(${ARGN} PROPERTIES MACOSX_PACKAGE_LOCATION "${location}")
+        target_sources(luch PRIVATE ${ARGN})
+    endfunction()
+
+    luch_bundle_resources(Resources assets/luch.icns)
+    luch_bundle_resources(Resources/lists
+        assets/lists/clean-urls.json
+        assets/lists/debounce.json
+        assets/lists/public_suffix_list.dat
+        assets/lists/query-filter.json)
+
+    function(luch_bundle_plugin id manifest)
+        set(sidecar "${CMAKE_CURRENT_BINARY_DIR}/plugin-manifests/${id}.json")
+        configure_file("${manifest}" "${sidecar}" COPYONLY)
+        luch_bundle_resources(Resources/plugins "${sidecar}")
+        set_target_properties(luch-plugin-${id} PROPERTIES
+            SUFFIX ".so"
+            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_BUNDLE_CONTENT_DIR:luch>/PlugIns/luch")
+        add_dependencies(luch luch-plugin-${id})
+    endfunction()
+
+    luch_bundle_plugin(debounce src/plugins/debounce/debounceplugin.json)
+    luch_bundle_plugin(brave-clean-url src/plugins/brave-clean-url/bravecleanurlplugin.json)
+    install(TARGETS luch BUNDLE DESTINATION ".")
+else()
 install(TARGETS luch RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY assets/lists/
         DESTINATION "${CMAKE_INSTALL_DATADIR}/luch/lists")
@@ -214,6 +260,7 @@ foreach(luch_icon_size 256 128 64 48 32)
                 "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${luch_icon_size}x${luch_icon_size}/apps"
             RENAME luch.png)
 endforeach()
+endif()
 
 # Verification plugins and native regressions — built, never installed.
 enable_testing()

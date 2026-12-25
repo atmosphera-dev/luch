@@ -14,8 +14,7 @@ QString listsDir()
     const QString userDir =
         QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
         + QStringLiteral("/luch/lists");
-    return QDir(userDir).exists() ? userDir
-                                  : QStringLiteral(LUCH_INSTALLED_LISTS_DIR);
+    return QDir(userDir).exists() ? userDir : Platform::installedListsDir();
 }
 
 } // namespace Luch

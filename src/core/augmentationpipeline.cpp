@@ -55,6 +55,7 @@ QString AugmentationPipeline::phaseToString(Phase phase)
 
 // static
 bool AugmentationPipeline::readManifest(const QString &manifestPath,
+                                        const QString &libraryDirectory,
                                         Manifest &manifest)
 {
     QFile file(manifestPath);
@@ -67,9 +68,8 @@ bool AugmentationPipeline::readManifest(const QString &manifestPath,
     const QString id = obj.value(QStringLiteral("id")).toString();
     const QString base =
         QFileInfo(manifestPath).completeBaseName(); // <id>.json
-    const QString soPath =
-        QFileInfo(manifestPath).absolutePath() + QLatin1Char('/') + base
-        + QStringLiteral(".so");
+    const QString soPath = QDir(libraryDirectory).absoluteFilePath(
+        base + QStringLiteral(".so"));
     Phase phase;
     if (id.isEmpty() || id != base || !QFile::exists(soPath)
         || !phaseFromString(
@@ -124,16 +124,17 @@ AugmentationPipeline::~AugmentationPipeline()
     }
 }
 
-QStringList AugmentationPipeline::pluginDirs() const
+static QList<Platform::PluginDirectory> pluginDirs()
 {
-    QStringList dirs;
+    QList<Platform::PluginDirectory> dirs;
     const QString envDir =
         qEnvironmentVariable("LUCH_PLUGINS_DIR");
     if (!envDir.isEmpty())
-        dirs << envDir;
-    dirs << QStandardPaths::writableLocation(
-                QStandardPaths::GenericDataLocation)
-                + QStringLiteral("/luch/plugins");
+        dirs.append({envDir, envDir});
+    const QString userDir = QStandardPaths::writableLocation(
+                                QStandardPaths::GenericDataLocation)
+        + QStringLiteral("/luch/plugins");
+    dirs.append({userDir, userDir});
     dirs << Platform::installedPluginDirs();
     return dirs;
 }
@@ -161,8 +162,8 @@ void AugmentationPipeline::discoverAndLoad()
 
     QList<Manifest> manifests;
     QSet<QString> seen; // first id wins — userland before system
-    for (const QString &dirPath : pluginDirs()) {
-        const QDir dir(dirPath);
+    for (const auto &directory : pluginDirs()) {
+        const QDir dir(directory.manifests);
         if (!dir.exists())
             continue;
         const QStringList sidecars =
@@ -170,7 +171,8 @@ void AugmentationPipeline::discoverAndLoad()
                           QDir::Name);
         for (const QString &fileName : sidecars) {
             Manifest manifest;
-            if (!readManifest(dir.absoluteFilePath(fileName), manifest)) {
+            if (!readManifest(dir.absoluteFilePath(fileName),
+                              directory.libraries, manifest)) {
                 qWarning().noquote()
                     << "luch: skipping invalid plugin manifest:"
                     << dir.absoluteFilePath(fileName);

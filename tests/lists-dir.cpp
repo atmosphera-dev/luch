@@ -1,4 +1,5 @@
 #include "listsdir.h"
+#include "test-config-home.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -21,17 +22,25 @@ bool checkListsDir(const QString &expected)
 
 int main(int argc, char **argv)
 {
-    const QCoreApplication app(argc, argv);
     const QTemporaryDir config;
-    if (!config.isValid())
+    const QString configHome = testConfigHome(config);
+    if (configHome.isEmpty()) {
+        qCritical() << "Cannot isolate list paths";
         return 1;
+    }
+    const QCoreApplication app(argc, argv);
 
-    qputenv("XDG_CONFIG_HOME", QFile::encodeName(config.path()));
     qunsetenv("LUCH_LISTS_DIR");
-    if (!checkListsDir(QStringLiteral(LUCH_INSTALLED_LISTS_DIR)))
+#ifdef Q_OS_MACOS
+    const QString installed = QDir::cleanPath(QCoreApplication::applicationDirPath()
+                                              + QStringLiteral("/../Resources/lists"));
+#else
+    const QString installed = QStringLiteral(LUCH_INSTALLED_LISTS_DIR);
+#endif
+    if (!checkListsDir(installed))
         return 1;
 
-    const QString userDir = config.filePath(QStringLiteral("luch/lists"));
+    const QString userDir = QDir(configHome).filePath(QStringLiteral("luch/lists"));
     if (!QDir().mkpath(userDir) || !checkListsDir(userDir))
         return 1;
 

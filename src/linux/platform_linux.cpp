@@ -57,9 +57,10 @@ void configurePickerWindow(QQuickWindow *window)
     layer->setScope(QStringLiteral("luch-picker"));
 }
 
-QStringList installedPluginDirs()
+QList<PluginDirectory> installedPluginDirs()
 {
-    return {QStringLiteral(LUCH_INSTALLED_PLUGINS_DIR)};
+    const QString path = QStringLiteral(LUCH_INSTALLED_PLUGINS_DIR);
+    return {{path, path}};
 }
 
 QIcon trayIcon()
