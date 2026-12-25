@@ -95,6 +95,7 @@ if(APPLE)
 
     add_test(NAME mac-bundle-inspect
         COMMAND "${CMAKE_COMMAND}" "-DLUCH=$<TARGET_FILE:luch>"
+                "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/inspect-home"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-inspect.cmake")
 
     add_executable(test-mac-browsers mac-browsers.cpp
