@@ -52,7 +52,8 @@ order is by ID.
 
 `kind` is `url` or `htmlfile`. `url` is the current working URL, `original` the
 one the target started with, and `raw` the original argument. HTML files use a
-`file://` URL.
+`file://` URL. If the file was passed on to an open picker, `raw` is that URL
+too, in encoded form.
 
 Each plugin runs until it settles: if it changed the URL, it runs again on its
 own result, until it changes nothing or has run `maxHops` times (default 10).
@@ -167,7 +168,9 @@ Plugin settings are in `~/.config/luch/settings.json` (honors
   online. Its whole entry is passed to `init()`, so it can hold keys of its own.
 - `maxHops` is at least 1.
 - The tray and the settings window have no per-plugin switches; edit the file.
-- Plugins are loaded when a picker starts, so changes apply to the next one.
+- Plugins are loaded when a picker starts. Turning one off, or taking it offline
+  with `"inet": false`, also stops it for the next link an open picker receives.
+  Any other change to `plugins` applies to the next picker.
 - If the file is broken, no entry applies: offline plugins are on and online
   plugins are off until it is fixed. See the
   [README](../README.md#plugins-and-settings).

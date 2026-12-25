@@ -63,9 +63,11 @@ public:
     void setMaxHops(int hops) { m_maxHops = qMax(1, hops); }
 
     // Plugin configuration source — the unified settings.json plugins
-    // map ({"<id>": {"enabled": …, "inet": …, …}}), set once before
-    // discoverAndLoad(). The superseded per-plugin config files are
-    // migrated into it by the settings layer.
+    // map ({"<id>": {"enabled": …, "inet": …, …}}), set before
+    // discoverAndLoad(). Set again later, it can only restrict: a loaded
+    // plugin that is no longer allowed is skipped, nothing more is loaded.
+    // The superseded per-plugin config files are migrated into it by the
+    // settings layer.
     void setPluginConfigs(const QVariantMap &configs)
     {
         m_pluginConfigs = configs;
@@ -119,6 +121,7 @@ private:
     static bool phaseFromString(const QString &name, Phase &phase);
     static QString phaseToString(Phase phase);
 
+    bool stillAllowed(const LoadedPlugin &p) const;
     void runChain(const QSharedPointer<ChainState> &state);
     void runOfflineHop(const QSharedPointer<ChainState> &state,
                        const LoadedPlugin &p);

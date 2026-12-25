@@ -206,3 +206,22 @@ set_tests_properties(transport-protocols PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 set_tests_properties(launch-routing transport-protocols no-session-bus
     PROPERTIES TIMEOUT 60)
+
+add_executable(test-plugin-restrictions plugin-restrictions.cpp
+    ../src/augmentationpipeline.cpp ../src/augmentationpipeline.h
+    ../src/worker/inetworker.cpp ../src/worker/inetworker.h
+    ../src/worker/offlineworker.cpp ../src/worker/offlineworker.h
+    ../src/worker/workerrunner.h)
+target_include_directories(test-plugin-restrictions PRIVATE ../src)
+target_compile_definitions(test-plugin-restrictions PRIVATE
+    LUCH_INSTALLED_PLUGINS_DIR="/nonexistent/luch-plugins"
+    VERDICT_LIBRARY="$<TARGET_FILE:test-plugin-verdict-detect>"
+    VERDICT_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/plugins/verdict-detect/verdictdetectplugin.json"
+    DELAY_LIBRARY="$<TARGET_FILE:test-plugin-delay-unwrap>"
+    DELAY_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/plugins/delay-unwrap/delayunwrapplugin.json")
+target_link_libraries(test-plugin-restrictions PRIVATE
+    Qt6::Core Qt6::Test PkgConfig::SECCOMP)
+add_dependencies(test-plugin-restrictions
+    test-plugin-verdict-detect test-plugin-delay-unwrap)
+add_test(NAME plugin-restrictions COMMAND test-plugin-restrictions)
+set_tests_properties(plugin-restrictions PROPERTIES TIMEOUT 60)

@@ -285,8 +285,11 @@ const QString priorShellIntegration =
     Luch::Config config;
     Luch::Settings settings;
     Luch::AugmentationPipeline pipeline;
-    pipeline.setPluginConfigs(settings.pluginConfigs());
-    pipeline.setMaxHops(settings.maxHops());
+    const auto applySettings = [&pipeline, &settings] {
+        pipeline.setPluginConfigs(settings.pluginConfigs());
+        pipeline.setMaxHops(settings.maxHops());
+    };
+    applySettings();
     pipeline.discoverAndLoad();
 
     Luch::TargetQueue queue;
@@ -317,15 +320,19 @@ const QString priorShellIntegration =
 
     // Forwarded targets enter the queue; refused ones are logged and
     // dropped — they must not kill the owner. Forwarded targets run the
-    // augmentation pipeline too, before they join the queue.
+    // augmentation pipeline too, before they join the queue. The settings may
+    // have changed since we started, for example to turn a plugin off.
     QObject::connect(&single, &Luch::SingleInstance::targetArrived, &app,
-                     [enqueue](const QString &raw) {
+                     [enqueue, applySettings, &settings](const QString &raw) {
                          Luch::Target t;
                          QString err;
-                         if (Luch::Target::parse(raw, t, &err))
-                             enqueue(t);
-                         else
+                         if (!Luch::Target::parse(raw, t, &err)) {
                              qWarning().noquote() << err;
+                             return;
+                         }
+                         settings.reload();
+                         applySettings();
+                         enqueue(t);
                      });
 
     QQmlApplicationEngine engine;

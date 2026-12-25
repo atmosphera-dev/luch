@@ -373,6 +373,35 @@ private Q_SLOTS:
         QVERIFY(read.document.contains(QStringLiteral("focus")));
     }
 
+    void reloadTakesOverOutsideChanges()
+    {
+        writeFile(Settings::settingsPath(),
+                  "{\"logPayload\":true,\"plugins\":{\"p\":{\"enabled\":true}}}");
+        Settings settings;
+        QVERIFY(settings.logPayload());
+        QSignalSpy changed(&settings, &Settings::logPayloadChanged);
+
+        writeFile(Settings::settingsPath(),
+                  "{\"maxHops\":3,\"plugins\":{\"p\":{\"enabled\":false}}}");
+        settings.reload();
+        QVERIFY(!settings.logPayload());
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(settings.maxHops(), 3);
+        QCOMPARE(settings.pluginConfigs().value("p").toMap().value("enabled"),
+                 QVariant(false));
+
+        // An unreadable file must not bring defaults back.
+        writeFile(Settings::settingsPath(), "{broken");
+        settings.reload();
+        QVERIFY(!settings.errorString().isEmpty());
+        QCOMPARE(settings.maxHops(), 3);
+
+        writeFile(Settings::settingsPath(), "{\"maxHops\":4}");
+        settings.reload();
+        QCOMPARE(settings.errorString(), QString());
+        QCOMPARE(settings.maxHops(), 4);
+    }
+
     void unusableConfigIsKept()
     {
         writeFile(Config::configPath(), "{broken");

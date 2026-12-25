@@ -135,6 +135,17 @@ void Settings::load()
     installDocument(stored.document);
 }
 
+void Settings::reload()
+{
+    const JsonRead stored = readSettings(settingsPath());
+    if (stored.state == JsonRead::Failed) {
+        setError(tr("Cannot read settings: %1").arg(stored.error));
+        return;
+    }
+    setError({});
+    publish(stored.document);
+}
+
 void Settings::installDocument(const QJsonObject &document)
 {
     // A migration that is not stored yet still applies to this process.

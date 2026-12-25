@@ -57,6 +57,10 @@ public:
     // complete file alone. The daemon calls this at startup.
     Q_INVOKABLE bool save();
 
+    // Takes over changes made to the file elsewhere. If it cannot be read, the
+    // values stay as they are and errorString says why.
+    void reload();
+
 Q_SIGNALS:
     void showDissectionChanged();
     void logPayloadChanged();

@@ -196,8 +196,10 @@ command would do:
 | Other apps | The desktop entry says `DBusActivatable=true` and the command is just the program and the URL |
 
 The first two rows also need the browser's own program, in the directory where
-its package installs it, and not a script there that picks a profile. Each link goes only to the browser and profile you
-picked, with all of its options.
+its package installs it. A launcher script there that names a profile itself is
+run as written. Luch reads only the script, not other files it loads: if you
+customize it that way, use your own entry in `config.json` instead. Each link
+goes only to the browser and profile you picked, with all of its options.
 
 In every other case Luch runs the command as written: wrapper scripts, `env`,
 Flatpak, Snap, Firefox without a named profile, or a browser that is not
@@ -241,8 +243,9 @@ workers and their limits, and writing your own.
 
 You can edit this file at any time, also while the daemon runs. Each change
 Luch makes rereads the file, changes only that one setting, keeps keys it does
-not know, and replaces the file in one step. A running Luch notices your edits
-when it next stores a change or is restarted.
+not know, and replaces the file in one step. A running picker notices your
+edits when it stores a change or receives another link; the tray and the
+settings window when they store a change or are restarted.
 
 Luch's own processes never overwrite each other's settings. An edit saved in
 another program at the same instant as a Luch change can be lost, so check the
