@@ -8,6 +8,8 @@ Q_DECLARE_LOGGING_CATEGORY(luchTransport)
 
 namespace Luch {
 
+struct LaunchRequest;
+
 // D-Bus clients for talking to RUNNING browser instances:
 //  - Mozilla remote: org.mozilla.<app>.<base64 profile>, OpenURL(ay)
 //    (payload = the X-remote command-line blob per
@@ -22,16 +24,14 @@ class DbusTransport : public QObject
 public:
     explicit DbusTransport(QObject *parent = nullptr);
 
-    // mozillaApp: family app name ("firefox", "thunderbird", …) or empty
-    // to skip the Mozilla path. pinnedProfile: `-P`/`--profile` value from
-    // the Exec line, used to disambiguate profile bus names; empty means
-    // any profile. desktopId: entry id used for the FDO Application path.
-    // workingDirectory: where the launch was asked for, not where we are now.
-    // Returns true when a transport accepted the target.
-    bool openUrl(const QString &mozillaApp, const QString &pinnedProfile,
-                 const QString &desktopId, const QString &url,
-                 const QString &workingDirectory,
-                 const QString &activationToken);
+    // Both return true when the running application accepted the request. A
+    // decline leaves the caller to start the original command.
+
+    // The instance that owns busName receives the complete argv.
+    bool openMozilla(const LaunchRequest &request, const QString &application,
+                     const QString &busName, const QString &activationToken);
+    // Carries the URL only, so the command must hold nothing else.
+    bool openUri(const LaunchRequest &request, const QString &activationToken);
 };
 
 } // namespace Luch

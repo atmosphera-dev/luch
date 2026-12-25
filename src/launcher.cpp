@@ -19,20 +19,6 @@
 
 namespace Luch {
 
-namespace {
-
-QString pinnedProfile(const QStringList &arguments)
-{
-    for (int i = 0; i + 1 < arguments.size(); ++i) {
-        if (arguments.at(i) == QLatin1String("-P")
-            || arguments.at(i) == QLatin1String("--profile"))
-            return arguments.at(i + 1);
-    }
-    return {};
-}
-
-} // namespace
-
 Launcher::Launcher(QObject *parent)
     : QObject(parent)
     , m_activationTimer(new QTimer(this))
@@ -110,6 +96,11 @@ void Launcher::setActivationSource(XdgActivationTokenRequester *requester,
 void Launcher::setDbusTransport(DbusTransport *transport)
 {
     m_dbusTransport = transport;
+}
+
+void Launcher::setTrustedLayout(const TrustedLayout &layout)
+{
+    m_trustedLayout = layout;
 }
 
 bool Launcher::isBusy() const
@@ -229,63 +220,26 @@ void Launcher::reportFailure(quint64 identity, const QString &message)
 
 bool Launcher::tryTransports(const LaunchRequest &request, const QString &token)
 {
-    if (request.desktopId.isEmpty())
+    const LaunchRoute route = routeRequest(request, m_trustedLayout);
+    switch (route.kind) {
+    case LaunchRoute::Command:
         return false;
-
-    QString mozillaApp;
-    static const char *mozillaFamily[] = {"firefox", "thunderbird",
-                                          "librewolf"};
-    for (const char *app : mozillaFamily) {
-        if (request.desktopId.contains(QLatin1String(app))) {
-            mozillaApp = QLatin1String(app);
-            break;
-        }
+    case LaunchRoute::Mozilla:
+        return m_dbusTransport
+            && m_dbusTransport->openMozilla(request, route.mozillaApplication,
+                                            route.mozillaBusName, token);
+    case LaunchRoute::UriOnly:
+        return m_dbusTransport && m_dbusTransport->openUri(request, token);
+    case LaunchRoute::Chromium:
+        break;
     }
 
-    if (m_dbusTransport) {
-        if (m_dbusTransport->openUrl(mozillaApp,
-                                     pinnedProfile(request.arguments),
-                                     request.desktopId, request.selectedUrl,
-                                     request.workingDirectory, token)) {
-            qCDebug(luchTransport) << "dbus transport routed target";
-            return true;
-        }
-        if (!mozillaApp.isEmpty())
-            return false;
-    } else if (!mozillaApp.isEmpty()) {
-        return false;
-    }
-
-    static const char *chromiumFamily[] = {"chromium", "chrome", "brave"};
-    bool isChromiumFamily = false;
-    for (const char *app : chromiumFamily) {
-        if (request.desktopId.contains(QLatin1String(app))) {
-            isChromiumFamily = true;
-            break;
-        }
-    }
-    if (!isChromiumFamily)
-        return false;
-
-    const QStringList dirs = {
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/chromium"),
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/google-chrome"),
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/BraveSoftware/Brave-Browser"),
-    };
-    std::vector<std::string> userDataDirs;
-    for (const QString &dir : dirs)
-        userDataDirs.push_back(dir.toStdString());
-
-    std::vector<std::string> rawArgv = {request.program.toStdString()};
-    if (!token.isEmpty())
-        rawArgv.push_back("--xdg-activation-token=" + token.toStdString());
-    rawArgv.push_back(request.selectedUrl.toStdString());
-
+    std::vector<std::string> argv;
+    for (const QString &argument : chromiumArguments(request, token))
+        argv.push_back(argument.toStdString());
     const ChromiumSocket::Result result = ChromiumSocket::notifyRunningInstance(
-        userDataDirs, request.workingDirectory.toStdString(), rawArgv, 1000);
+        route.chromiumDirectory.toStdString(),
+        request.workingDirectory.toStdString(), argv, 1000);
     if (result != ChromiumSocket::Result::Acked) {
         qCDebug(luchTransport)
             << "chromium socket transport: no ACK, falling back to CLI";

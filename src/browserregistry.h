@@ -33,6 +33,8 @@ public:
 
     Q_INVOKABLE QString execAt(int row) const;
     Q_INVOKABLE QString idAt(int row) const;
+    // Only what a desktop entry itself declares; never true for manual entries.
+    Q_INVOKABLE bool dbusActivatableAt(int row) const;
     Q_INVOKABLE int indexForShortcutHint(const QString &hint) const;
 
     void setMimeMatches(const QStringList &mimeMatches);
@@ -44,6 +46,7 @@ private:
         QString iconName;
         QString exec;
         QString shortcut; // mnemonic launch letter (A–Z), assigned in rebuild()
+        bool dbusActivatable = false;
     };
 
     void rebuild();

@@ -158,6 +158,34 @@ private Q_SLOTS:
                  (QStringList{QStringLiteral("Shown"), QStringLiteral("Manual")}));
         QCOMPARE(registry.execAt(1), QStringLiteral("manual %u"));
     }
+
+    void onlyADesktopEntryDeclaresDbusActivation()
+    {
+        writeFile(QStringLiteral("config/luch/config.json"), R"({"browsers":[
+            {"id":"m","name":"Manual","exec":"browser %u","source":"manual",
+             "DBusActivatable":true}]})");
+        writeFile(QStringLiteral("user/applications/a.desktop"),
+                  entry("Declared", "DBusActivatable=true\n"));
+        writeFile(QStringLiteral("user/applications/b.desktop"),
+                  entry("Denied", "DBusActivatable=false\n"));
+        writeFile(QStringLiteral("user/applications/c.desktop"), entry("Silent"));
+        writeFile(QStringLiteral("user/applications/d.desktop"),
+                  entry("Elsewhere", "[Desktop Action new]\nDBusActivatable=true\n"));
+        // The entry that is shown decides, not the copy it masks.
+        writeFile(QStringLiteral("system1/applications/c.desktop"),
+                  entry("Masked", "DBusActivatable=true\n"));
+        Config config;
+        const BrowserRegistry registry(&config);
+        QStringList declared;
+        for (int row = 0; row < registry.rowCount(); ++row) {
+            if (registry.dbusActivatableAt(row))
+                declared << registry.idAt(row);
+        }
+        QCOMPARE(registry.rowCount(), 5);
+        QCOMPARE(declared, QStringList{QStringLiteral("a")});
+        QVERIFY(!registry.dbusActivatableAt(-1));
+        QVERIFY(!registry.dbusActivatableAt(5));
+    }
 };
 
 QTEST_GUILESS_MAIN(BrowserPrecedenceTest)

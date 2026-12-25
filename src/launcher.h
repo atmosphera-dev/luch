@@ -38,6 +38,8 @@ public:
     void setActivationSource(XdgActivationTokenRequester *requester,
                              QWindow *window);
     void setDbusTransport(DbusTransport *transport);
+    // Test seam: a stand-in for /usr, /opt and /etc.
+    void setTrustedLayout(const TrustedLayout &layout);
 
     // True from an accepted launch until idle().
     bool isBusy() const;
@@ -79,6 +81,7 @@ private:
     QPointer<XdgActivationTokenRequester> m_activationRequester;
     QPointer<QWindow> m_activationWindow;
     QPointer<DbusTransport> m_dbusTransport;
+    TrustedLayout m_trustedLayout;
     QTimer *m_activationTimer = nullptr;
     QQueue<std::shared_ptr<const LaunchRequest>> m_waiting;
     std::shared_ptr<const LaunchRequest> m_active;

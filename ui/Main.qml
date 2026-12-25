@@ -124,7 +124,8 @@ Window {
         if (exec === "") return
         setLaunchError(targetIdentity, "")
         launcher.setPresentedUrl(presentedUrl)
-        launcher.launch(exec, browserRegistry.idAt(index))
+        launcher.launch(exec, browserRegistry.idAt(index),
+                        browserRegistry.dbusActivatableAt(index))
     }
 
     Component.onCompleted: {

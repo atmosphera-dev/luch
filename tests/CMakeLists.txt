@@ -169,3 +169,36 @@ add_test(NAME picker-window COMMAND test-picker-window)
 
 set_tests_properties(launch-request launcher-requests picker-window
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
+
+add_executable(test-launch-routing launch-routing.cpp
+    ../src/launchrequest.cpp ../src/launchrequest.h)
+target_include_directories(test-launch-routing PRIVATE ../src)
+target_link_libraries(test-launch-routing PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME launch-routing COMMAND test-launch-routing)
+
+# Fake browsers on a private session bus and in scratch profile directories.
+find_package(Threads REQUIRED)
+add_executable(test-transport-protocols transport-protocols.cpp
+    ../src/chromiumsocket.cpp ../src/chromiumsocket.h
+    ../src/dbustransport.cpp ../src/dbustransport.h
+    ../src/launcher.cpp ../src/launcher.h
+    ../src/launchrequest.cpp ../src/launchrequest.h
+    ../src/xdgactivation.cpp ../src/xdgactivation.h)
+target_include_directories(test-transport-protocols PRIVATE ../src)
+target_link_libraries(test-transport-protocols PRIVATE
+    test-activation-protocol Qt6::DBus Qt6::GuiPrivate Qt6::Test Threads::Threads)
+add_test(NAME transport-protocols COMMAND ${DBUS_RUN_SESSION} --
+    $<TARGET_FILE:test-transport-protocols>)
+
+add_executable(test-no-session-bus no-session-bus.cpp
+    ../src/dbustransport.cpp ../src/dbustransport.h ../src/launchrequest.cpp)
+target_include_directories(test-no-session-bus PRIVATE ../src)
+target_link_libraries(test-no-session-bus PRIVATE Qt6::DBus Qt6::Test)
+add_test(NAME no-session-bus COMMAND test-no-session-bus)
+set_tests_properties(no-session-bus PROPERTIES
+    ENVIRONMENT DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/luch-test-bus)
+
+set_tests_properties(transport-protocols PROPERTIES
+    ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+set_tests_properties(launch-routing transport-protocols no-session-bus
+    PROPERTIES TIMEOUT 60)

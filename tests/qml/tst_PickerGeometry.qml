@@ -22,6 +22,7 @@ TestCase {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
         function execAt(row) { return "capture %u" }
         function idAt(row) { return "capture" }
+        function dbusActivatableAt(row) { return false }
     }
     property QtObject settings: QtObject {
         property bool showDissection: false
@@ -38,7 +39,7 @@ TestCase {
         property string copied: ""
         signal launchFailed(var identity, string message)
         function setPresentedUrl(url) { presented = url }
-        function launch(exec, id) { launched = presented }
+        function launch(exec, id, dbusActivatable) { launched = presented }
         function copyToClipboard(text) { copied = text }
     }
     property QtObject urlTools: QtObject {

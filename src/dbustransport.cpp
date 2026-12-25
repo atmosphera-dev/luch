@@ -1,5 +1,7 @@
 #include "dbustransport.h"
 
+#include "launchrequest.h"
+
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -13,8 +15,11 @@ namespace {
 
 QStringList registeredBusNames()
 {
-    const QDBusReply<QStringList> names =
-        QDBusConnection::sessionBus().interface()->registeredServiceNames();
+    // Null when there is no session bus.
+    QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+    if (!bus)
+        return {};
+    const QDBusReply<QStringList> names = bus->registeredServiceNames();
     return names.isValid() ? names.value() : QStringList();
 }
 
@@ -49,57 +54,6 @@ QByteArray mozillaCommandLinePayload(const QString &workingDir,
         buf.append('\0');
     }
     return buf;
-}
-
-bool tryMozilla(const QString &app, const QString &pinnedProfile,
-                const QString &url, const QString &workingDirectory,
-                const QString &activationToken)
-{
-    const QString prefix = QStringLiteral("org.mozilla.%1.").arg(app);
-    QStringList candidates;
-    for (const QString &name : registeredBusNames()) {
-        if (!name.startsWith(prefix))
-            continue;
-        if (!pinnedProfile.isEmpty()) {
-            const QByteArray decoded =
-                QByteArray::fromBase64(name.mid(prefix.size()).toUtf8());
-            if (!QString::fromUtf8(decoded).endsWith(
-                    QLatin1Char('/') + pinnedProfile)) {
-                continue;
-            }
-        }
-        candidates << name;
-    }
-    if (candidates.isEmpty()) {
-        qCDebug(luchTransport) << "mozilla transport: no bus name for"
-                              << app << "profile" << pinnedProfile;
-        return false;
-    }
-
-    const QString service = candidates.first();
-
-    // Firefox's own forwarder delivers the activation token in-band:
-    // XDG_ACTIVATION_TOKEN env → " STARTUP_TOKEN=" appended to argv[0]
-    // (nsAppRunner → nsDBusRemoteClient → nsGTKToolkit →
-    // xdg_activation_v1.activate in the receiving instance).
-    QString argv0 = app;
-    if (!activationToken.isEmpty())
-        argv0 += QStringLiteral(" STARTUP_TOKEN=%1").arg(activationToken);
-
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        service, QStringLiteral("/org/mozilla/%1/Remote").arg(app),
-        QStringLiteral("org.mozilla.%1").arg(app), QStringLiteral("OpenURL"));
-    call << mozillaCommandLinePayload(workingDirectory, {argv0, url});
-    const QDBusMessage reply =
-        QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        qCWarning(luchTransport) << "mozilla transport: OpenURL failed:"
-                              << reply.errorMessage();
-        return false;
-    }
-    qCDebug(luchTransport) << "mozilla transport: OpenURL accepted by"
-                          << service;
-    return true;
 }
 
 bool tryFreeDesktop(const QString &desktopId, const QString &url,
@@ -200,21 +154,49 @@ DbusTransport::DbusTransport(QObject *parent)
 {
 }
 
-bool DbusTransport::openUrl(const QString &mozillaApp,
-                            const QString &pinnedProfile,
-                            const QString &desktopId, const QString &url,
-                            const QString &workingDirectory,
+bool DbusTransport::openMozilla(const LaunchRequest &request,
+                                const QString &application,
+                                const QString &busName,
+                                const QString &activationToken)
+{
+    if (!registeredBusNames().contains(busName)) {
+        qCDebug(luchTransport) << "mozilla transport: no bus name" << busName;
+        return false;
+    }
+
+    // Firefox's own forwarder delivers the activation token in-band:
+    // XDG_ACTIVATION_TOKEN env → " STARTUP_TOKEN=" appended to argv[0]
+    // (nsAppRunner → nsDBusRemoteClient → nsGTKToolkit →
+    // xdg_activation_v1.activate in the receiving instance).
+    QString argv0 = request.program;
+    if (!activationToken.isEmpty())
+        argv0 += QStringLiteral(" STARTUP_TOKEN=%1").arg(activationToken);
+
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        busName, QStringLiteral("/org/mozilla/%1/Remote").arg(application),
+        QStringLiteral("org.mozilla.%1").arg(application),
+        QStringLiteral("OpenURL"));
+    call << mozillaCommandLinePayload(request.workingDirectory,
+                                      QStringList{argv0} + request.arguments);
+    const QDBusMessage reply =
+        QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui);
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        qCWarning(luchTransport) << "mozilla transport: OpenURL failed:"
+                              << reply.errorMessage();
+        return false;
+    }
+    qCDebug(luchTransport) << "mozilla transport: OpenURL accepted by"
+                          << busName;
+    return true;
+}
+
+bool DbusTransport::openUri(const LaunchRequest &request,
                             const QString &activationToken)
 {
-    if (!mozillaApp.isEmpty()
-        && tryMozilla(mozillaApp, pinnedProfile, url, workingDirectory,
-                      activationToken))
-        return true;
-    if (tryFreeDesktop(desktopId, url, activationToken))
-        return true;
-    if (tryGtkApplication(desktopId, url, workingDirectory, activationToken))
-        return true;
-    return false;
+    return tryFreeDesktop(request.desktopId, request.selectedUrl,
+                          activationToken)
+        || tryGtkApplication(request.desktopId, request.selectedUrl,
+                             request.workingDirectory, activationToken);
 }
 
 } // namespace Luch

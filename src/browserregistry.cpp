@@ -104,6 +104,11 @@ QString BrowserRegistry::idAt(int row) const
                                               : QString();
 }
 
+bool BrowserRegistry::dbusActivatableAt(int row) const
+{
+    return row >= 0 && row < m_items.size() && m_items.at(row).dbusActivatable;
+}
+
 int BrowserRegistry::indexForShortcutHint(const QString &hint) const
 {
     if (hint.size() != 1)
@@ -274,6 +279,9 @@ bool BrowserRegistry::parseDesktopEntry(const QString &path, Item &item,
         } else if (key == QLatin1String("Hidden")) {
             hidden = (value.compare(QLatin1String("true"),
                                     Qt::CaseInsensitive) == 0);
+        } else if (key == QLatin1String("DBusActivatable")) {
+            item.dbusActivatable = (value.compare(QLatin1String("true"),
+                                                  Qt::CaseInsensitive) == 0);
         } else if (key == QLatin1String("TryExec")) {
             tryExec = value;
         }
