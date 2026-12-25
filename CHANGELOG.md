@@ -7,17 +7,20 @@
 Luch builds as a native Apple Silicon app for macOS 14.4 and later, with the
 same picker, queue, URL history and bundled plugins as on Linux. It lists and
 opens the installed browsers, blurs what is behind the picker, receives links
-and HTML files from other apps, and can become the default browser with
-`--set-default` or in System Settings. `tools/package-macos.sh` makes a zip
-with Qt and all license notices. The app is signed ad hoc, not notarized, and
-has no network sandbox for plugins. Linux behavior and install paths are
-unchanged.
+and HTML files from other apps, and can become the default browser from its
+menu, with `--set-default` or in System Settings. Opening Luch puts its icon
+in the menu bar, with the settings and Quit; opening it again shows the
+settings window. `tools/package-macos.sh` makes a zip with Qt and all license
+notices. The app is signed ad hoc, not notarized, and has no network sandbox
+for plugins. Linux behavior and install paths are unchanged.
 
 - feat: build a macOS app bundle (`958e58e`)
 - feat: discover and launch macOS browsers (`0749dc9`)
 - feat: show the picker on macOS (`715eca3`)
 - feat: receive links on macOS (`6b99616`)
 - build: package the macOS app (`932558c`)
+- feat: keep Luch in the macOS menu bar
+- feat: set the default browser from the menu bar
 
 ### Fix
 
