@@ -41,7 +41,10 @@ Window {
     readonly property color textFaint: "#b4b4b3"
 
     property int selectedIndex: 0
-    property string launchError: ""
+    readonly property string currentTarget: queue.currentIdentity
+    property string launchingTarget: ""
+    property var launchErrors: ({})
+    readonly property string launchError: launchErrors[currentTarget] ?? ""
     property var variants: []
     property var historyByTarget: ({})
     property int selectedVariant: 0
@@ -62,7 +65,7 @@ Window {
         if (index < 0 || index >= variants.length)
             return
         selectedVariant = index
-        historyByTarget[queue.currentIdentity] = { count: variants.length, index: index }
+        historyByTarget[currentTarget] = { count: variants.length, index: index }
     }
 
     function refreshFromPayload() {
@@ -108,12 +111,31 @@ Window {
         }
     }
 
+    // An empty message clears the target's error.
+    function setLaunchError(identity: string, message: string) {
+        const errors = Object.assign({}, launchErrors)
+        if (message === "")
+            delete errors[identity]
+        else
+            errors[identity] = message
+        launchErrors = errors
+    }
+
     function launchAt(index: int) {
         const exec = browserRegistry.execAt(index)
         if (exec === "") return
-        launchError = ""
+        const identity = currentTarget
+        const pendingTarget = launchingTarget
+        const previousError = launchError
+        launchingTarget = identity
+        setLaunchError(identity, "")
         launcher.setPresentedUrl(presentedUrl)
-        launcher.launch(exec, browserRegistry.idAt(index))
+        if (launcher.launch(exec, browserRegistry.idAt(index)))
+            return
+        // Refused, for example while another target is still opening.
+        launchingTarget = pendingTarget
+        if (launchError === "")
+            setLaunchError(identity, previousError)
     }
 
     Component.onCompleted: {
@@ -125,16 +147,23 @@ Window {
         target: queue
         function onCurrentChanged() {
             root.selectedIndex = 0
-            root.launchError = ""
             root.redDissectionDismissed = false
         }
         function onPayloadChanged() { root.refreshFromPayload() }
-        function onTargetRemoved(identity) { delete root.historyByTarget[String(identity)] }
+        function onTargetRemoved(identity) {
+            delete root.historyByTarget[String(identity)]
+            root.setLaunchError(String(identity), "")
+            if (root.launchingTarget === String(identity))
+                root.launchingTarget = ""
+        }
     }
 
     Connections {
         target: launcher
-        function onLaunchFailed(message: string) { root.launchError = message }
+        function onLaunchFailed(message: string) {
+            if (root.launchingTarget !== "")
+                root.setLaunchError(root.launchingTarget, message)
+        }
     }
 
     PickerSurface {
@@ -303,6 +332,7 @@ Window {
             }
 
             Text {
+                objectName: "picker-alert"
                 visible: text !== ""
                 width: parent.width
                 topPadding: pickerMetrics.px(8)

@@ -20,6 +20,8 @@ TestCase {
     }
     property ListModel browserRegistry: ListModel {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
+        function execAt(index) { return "capture %u" }
+        function idAt(index) { return "capture" }
     }
     property QtObject settings: QtObject { property bool showDissection: false }
     property QtObject backgroundEffect: QtObject {
@@ -27,7 +29,12 @@ TestCase {
         property var appliedRects: []
         function setBlurRects(rects) { appliedRects = rects }
     }
-    property QtObject launcher: QtObject { signal launchFailed(string message) }
+    property QtObject launcher: QtObject {
+        property bool accepts: true
+        signal launchFailed(string message)
+        function setPresentedUrl(url) {}
+        function launch(exec, id) { return accepts }
+    }
     property QtObject urlTools: QtObject { function eTLDPlusOne(host) { return host } }
     property var pluginRoster: []
 
@@ -211,6 +218,48 @@ TestCase {
             tryCompare(backgroundEffect, "appliedRects", collapsedRects)
         } finally {
             settings.showDissection = false
+        }
+    }
+
+    function select(identity) {
+        queue.currentIdentity = identity
+        queue.currentChanged()
+        queue.payloadChanged()
+    }
+
+    function test_launch_error_stays_with_its_target() {
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const alert = findChild(picker.contentItem, "picker-alert")
+            verify(alert)
+            picker.launchAt(0)
+            select("2")
+            launcher.launchFailed("A failed")
+            compare(alert.text, "", "A's error shows on B")
+            select("1")
+            compare(alert.text, "A failed")
+            verify(alert.visible)
+
+            // A refused launch of B leaves A's launch and error alone.
+            picker.launchAt(0)
+            compare(alert.text, "", "A new launch clears the error")
+            select("2")
+            launcher.accepts = false
+            picker.launchAt(0)
+            launcher.launchFailed("A failed again")
+            compare(alert.text, "")
+            select("1")
+            picker.launchAt(0)
+            compare(alert.text, "A failed again")
+
+            queue.targetRemoved("1")
+            compare(alert.text, "")
+            launcher.launchFailed("Too late")
+            compare(alert.text, "")
+        } finally {
+            launcher.accepts = true
+            select("1")
         }
     }
 
