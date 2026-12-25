@@ -59,8 +59,8 @@ Luch is never registered at install time — only when you ask.
 
 ### Build and package
 
-You need Xcode, CMake, Ninja and Qt for macOS; tested with Xcode 27.2 and
-Qt 6.12.1. Packaging also needs the `sbom` directory that comes with the
+You need Xcode, CMake, Ninja and Qt 6.6 or later for macOS; tested with Xcode
+27.2 and Qt 6.12.1. Packaging also needs the `sbom` directory that comes with the
 official Qt builds, because its license records go into the app.
 
 ```sh

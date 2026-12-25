@@ -12,7 +12,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Quick Widgets)
+set(LUCH_QT_VERSION 6.5)
+if(APPLE)
+    set(LUCH_QT_VERSION 6.6) # QEvent::DevicePixelRatioChange
+endif()
+find_package(Qt6 ${LUCH_QT_VERSION} REQUIRED COMPONENTS Core Gui Network Quick Widgets)
 
 qt_add_executable(luch
     src/core/augmentationpipeline.cpp
