@@ -89,6 +89,7 @@ qt_add_qml_module(luch
         ui/PickerMetrics.qml
         ui/PickerSurface.qml
         ui/QueueChrome.qml
+        ui/SettingsWindow.qml
         ui/TargetFooter.qml
         ui/VariantPills.qml
         ui/XdgIconLoader.qml
