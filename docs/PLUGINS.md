@@ -109,8 +109,9 @@ payload; the detector is made up:
 Top-level `url` is the URL after the last change. The picker's versions are the
 original plus each distinct URL in `trace`.
 
-`--inspect` does not wait for online plugins: the chain stops at the first one,
-and nothing after it is in the output.
+`--inspect` leaves out the results of online plugins: the chain stops at the
+first one, and nothing after it is in the output. It may still wait for a call
+that is already running before it exits.
 
 ## Workers and limits of the network filter
 
@@ -128,9 +129,18 @@ or dismissed meanwhile, the result is dropped; a running call is not
 interrupted.
 
 Plugins that declare `inet: true` are **disabled by default**. You can enable
-one in `settings.json`, or enable it with `"inet": false` to run it on the
-filtered worker. No setting gives network access to a plugin that did not
-declare it.
+one in `settings.json`. To run it on the filtered worker instead, its entry
+needs both keys; `"inet": false` alone leaves it disabled:
+
+```json
+{
+  "plugins": {
+    "example-online-plugin": { "enabled": true, "inet": false }
+  }
+}
+```
+
+No setting gives network access to a plugin that did not declare it.
 
 The filter is not a security boundary for untrusted code. Loading and `init()`
 happen on the main thread, before any filter applies. It does not cover files,

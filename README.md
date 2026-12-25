@@ -244,6 +244,10 @@ Luch makes rereads the file, changes only that one setting, keeps keys it does
 not know, and replaces the file in one step. A running Luch notices your edits
 when it next stores a change or is restarted.
 
+Luch's own processes never overwrite each other's settings. An edit saved in
+another program at the same instant as a Luch change can be lost, so check the
+file after editing while Luch is in use.
+
 If the file is broken (unreadable, not valid JSON, or `ui` or `plugins` is not
 an object), Luch never overwrites it. It uses the defaults, which also means
 your plugin overrides do not apply, and shows the error in the picker, in the
