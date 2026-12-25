@@ -30,6 +30,13 @@ Window {
     readonly property var drawerSettings: settings
     // The state asked for in this session when it could not be saved, else undefined.
     property var unsavedAnatomy: undefined
+    Connections {
+        target: root.drawerSettings
+        function onShowDissectionChanged() {
+            if (root.drawerSettings.showDissection === root.unsavedAnatomy)
+                root.unsavedAnatomy = undefined
+        }
+    }
     readonly property bool anatomyExpanded: (unsavedAnatomy ?? drawerSettings.showDissection)
                                             || (redVerdict && !redDissectionDismissed)
     readonly property int drawerInset: Math.round(faceWidth * .105)
