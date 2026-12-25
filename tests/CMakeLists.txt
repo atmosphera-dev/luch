@@ -78,6 +78,7 @@ luch_add_qml_test(picker-geometry tst_PickerGeometry.qml)
 luch_add_qml_test(visual-finish tst_VisualFinish.qml)
 luch_add_qml_test(settings-switches tst_SettingsWindow.qml)
 luch_add_qml_test(host-split tst_HostSplit.qml)
+luch_add_qml_test(url-display tst_UrlDisplay.qml)
 
 # Starts the real binary: only that proves the window is packaged.
 add_executable(test-settings-window settings-window.cpp)

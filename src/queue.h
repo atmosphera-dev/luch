@@ -15,10 +15,6 @@ class TargetQueue : public QObject
     Q_PROPERTY(QString currentIdentity READ currentIdentity NOTIFY currentChanged)
     Q_PROPERTY(QString currentProcessing READ currentProcessing NOTIFY payloadChanged)
     Q_PROPERTY(QString currentRaw READ currentRaw NOTIFY currentChanged)
-    Q_PROPERTY(QString currentScheme READ currentScheme NOTIFY currentChanged)
-    Q_PROPERTY(QString currentHostOrDir READ currentHostOrDir NOTIFY currentChanged)
-    Q_PROPERTY(QString currentMiddle READ currentMiddle NOTIFY currentChanged)
-    Q_PROPERTY(QString currentTail READ currentTail NOTIFY currentChanged)
     // Full payload of the current target: {"original": targetMap,
     // "url": <effective>, "detected": […], "trace": […]}. Slice
     // presence is the stage state — a plugin with no trace entry has
@@ -41,10 +37,6 @@ public:
     QString currentIdentity() const;
     QString currentProcessing() const;
     QString currentRaw() const;
-    QString currentScheme() const;
-    QString currentHostOrDir() const;
-    QString currentMiddle() const;
-    QString currentTail() const;
     QVariantMap currentPayload() const;
 
     // A complete snapshot from the owning chain, never from the cursor.

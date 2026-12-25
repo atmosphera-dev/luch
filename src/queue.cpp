@@ -94,30 +94,6 @@ QString TargetQueue::currentRaw() const
     return t ? t->raw : QString();
 }
 
-QString TargetQueue::currentScheme() const
-{
-    const Target *t = current();
-    return t ? t->scheme : QString();
-}
-
-QString TargetQueue::currentHostOrDir() const
-{
-    const Target *t = current();
-    return t ? t->hostOrDir : QString();
-}
-
-QString TargetQueue::currentMiddle() const
-{
-    const Target *t = current();
-    return t ? t->middle : QString();
-}
-
-QString TargetQueue::currentTail() const
-{
-    const Target *t = current();
-    return t ? t->tail : QString();
-}
-
 QVariantMap TargetQueue::currentPayload() const
 {
     const Target *t = current();

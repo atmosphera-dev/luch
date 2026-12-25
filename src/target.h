@@ -15,10 +15,6 @@ struct Target {
     QString raw;
     QString path;
     QString urlForm;
-    QString scheme;
-    QString hostOrDir;
-    QString middle;
-    QString tail;
 
     // Full augmentation payload — {"original": targetMap,
     // "url": <effective>, "detected": […], "trace": […]} — filled by

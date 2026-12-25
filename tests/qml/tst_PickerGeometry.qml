@@ -20,6 +20,8 @@ TestCase {
     }
     property ListModel browserRegistry: ListModel {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
+        function execAt(row) { return "capture %u" }
+        function idAt(row) { return "capture" }
     }
     property QtObject settings: QtObject {
         property bool showDissection: false
@@ -30,7 +32,15 @@ TestCase {
         property var appliedRects: []
         function setBlurRects(rects) { appliedRects = rects }
     }
-    property QtObject launcher: QtObject { signal launchFailed(string message) }
+    property QtObject launcher: QtObject {
+        property string presented: ""
+        property string launched: ""
+        property string copied: ""
+        signal launchFailed(string message)
+        function setPresentedUrl(url) { presented = url }
+        function launch(exec, id) { launched = presented }
+        function copyToClipboard(text) { copied = text }
+    }
     property QtObject urlTools: QtObject {
         function eTLDPlusOne(host) { return host }
         function normalizeDomain(host) { return host }
@@ -270,6 +280,24 @@ TestCase {
             compare(alert.text, "Launch failed")
         } finally {
             settings.errorString = ""
+            queue.currentPayload = original
+        }
+    }
+
+    function test_launch_and_copy_get_the_url_as_written() {
+        const original = queue.currentPayload
+        const url = "https://User:pw@EXAMPLE.test:443/a%2Fb/%E2%82%AC?q=x%26y+z&bad=%zz#%20"
+        queue.currentPayload = { original: { url: url }, trace: [] }
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const footer = findChild(picker.contentItem, "picker-footer")
+            verify(footer.parts.tail.startsWith("/\u20ac?"))
+            picker.launchAt(0)
+            compare(launcher.launched, url)
+            footer.copyRequested()
+            compare(launcher.copied, url)
+        } finally {
             queue.currentPayload = original
         }
     }

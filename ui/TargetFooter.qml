@@ -10,8 +10,7 @@ Item {
     property color textStrong
     property color textFaint
 
-    // The one URL the footer knows: a flat string, decomposed here
-    // (QML-owned render function; C++ stops pre-decomposing).
+    // The one URL the footer knows: a flat string, decomposed here.
     property string presentedUrl: ""
     // Detect verdict for the presented URL: "" | "amber" | "red"
     property string verdict: ""
