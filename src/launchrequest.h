@@ -75,6 +75,7 @@ LaunchRoute routeRequest(const LaunchRequest &request,
 // understood, use the command".
 QString resolveProgram(const QString &program, const QString &searchPath);
 bool isTrustedProgram(const QString &canonicalPath, const TrustedLayout &layout);
+bool scriptChoosesProfile(const QString &program);
 bool hasActiveContent(const QString &configFile);
 bool chromiumFlagsConfigured(const QString &product, const QString &configHome,
                              const QString &systemConfig);

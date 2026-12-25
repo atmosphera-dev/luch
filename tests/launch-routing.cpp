@@ -183,6 +183,50 @@ private Q_SLOTS:
                  command);
     }
 
+    void scriptThatChoosesAProfileRunsAsTheCommand_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QByteArray>("content");
+        QTest::addColumn<bool>("command");
+        const QString chromium = QStringLiteral("chromium");
+        const QString firefox = QStringLiteral("firefox");
+        QTest::newRow("data directory")
+            << chromium << QByteArray("#!/bin/sh\nexec c --user-data-dir=/w \"$@\"\n") << true;
+        QTest::newRow("private window")
+            << chromium << QByteArray("#!/bin/sh\nexec c --incognito \"$@\"\n") << true;
+        QTest::newRow("profile name")
+            << firefox << QByteArray("#!/bin/sh\nexec f -P work \"$@\"\n") << true;
+        QTest::newRow("profile directory")
+            << firefox << QByteArray("#!/bin/sh\nexec f --profile /w \"$@\"\n") << true;
+        QTest::newRow("packaged chromium script")
+            << chromium << QByteArray("#!/bin/sh\nexec c $FLAGS \"$@\"\n") << false;
+        QTest::newRow("packaged firefox script")
+            << firefox << QByteArray("#!/bin/sh\nexec /usr/lib/f/f \"$@\"\n") << false;
+        QTest::newRow("binary that knows the option")
+            << chromium << QByteArray("\x7f" "ELF --user-data-dir") << false;
+    }
+
+    void scriptThatChoosesAProfileRunsAsTheCommand()
+    {
+        QFETCH(QString, name);
+        QFETCH(QByteArray, content);
+        QFETCH(bool, command);
+        QVERIFY(QDir().mkpath(path("work")));
+        const QString file = "usr/lib/" + name + '/' + name;
+        QFile::remove(path(file));
+        write(file, content);
+        QVERIFY(QFile::setPermissions(path(file), QFile::ReadOwner | QFile::ExeOwner));
+        const QString arguments = name == QLatin1String("firefox")
+            ? QStringLiteral(" --profile %r/work %u") : QStringLiteral(" %u");
+        QCOMPARE(route(request("%r/" + file + arguments)).kind == LaunchRoute::Command,
+                 command);
+    }
+
+    void unreadableProgramRunsAsTheCommand()
+    {
+        QVERIFY(scriptChoosesProfile(path("usr/bin/missing")));
+    }
+
     void packagedDirectoriesAreExact()
     {
         const QStringList expected{

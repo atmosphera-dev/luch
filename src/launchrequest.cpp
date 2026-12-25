@@ -175,6 +175,21 @@ bool isTrustedProgram(const QString &canonicalPath, const TrustedLayout &layout)
     return layout.programDirectories.contains(QFileInfo(canonicalPath).path());
 }
 
+// A customized launcher script can pick the profile itself, which our argv does
+// not show. The scripts browser packages install never mention one.
+bool scriptChoosesProfile(const QString &program)
+{
+    QFile file(program);
+    if (!file.open(QIODevice::ReadOnly))
+        return true; // unknown content may matter
+    if (file.read(2) != "#!")
+        return false;
+    static const QRegularExpression choice(QStringLiteral(
+        "user-data-dir|profile|incognito|private|no-remote|new-instance"
+        "|\\s-P\\s"));
+    return choice.match(QString::fromUtf8(file.readAll())).hasMatch();
+}
+
 bool hasActiveContent(const QString &configFile)
 {
     QFile file(configFile);
@@ -458,7 +473,7 @@ LaunchRoute routeRequest(const LaunchRequest &request,
 
     const QString program = resolveProgram(
         request.program, request.environment.value(QStringLiteral("PATH")));
-    if (!isTrustedProgram(program, layout))
+    if (!isTrustedProgram(program, layout) || scriptChoosesProfile(program))
         return route;
     // A link may lead to a different browser than its name says.
     const QString programName = QFileInfo(program).fileName();

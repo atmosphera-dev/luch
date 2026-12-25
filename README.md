@@ -196,7 +196,7 @@ command would do:
 | Other apps | The desktop entry says `DBusActivatable=true` and the command is just the program and the URL |
 
 The first two rows also need the browser's own program, in the directory where
-its package installs it. Each link goes only to the browser and profile you
+its package installs it, and not a script there that picks a profile. Each link goes only to the browser and profile you
 picked, with all of its options.
 
 In every other case Luch runs the command as written: wrapper scripts, `env`,
@@ -250,8 +250,9 @@ file after editing while Luch is in use.
 
 If the file is broken (unreadable, not valid JSON, or `ui` or `plugins` is not
 an object), Luch never overwrites it. It uses the defaults, which also means
-your plugin overrides do not apply, and shows the error in the picker, in the
-settings window and from the tray. Changes are refused until you fix or remove
+your plugin overrides do not apply, and shows the error in the settings window,
+from the tray, and in the picker unless a failed launch or a dangerous link has
+something more urgent to say there. Changes are refused until you fix or remove
 the file; then they work again without a restart.
 
 The daemon is optional. Its tray icon needs a StatusNotifier host; without
