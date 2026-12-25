@@ -246,9 +246,9 @@ when it next stores a change or is restarted.
 
 If the file is broken (unreadable, not valid JSON, or `ui` or `plugins` is not
 an object), Luch never overwrites it. It uses the defaults, which also means
-your plugin overrides do not apply, and shows the error in the picker and in
-the settings window. Changes are refused until you fix or remove the file; then
-they work again without a restart.
+your plugin overrides do not apply, and shows the error in the picker, in the
+settings window and from the tray. Changes are refused until you fix or remove
+the file; then they work again without a restart.
 
 The daemon is optional. Its tray icon needs a StatusNotifier host; without
 one, use `luch --settings`.

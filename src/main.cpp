@@ -82,6 +82,14 @@ int runDaemon(int argc, char *argv[])
 
     tray.setContextMenu(&menu);
     tray.show();
+    // After show(): a hidden icon drops its messages.
+    Luch::bindSettingsError(
+        &settings, &tray, tray.toolTip(),
+        [&tray](const QString &text) { tray.setToolTip(text); },
+        [&tray](const QString &error) {
+            tray.showMessage(QObject::tr("Luch settings"), error,
+                             QSystemTrayIcon::Warning);
+        });
     return app.exec();
 }
 

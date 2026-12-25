@@ -6,18 +6,33 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+
 using namespace Luch;
 
 class SettingToggleTest : public QObject
 {
     Q_OBJECT
 
+    std::unique_ptr<QTemporaryDir> m_config;
+
+    void breakSettingsFile()
+    {
+        QFile file(Settings::settingsPath());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{broken");
+    }
+
 private Q_SLOTS:
+    void init()
+    {
+        m_config = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_config->isValid());
+        QVERIFY(qputenv("XDG_CONFIG_HOME", QFile::encodeName(m_config->path())));
+    }
+
     void checkMarkFollowsTheStoredValue()
     {
-        QTemporaryDir config;
-        QVERIFY(config.isValid());
-        QVERIFY(qputenv("XDG_CONFIG_HOME", QFile::encodeName(config.path())));
         Settings settings;
         QAction action;
         bindSettingToggle(&action, &settings, &Settings::logPayload,
@@ -33,10 +48,7 @@ private Q_SLOTS:
         QVERIFY(!action.isChecked());
 
         // A change that cannot be stored must not stay on the menu.
-        QFile file(Settings::settingsPath());
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write("{broken");
-        file.close();
+        breakSettingsFile();
         action.trigger();
         QVERIFY(!action.isChecked());
         QVERIFY(!settings.logPayload());
@@ -46,6 +58,59 @@ private Q_SLOTS:
         action.trigger();
         QVERIFY(action.isChecked());
         QVERIFY(Settings().logPayload());
+    }
+
+    void errorIsShownUntilItClears()
+    {
+        const QString normal = QStringLiteral("normal");
+        Settings settings;
+        QVERIFY(settings.save());
+        QStringList toolTips;
+        QStringList warnings;
+        auto context = std::make_unique<QObject>();
+        bindSettingsError(
+            &settings, context.get(), normal,
+            [&toolTips](const QString &text) { toolTips << text; },
+            [&warnings](const QString &text) { warnings << text; });
+        QCOMPARE(toolTips, QStringList{normal});
+        QCOMPARE(warnings, QStringList());
+
+        breakSettingsFile();
+        settings.setLogPayload(true);
+        const QString error = settings.errorString();
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(toolTips, (QStringList{normal, error}));
+        QCOMPARE(warnings, QStringList{error});
+
+        QVERIFY(QFile::remove(Settings::settingsPath()));
+        settings.setLogPayload(true);
+        QCOMPARE(settings.errorString(), QString());
+        QCOMPARE(toolTips, (QStringList{normal, error, normal}));
+        QCOMPARE(warnings, QStringList{error});
+
+        context.reset();
+        breakSettingsFile();
+        settings.setLogPayload(false);
+        QVERIFY(!settings.errorString().isEmpty());
+        QCOMPARE(toolTips.size(), 3);
+        QCOMPARE(warnings.size(), 1);
+    }
+
+    void earlierErrorIsShownAtOnce()
+    {
+        QVERIFY(Settings().save());
+        breakSettingsFile();
+        Settings settings;
+        QVERIFY(!settings.errorString().isEmpty());
+        QObject context;
+        QStringList toolTips;
+        QStringList warnings;
+        bindSettingsError(
+            &settings, &context, QStringLiteral("normal"),
+            [&toolTips](const QString &text) { toolTips << text; },
+            [&warnings](const QString &text) { warnings << text; });
+        QCOMPARE(toolTips, QStringList{settings.errorString()});
+        QCOMPARE(warnings, QStringList{settings.errorString()});
     }
 };
 

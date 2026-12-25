@@ -26,4 +26,20 @@ void bindSettingToggle(QAction *action, Settings *settings,
     QObject::connect(settings, changed, action, showStored);
 }
 
+void bindSettingsError(Settings *settings, QObject *context,
+                       const QString &toolTip,
+                       const std::function<void(const QString &)> &setToolTip,
+                       const std::function<void(const QString &)> &warn)
+{
+    const auto showError = [settings, toolTip, setToolTip, warn] {
+        const QString error = settings->errorString();
+        setToolTip(error.isEmpty() ? toolTip : error);
+        if (!error.isEmpty())
+            warn(error);
+    };
+    showError();
+    QObject::connect(settings, &Settings::errorStringChanged, context,
+                     showError);
+}
+
 } // namespace Luch
