@@ -57,6 +57,11 @@ void configurePickerWindow(QQuickWindow *window)
     layer->setScope(QStringLiteral("luch-picker"));
 }
 
+void showPickerWindow(QQuickWindow *window)
+{
+    window->show();
+}
+
 bool browserLaunchDeactivatesPicker()
 {
     return false;

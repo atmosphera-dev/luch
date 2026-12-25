@@ -114,10 +114,12 @@ elseif(APPLE)
         OBJCXX_STANDARD 20
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/mac/Info.plist.in")
     target_sources(luch PRIVATE
+        src/mac/backdrop_mac.mm
         src/mac/browserregistry_mac.mm
         src/mac/bundleiconprovider.mm
         src/mac/launcher_mac.mm
         src/mac/networksandbox_mac.cpp
+        src/mac/pickerwindow_mac.mm
         src/mac/platform_mac.cpp)
     target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     set(luch_icon_resolver ui/MacIconResolver.qml)

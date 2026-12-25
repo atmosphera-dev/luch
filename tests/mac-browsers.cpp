@@ -118,9 +118,12 @@ bool checkDeactivation()
 {
     QQuickWindow window;
     Luch::PickerWindow picker(&window);
+    if (window.type() != Qt::Window || !window.flags().testFlag(Qt::FramelessWindowHint)
+        || !window.flags().testFlag(Qt::NoDropShadowWindowHint))
+        return false;
     bool keepOpen = true;
     picker.setKeepOpenOnDeactivate([&keepOpen] { return keepOpen; });
-    window.show();
+    Luch::Platform::showPickerWindow(&window);
 
     QEvent activate(QEvent::WindowActivate);
     QEvent deactivate(QEvent::WindowDeactivate);

@@ -1,6 +1,5 @@
 #include "platform.h"
 
-#include "backdrop.h"
 #include "bundleiconprovider.h"
 #include "bundlepaths.h"
 #include "transport.h"
@@ -11,18 +10,6 @@
 
 namespace Luch::Platform {
 
-namespace {
-
-class NoBackdrop final : public Backdrop
-{
-public:
-    bool blurAvailable() const override { return false; }
-    void setWindow(QWindow *) override {}
-    void setBlurRects(const QVariantList &) override {}
-};
-
-} // namespace
-
 void preAppInit() {}
 
 int setDefaultHandler()
@@ -30,8 +17,6 @@ int setDefaultHandler()
     qCritical("luch: default-handler registration is unavailable");
     return 1;
 }
-
-void configurePickerWindow(QQuickWindow *) {}
 
 bool browserLaunchDeactivatesPicker()
 {
@@ -53,11 +38,6 @@ QList<PluginDirectory> installedPluginDirs()
 QIcon trayIcon()
 {
     return {};
-}
-
-std::unique_ptr<Backdrop> createBackdrop()
-{
-    return std::make_unique<NoBackdrop>();
 }
 
 std::unique_ptr<Transport> createTransport()

@@ -22,6 +22,7 @@ namespace Platform {
 void preAppInit();
 int setDefaultHandler();
 void configurePickerWindow(QQuickWindow *window);
+void showPickerWindow(QQuickWindow *window);
 bool browserLaunchDeactivatesPicker();
 void installImageProviders(QQmlEngine &engine);
 

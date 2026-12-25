@@ -367,10 +367,8 @@ int main(int argc, char *argv[])
     QObject::connect(&launcher, &Luch::Launcher::applicationLaunchStarted, &app,
                      [&] { launchingTarget = queue.currentId(); });
     const auto reactivatePicker = [&] {
-        if (restorePickerAfterLaunch && !done && queue.count() > 0) {
-            window->show();
-            window->requestActivate();
-        }
+        if (restorePickerAfterLaunch && !done && queue.count() > 0)
+            Luch::Platform::showPickerWindow(window);
     };
     QObject::connect(&launcher, &Luch::Launcher::launched, &app,
                      [&] {
@@ -400,7 +398,7 @@ int main(int argc, char *argv[])
                          done = true;
                          app.exit(handledAny ? 0 : 1);
                      });
-    window->show();
+    Luch::Platform::showPickerWindow(window);
 
     return app.exec();
 }

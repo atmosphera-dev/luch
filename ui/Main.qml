@@ -149,6 +149,8 @@ Window {
         readonly property var blurBackend: backgroundEffect
         blurAvailable: glass.blurBackend.blurAvailable
         onBlurRectsChanged: glass.blurBackend.setBlurRects(blurRects)
+        onSilhouetteChanged: glass.blurBackend.setSilhouette(silhouette)
+        Component.onCompleted: glass.blurBackend.setSilhouette(silhouette)
     }
 
     Item {

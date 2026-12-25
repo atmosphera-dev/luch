@@ -88,6 +88,7 @@ if(APPLE)
         ../src/core/config.cpp ../src/core/config.h
         ../src/core/focustoken.h
         ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
+        ../src/mac/pickerwindow_mac.mm
         ../src/mac/browserregistry_mac.mm
         ../src/mac/bundleiconprovider.mm
         ../src/mac/launcher_mac.mm
@@ -98,4 +99,12 @@ if(APPLE)
         Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     add_test(NAME mac-browsers COMMAND test-mac-browsers "${CMAKE_SOURCE_DIR}/ui")
     set_tests_properties(mac-browsers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(test-mac-backdrop mac-backdrop.cpp
+        ../src/core/backdrop.h ../src/mac/backdrop_mac.mm)
+    set_target_properties(test-mac-backdrop PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-backdrop PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-backdrop PRIVATE
+        Qt6::Gui "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    add_test(NAME mac-backdrop COMMAND test-mac-backdrop)
 endif()
