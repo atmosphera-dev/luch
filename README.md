@@ -111,7 +111,8 @@ The picker lists the apps that macOS reports for web links, or for HTML files.
 In `config.json`, the `exec` of a manual entry is either the full path of an
 `.app` or a command line, for example for a Firefox profile:
 `/Applications/Firefox.app/Contents/MacOS/firefox -P work %u`.
-`focus.followOnOpen` decides whether the chosen app comes to the front.
+`focus.followOnOpen` decides whether a chosen `.app` comes to the front. It has
+no effect on entries with a command line.
 
 | # | Files | Location |
 |---|---|---|
