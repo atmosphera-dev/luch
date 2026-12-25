@@ -11,26 +11,7 @@
 
 #include <unistd.h>
 
-@interface LuchReopenHandler : NSObject {
-    Luch::OpenRequests *_requests;
-}
-- (instancetype)initWithRequests:(Luch::OpenRequests *)requests;
-- (void)handleEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply;
-@end
-
-@implementation LuchReopenHandler
-- (instancetype)initWithRequests:(Luch::OpenRequests *)requests
-{
-    if ((self = [super init]))
-        _requests = requests;
-    return self;
-}
-
-- (void)handleEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply
-{
-    Q_EMIT _requests->openedAgain();
-}
-@end
+#include <utility>
 
 namespace Luch {
 
@@ -78,10 +59,11 @@ public:
         if (m_launchObserver)
             [NSNotificationCenter.defaultCenter removeObserver:m_launchObserver];
         if (m_reopenHandler) {
-            [NSAppleEventManager.sharedAppleEventManager
-                removeEventHandlerForEventClass:kCoreEventClass
-                                     andEventID:kAEReopenApplication];
-            [m_reopenHandler release];
+            AERemoveEventHandler(kCoreEventClass, kAEReopenApplication, m_reopenHandler, false);
+            if (m_systemHandler)
+                AEInstallEventHandler(kCoreEventClass, kAEReopenApplication,
+                                      m_systemHandler, m_systemContext, false);
+            DisposeAEEventHandlerUPP(m_reopenHandler);
         }
     }
 
@@ -101,25 +83,39 @@ public:
 protected:
     void connectNotify(const QMetaMethod &signal) override
     {
-        if (signal == QMetaMethod::fromSignal(&OpenRequests::openedAgain)) {
-            m_reopenWanted = true;
-            handleReopen();
-        }
+        // Queued: whoever connects may still be setting up.
+        if (signal == QMetaMethod::fromSignal(&OpenRequests::openedAgain)
+            && std::exchange(m_reopenPending, false))
+            QMetaObject::invokeMethod(this, &OpenRequests::openedAgain, Qt::QueuedConnection);
     }
 
 private:
-    // Replaces AppKit's own handling, so only where somebody listens. AppKit
-    // installs its handler during launch and would replace an earlier one.
-    void handleReopen()
+    // Only now: AppKit installs its own handler during launch, and passes on
+    // what came earlier after it.
+    void watchReopen()
     {
-        if (!m_reopenWanted || !m_launchFinished || m_reopenHandler)
+        if (m_reopenHandler)
             return;
-        m_reopenHandler = [[LuchReopenHandler alloc] initWithRequests:this];
-        [NSAppleEventManager.sharedAppleEventManager
-            setEventHandler:m_reopenHandler
-                andSelector:@selector(handleEvent:reply:)
-              forEventClass:kCoreEventClass
-                 andEventID:kAEReopenApplication];
+        AEGetEventHandler(kCoreEventClass, kAEReopenApplication,
+                          &m_systemHandler, &m_systemContext, false);
+        m_reopenHandler = NewAEEventHandlerUPP(handleReopen);
+        AEInstallEventHandler(kCoreEventClass, kAEReopenApplication,
+                              m_reopenHandler, this, false);
+    }
+
+    // A listener replaces AppKit's own handling. Without one, AppKit handles
+    // the event and the next listener hears of it.
+    static OSErr handleReopen(const AppleEvent *event, AppleEvent *reply, SRefCon context)
+    {
+        auto *self = static_cast<MacOpenRequests *>(context);
+        if (self->isSignalConnected(QMetaMethod::fromSignal(&OpenRequests::openedAgain))) {
+            Q_EMIT self->openedAgain();
+            return noErr;
+        }
+        self->m_reopenPending = true;
+        return self->m_systemHandler
+            ? InvokeAEEventHandlerUPP(event, reply, self->m_systemContext, self->m_systemHandler)
+            : OSErr(errAEEventNotHandled);
     }
 
     bool eventFilter(QObject *watched, QEvent *event) override
@@ -141,7 +137,7 @@ private:
         m_openApplicationEvent = isOpenApplicationEvent(
             NSAppleEventManager.sharedAppleEventManager.currentAppleEvent);
         m_launchFinished = true;
-        handleReopen();
+        watchReopen();
         if (m_launchLoop)
             m_launchLoop->quit();
     }
@@ -152,8 +148,10 @@ private:
     bool m_openApplicationEvent = false;
     QEventLoop *m_launchLoop = nullptr;
     id m_launchObserver = nil;
-    bool m_reopenWanted = false;
-    LuchReopenHandler *m_reopenHandler = nil;
+    bool m_reopenPending = false;
+    AEEventHandlerUPP m_reopenHandler = nullptr;
+    AEEventHandlerUPP m_systemHandler = nullptr;
+    SRefCon m_systemContext = nullptr;
 };
 
 } // namespace

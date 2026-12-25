@@ -112,28 +112,49 @@ bool sendReopenEvent()
     return sent;
 }
 
+// Stands in for AppKit's own handler, which the offscreen platform lacks.
+OSErr countEvent(const AppleEvent *, AppleEvent *, SRefCon count)
+{
+    ++*static_cast<int *>(count);
+    return noErr;
+}
+
 bool checkOpenedAgain(QGuiApplication &app)
 {
+    int system = 0;
     int opened = 0;
-    for (const bool launchedFirst : {false, true}) {
-        const auto requests = Luch::Platform::createOpenRequests(app);
-        if (launchedFirst)
-            finishLaunching();
-        QObject::connect(requests.get(), &Luch::OpenRequests::openedAgain, &app,
+    const AEEventHandlerUPP counter = NewAEEventHandlerUPP(countEvent);
+    AEInstallEventHandler(kCoreEventClass, kAEReopenApplication, counter, &system, false);
+    const auto listen = [&](Luch::OpenRequests &requests) {
+        QObject::connect(&requests, &Luch::OpenRequests::openedAgain, &app,
                          [&opened] { ++opened; });
-        if (!launchedFirst) {
-            // AppKit sets its own handler up to this point.
-            if (sendReopenEvent())
-                return false;
-            finishLaunching();
-        }
-        if (!sendReopenEvent())
+    };
+    {
+        const auto requests = Luch::Platform::createOpenRequests(app);
+        finishLaunching();
+        // Until somebody listens the event stays with the system too.
+        if (!sendReopenEvent() || !sendReopenEvent() || system != 2)
+            return false;
+        listen(*requests);
+        QCoreApplication::processEvents();
+        if (opened != 1) // several early ones count once
+            return false;
+        if (!sendReopenEvent() || opened != 2 || system != 2)
             return false;
     }
-    // Without a listener the event stays with AppKit.
-    const auto unused = Luch::Platform::createOpenRequests(app);
-    finishLaunching();
-    return opened == 2 && !sendReopenEvent();
+    {
+        const auto requests = Luch::Platform::createOpenRequests(app);
+        listen(*requests);
+        finishLaunching();
+        QCoreApplication::processEvents();
+        if (opened != 2 || !sendReopenEvent() || opened != 3 || system != 2)
+            return false;
+    }
+    // The system has its handler back.
+    const bool restored = sendReopenEvent() && opened == 3 && system == 3;
+    AERemoveEventHandler(kCoreEventClass, kAEReopenApplication, counter, false);
+    DisposeAEEventHandlerUPP(counter);
+    return restored;
 }
 
 } // namespace
