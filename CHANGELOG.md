@@ -8,11 +8,12 @@ Luch builds as a native Apple Silicon app for macOS 14.4 and later, with the
 same picker, queue, URL history and bundled plugins as on Linux. It lists and
 opens the installed browsers, blurs what is behind the picker, receives links
 and HTML files from other apps, and can become the default browser from its
-menu, with `--set-default` or in System Settings. Opening Luch puts its icon
-in the menu bar, with the settings and Quit; opening it again shows the
-settings window. The picker also appears above full-screen apps; for that,
-Luch has no Dock icon. `tools/package-macos.sh` makes a zip with Qt and all
-license notices. The app is signed ad hoc, not notarized, and has no network
+menu, with `--set-default` or in System Settings; the menu says so if only http
+or https links changed, and can ask again if macOS never got an answer. Opening
+Luch puts its icon in the menu bar, with the settings and Quit; opening it again
+shows the settings window. The picker also appears above full-screen apps; for
+that, Luch has no Dock icon. `tools/package-macos.sh` makes a zip with Qt and
+all license notices. The app is signed ad hoc, not notarized, and has no network
 sandbox for plugins. Linux install paths are unchanged.
 
 `luch` takes several links or files at once and shows them in one picker.
@@ -25,22 +26,24 @@ sandbox for plugins. Linux install paths are unchanged.
 - feat: show the picker over full-screen apps (`f9e7242`)
 - feat: keep Luch in the macOS menu bar (`b281777`)
 - feat: set the default browser from the menu bar (`705c96e`)
+- fix: say what the default browser change did (`b2cc1b0`)
 - fix: open links from one request in one picker (`e7e6ec7`)
 
 ### Fix
 
 Settings: `luch --settings` opens again. A failed read or save no longer loses
 settings, unknown keys or changes made by another Luch process, and the tray
-says why a change was refused. An open picker follows changed settings, and a
+says why a change was refused. The tray menu and the settings window show what
+another Luch process changed. An open picker follows changed settings, and a
 broken file turns logging and online plugins off. The details panel opens even
-if that cannot be saved.
+if that cannot be saved, and follows the settings again once a save works.
 
 Opening links: a link goes only to the chosen browser and profile; wrappers and
 launcher scripts that Luch does not fully understand run as written. The picker
 stays responsive while a browser answers, and changing the selection meanwhile
 no longer opens the wrong link. An error stays with its link. A link or file
-that cannot be handed to the open picker gets its own, and a relative file path
-no longer opens another file.
+that cannot be handed to the open picker gets its own, also when that picker is
+closing or hangs, and a relative file path no longer opens another file.
 
 Display: the shown URL keeps encoded delimiters and IPv6 brackets. Sites under
 non-ASCII public suffixes are told apart. A hidden or changed desktop entry of
@@ -54,6 +57,8 @@ loaded shows its letter.
 - fix: apply current settings to links an open picker receives (`d269d2d`)
 - fix: fall back to safe settings when the file breaks under a running picker (`c4723bb`)
 - fix: open the details panel when settings cannot be saved (`917a814`)
+- fix: follow saved settings after a failed save (`03a5451`)
+- fix: read the settings again when the window opens (`a28f183`)
 - fix: hand links only to the exact browser and profile (`fccabad`)
 - fix: trust only packaged browser programs (`4db4dd8`)
 - fix: run launcher scripts that pick a profile as written (`6e16eb1`)
@@ -64,6 +69,7 @@ loaded shows its letter.
 - fix: keep a launch error with its link (`3f888d2`)
 - fix: forward local files by absolute URI (`6a2f546`)
 - fix: confirm a forwarded link was sent (`f9ce9bc`)
+- fix: hand a link over only when the picker has it (`be0706c`)
 - fix: keep encoded delimiters and IPv6 brackets in the shown URL (`f3900b9`)
 - fix: compare public suffixes in one normalized form (`32687a3`)
 - fix: let user desktop entries mask system ones (`0d1163f`)
