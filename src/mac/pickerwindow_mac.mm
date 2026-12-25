@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 #include "pickerwindow_mac.h"
 #include "platform.h"
@@ -64,7 +65,8 @@ void configurePickerWindow(QQuickWindow *window)
 
 void showPickerWindow(QQuickWindow *window)
 {
-    centerOnCursorScreen(window);
+    if (!window->isVisible())
+        centerOnCursorScreen(window);
     if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
         window->show();
         return;
@@ -84,6 +86,18 @@ void showPickerWindow(QQuickWindow *window)
         [nativeWindow makeKeyAndOrderFront:nil];
         window->requestActivate(); // Cocoa sets QNSView as first responder.
     }
+}
+
+std::optional<quint64> userInputCount()
+{
+    // Without a connection to the window server the counters block forever.
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
+        return std::nullopt;
+    quint64 count = 0;
+    for (const CGEventType type : {kCGEventLeftMouseDown, kCGEventRightMouseDown,
+                                   kCGEventOtherMouseDown, kCGEventKeyDown})
+        count += CGEventSourceCounterForEventType(kCGEventSourceStateHIDSystemState, type);
+    return count;
 }
 
 } // namespace Platform

@@ -657,20 +657,30 @@ private Q_SLOTS:
         backend.answerApplication(true);
     }
 
-    void focusLossIsExpectedWhileALaunchOrLinksWait()
+    // What to do when something other than the user takes the focus.
+    void focusIsTakenBackForLinksLeftAfterALaunch()
     {
-        Picker picker({"a", "b"});
+        Picker picker({"a", "b", "c"});
         picker.launcher.applicationPath = QStringLiteral("/Browser.app");
-        QVERIFY(picker.session.outlivesFocusLoss()); // b waits behind a
-        QVERIFY(picker.queue.removeCurrent());
-        QVERIFY(!picker.session.outlivesFocusLoss());
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss); // nothing launched
         QVERIFY(picker.launch("/Browser.app"));
-        QVERIFY(picker.session.outlivesFocusLoss());
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
         picker.activation.completeLast("");
-        QVERIFY(picker.session.outlivesFocusLoss());
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
         picker.launcher.answerApplication(false, QStringLiteral("not opened"));
         Picker::step();
-        QVERIFY(!picker.session.outlivesFocusLoss());
+        // Even an open that failed may have brought the browser to the front.
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack);
+
+        QVERIFY(picker.launch("/Browser.app"));
+        picker.activation.completeLast("");
+        picker.launcher.answerApplication(true);
+        // The browser may come to the front before the launcher has settled.
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack);
+        Picker::step();
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack);
+        QVERIFY(picker.queue.removeCurrent());
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack); // c is left
     }
 
     // The system's own links and forwarded ones come through one buffer.

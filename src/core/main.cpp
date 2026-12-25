@@ -421,8 +421,7 @@ int main(int argc, char *argv[])
     QObject::connect(&session, &Luch::PickerSession::finished, &app,
                      &QCoreApplication::exit);
     if (Luch::Platform::browserLaunchDeactivatesPicker()) {
-        picker.setKeepOpenOnDeactivate(
-            [&session] { return session.outlivesFocusLoss(); });
+        picker.setFocusLossAnswer([&session] { return session.focusLossAnswer(); });
         QObject::connect(&session, &Luch::PickerSession::restoreRequested,
                          &picker, &Luch::PickerWindow::restore);
     }

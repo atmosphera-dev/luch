@@ -37,9 +37,12 @@ void PickerSession::dismiss()
     update();
 }
 
-bool PickerSession::outlivesFocusLoss() const
+FocusLoss PickerSession::focusLossAnswer() const
 {
-    return m_launcher->isBusy() || m_queue->count() > 1;
+    if (m_launcher->hasOutstanding())
+        return FocusLoss::Ignore; // its result asks to restore the picker
+    return m_openedAny && m_queue->count() > 0 ? FocusLoss::TakeBack
+                                               : FocusLoss::Dismiss;
 }
 
 void PickerSession::onLaunched(quint64 identity)
@@ -59,6 +62,7 @@ void PickerSession::onCopied()
 
 void PickerSession::onFocusMayHaveMoved()
 {
+    m_openedAny = true;
     if (m_shown)
         Q_EMIT restoreRequested();
 }

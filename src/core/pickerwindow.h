@@ -1,8 +1,11 @@
 #pragma once
 
+#include "focusloss.h"
+
 #include <QObject>
 
 #include <functional>
+#include <optional>
 
 class QQuickWindow;
 
@@ -15,14 +18,13 @@ class PickerWindow : public QObject
 public:
     explicit PickerWindow(QQuickWindow *window, QObject *parent = nullptr);
 
-    // While it answers true, losing focus does not dismiss the picker.
-    void setKeepOpenOnDeactivate(std::function<bool()> predicate);
+    // Asked when the picker loses the focus and the user did not cause it. The
+    // user always dismisses the picker, and so does any loss without an answer.
+    void setFocusLossAnswer(std::function<FocusLoss()> answer);
 
     void show();
     void hide();
-    // Brings a shown picker back after a browser launch. The browser may take
-    // focus before or after this, so losing focus dismisses the picker only
-    // once it has become active again.
+    // Gives a shown picker the focus again.
     void restore();
 
 Q_SIGNALS:
@@ -34,9 +36,13 @@ protected:
 
 private:
     void dismiss();
+    void onFocusLost();
+    bool userTookFocus() const;
 
     QQuickWindow *m_window = nullptr;
-    std::function<bool()> m_keepOpenOnDeactivate;
+    std::function<FocusLoss()> m_focusLossAnswer;
+    // The user's input up to the last one the picker received while active.
+    std::optional<quint64> m_seenInputs;
     bool m_shown = false;
     bool m_wasActive = false;
 };

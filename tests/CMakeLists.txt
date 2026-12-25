@@ -116,6 +116,11 @@ add_test(NAME launcher-requests COMMAND test-launcher-requests)
 add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
 add_executable(test-picker-window picker-window.cpp
     ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+add_executable(test-picker-focus picker-focus.cpp ../src/core/focusloss.h
+    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+target_include_directories(test-picker-focus PRIVATE ../src/core)
+target_link_libraries(test-picker-focus PRIVATE Qt6::Quick Qt6::Test)
+add_test(NAME picker-focus COMMAND test-picker-focus)
 add_executable(test-target-forwarding target-forwarding.cpp
     ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
 add_executable(test-plugin-restrictions plugin-restrictions.cpp
@@ -135,7 +140,8 @@ if(APPLE)
     target_sources(test-plugin-restrictions PRIVATE ../src/mac/networksandbox_mac.cpp)
     foreach(target test-launcher-commands test-picker-window)
         set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 20)
-        target_link_libraries(${target} PRIVATE "${APPKIT_FRAMEWORK}")
+        target_link_libraries(${target} PRIVATE
+            "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     endforeach()
 else()
     target_sources(test-launcher-commands PRIVATE ../src/linux/launcher_linux.cpp)
@@ -170,7 +176,7 @@ set_tests_properties(target-forwarding-socket PROPERTIES
 
 set_tests_properties(setting-toggle PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
-set_tests_properties(launch-request launcher-requests launcher-commands picker-window
+set_tests_properties(launch-request launcher-requests launcher-commands picker-window picker-focus
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
 set_tests_properties(plugin-restrictions PROPERTIES TIMEOUT 60)
 
@@ -298,7 +304,8 @@ if(APPLE)
         ../src/mac/pickerwindow_mac.mm)
     set_target_properties(test-mac-picker-position PROPERTIES OBJCXX_STANDARD 20)
     target_include_directories(test-mac-picker-position PRIVATE ../src/core ../src/mac)
-    target_link_libraries(test-mac-picker-position PRIVATE Qt6::Quick "${APPKIT_FRAMEWORK}")
+    target_link_libraries(test-mac-picker-position PRIVATE
+        Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     add_test(NAME mac-picker-position COMMAND test-mac-picker-position)
 
     add_executable(test-mac-tray-icon mac-tray-icon.cpp

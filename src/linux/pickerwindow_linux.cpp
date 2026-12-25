@@ -20,4 +20,9 @@ void showPickerWindow(QQuickWindow *window)
     window->show();
 }
 
+std::optional<quint64> userInputCount()
+{
+    return std::nullopt;
+}
+
 } // namespace Luch::Platform

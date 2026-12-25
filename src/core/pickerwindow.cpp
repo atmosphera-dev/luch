@@ -19,9 +19,9 @@ PickerWindow::PickerWindow(QQuickWindow *window, QObject *parent)
     connect(window, &QQuickWindow::closing, this, &PickerWindow::dismiss);
 }
 
-void PickerWindow::setKeepOpenOnDeactivate(std::function<bool()> predicate)
+void PickerWindow::setFocusLossAnswer(std::function<FocusLoss()> answer)
 {
-    m_keepOpenOnDeactivate = std::move(predicate);
+    m_focusLossAnswer = std::move(answer);
 }
 
 void PickerWindow::show()
@@ -47,10 +47,8 @@ void PickerWindow::hide()
 
 void PickerWindow::restore()
 {
-    if (!m_shown)
-        return;
-    m_wasActive = false;
-    Platform::showPickerWindow(m_window);
+    if (m_shown)
+        Platform::showPickerWindow(m_window);
 }
 
 void PickerWindow::dismiss()
@@ -61,6 +59,32 @@ void PickerWindow::dismiss()
     Q_EMIT dismissed();
 }
 
+// A click outside, on the Dock, or Cmd+Tab never reaches the picker, but the
+// system counts it. A browser that comes to the front leaves the count alone.
+bool PickerWindow::userTookFocus() const
+{
+    const auto inputs = Platform::userInputCount();
+    return !inputs || inputs != m_seenInputs;
+}
+
+void PickerWindow::onFocusLost()
+{
+    const FocusLoss answer = userTookFocus() || !m_focusLossAnswer
+        ? FocusLoss::Dismiss
+        : m_focusLossAnswer();
+    switch (answer) {
+    case FocusLoss::Dismiss:
+        dismiss();
+        break;
+    case FocusLoss::Ignore:
+        break;
+    case FocusLoss::TakeBack:
+        // Later: the system is still handing the focus over.
+        QMetaObject::invokeMethod(this, &PickerWindow::restore, Qt::QueuedConnection);
+        break;
+    }
+}
+
 bool PickerWindow::eventFilter(QObject *watched, QEvent *event)
 {
     // Focus events can still arrive for a surface that is already gone.
@@ -68,11 +92,15 @@ bool PickerWindow::eventFilter(QObject *watched, QEvent *event)
         switch (event->type()) {
         case QEvent::WindowActivate:
             m_wasActive = true;
+            m_seenInputs = Platform::userInputCount();
+            break;
+        case QEvent::KeyPress:
+        case QEvent::MouseButtonPress:
+            m_seenInputs = Platform::userInputCount();
             break;
         case QEvent::WindowDeactivate:
-            if (m_wasActive
-                && !(m_keepOpenOnDeactivate && m_keepOpenOnDeactivate()))
-                dismiss();
+            if (std::exchange(m_wasActive, false))
+                onFocusLost();
             break;
         default:
             break;
