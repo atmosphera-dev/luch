@@ -1,5 +1,4 @@
 import QtQuick
-import XdgIcon
 import "decompose.js" as Decompose
 
 Item {
@@ -194,7 +193,7 @@ Item {
         Accessible.name: qsTr("Copy target")
         Accessible.onPressAction: footer.copyRequested()
 
-        XdgIcon {
+        IconResolver {
             id: copyIcon
 
             name: "edit-copy-symbolic"

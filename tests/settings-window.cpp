@@ -11,6 +11,9 @@ class SettingsWindowTest : public QObject
     {
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert(QStringLiteral("XDG_CONFIG_HOME"), configHome);
+        // macOS keeps configuration below the home directory instead.
+        env.insert(QStringLiteral("HOME"), configHome);
+        env.insert(QStringLiteral("CFFIXED_USER_HOME"), configHome);
         // The software renderer needs no GPU and logs the same frame line.
         env.insert(QStringLiteral("QT_QUICK_BACKEND"), QStringLiteral("software"));
         env.insert(QStringLiteral("QT_LOGGING_RULES"),

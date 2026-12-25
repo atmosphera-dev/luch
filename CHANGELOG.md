@@ -1,5 +1,76 @@
 # Changelog
 
+## [Unreleased]
+
+### Feature
+
+Luch builds as a native Apple Silicon app for macOS 14.4 and later, with the
+same picker, queue, URL history and bundled plugins as on Linux. It lists and
+opens the installed browsers, blurs what is behind the picker, receives links
+and HTML files from other apps, and can become the default browser with
+`--set-default` or in System Settings. The picker also appears above
+full-screen apps; for that, Luch has no Dock icon. `tools/package-macos.sh`
+makes a zip with Qt and all license notices. The app is signed ad hoc, not
+notarized, and has no network sandbox for plugins. Linux install paths are
+unchanged.
+
+`luch` takes several links or files at once and shows them in one picker.
+
+- feat: build a macOS app bundle (`958e58e`)
+- feat: discover and launch macOS browsers (`0749dc9`)
+- feat: show the picker on macOS (`715eca3`)
+- feat: receive links on macOS (`6b99616`)
+- build: package the macOS app (`932558c`)
+- feat: show the picker over full-screen apps (`f9e7242`)
+- fix: open links from one request in one picker (`e7e6ec7`)
+
+### Fix
+
+Settings: `luch --settings` opens again. A failed read or save no longer loses
+settings, unknown keys or changes made by another Luch process, and the tray
+says why a change was refused. An open picker follows changed settings, and a
+broken file turns logging and online plugins off. The details panel opens even
+if that cannot be saved.
+
+Opening links: a link goes only to the chosen browser and profile; wrappers and
+launcher scripts that Luch does not fully understand run as written. The picker
+stays responsive while a browser answers, and changing the selection meanwhile
+no longer opens the wrong link. An error stays with its link. A link or file
+that cannot be handed to the open picker gets its own, and a relative file path
+no longer opens another file.
+
+Display: the shown URL keeps encoded delimiters and IPv6 brackets. Sites under
+non-ASCII public suffixes are told apart. A hidden or changed desktop entry of
+the user no longer brings the system one back. A browser whose icon cannot be
+loaded shows its letter.
+
+- fix: package the settings window (`1e84a82`)
+- fix: never lose settings on a failed read or a concurrent write (`a4496f4`)
+- fix: keep settings changed by another Luch process (`1ef32a2`)
+- fix: show settings errors from the tray (`b6ab990`)
+- fix: apply current settings to links an open picker receives (`d269d2d`)
+- fix: fall back to safe settings when the file breaks under a running picker (`c4723bb`)
+- fix: open the details panel when settings cannot be saved (`917a814`)
+- fix: hand links only to the exact browser and profile (`fccabad`)
+- fix: trust only packaged browser programs (`4db4dd8`)
+- fix: run launcher scripts that pick a profile as written (`6e16eb1`)
+- fix: run launcher scripts that add options as written (`b456481`)
+- fix: treat Firefox's lowercase -p in a script as an option (`f353a1f`)
+- fix: keep each launch bound to its target and URL (`18930eb`)
+- fix: keep the picker responsive while a browser answers (`30b7a5c`)
+- fix: keep a launch error with its link (`3f888d2`)
+- fix: forward local files by absolute URI (`6a2f546`)
+- fix: confirm a forwarded link was sent (`f9ce9bc`)
+- fix: keep encoded delimiters and IPv6 brackets in the shown URL (`f3900b9`)
+- fix: compare public suffixes in one normalized form (`32687a3`)
+- fix: let user desktop entries mask system ones (`0d1163f`)
+- fix: show the letter when an icon cannot load (`4f8daad`)
+
+### Refactor
+
+- refactor: split shared and Linux sources (`4c40d64`)
+- refactor: resolve icons through one seam (`ef508b0`)
+
 ## [0.3.0] - 2026-12-17
 
 ### Feature

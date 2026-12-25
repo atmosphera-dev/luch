@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "settingtoggle.h"
+#include "test-config-home.h"
 
 #include <QAction>
 #include <QFile>
@@ -27,8 +28,7 @@ private Q_SLOTS:
     void init()
     {
         m_config = std::make_unique<QTemporaryDir>();
-        QVERIFY(m_config->isValid());
-        QVERIFY(qputenv("XDG_CONFIG_HOME", QFile::encodeName(m_config->path())));
+        QVERIFY(!testConfigHome(*m_config).isEmpty());
     }
 
     void checkMarkFollowsTheStoredValue()
@@ -57,6 +57,23 @@ private Q_SLOTS:
         QVERIFY(QFile::remove(Settings::settingsPath()));
         action.trigger();
         QVERIFY(action.isChecked());
+        QVERIFY(Settings().logPayload());
+    }
+
+    // Using one entry also updates one that another process changed.
+    void entriesShowWhatAnotherProcessStored()
+    {
+        Settings settings;
+        QAction panel;
+        QAction log;
+        bindSettingToggle(&panel, &settings, &Settings::showDissection,
+                          &Settings::setShowDissection, &Settings::showDissectionChanged);
+        bindSettingToggle(&log, &settings, &Settings::logPayload,
+                          &Settings::setLogPayload, &Settings::logPayloadChanged);
+        Settings().setLogPayload(true);
+        panel.trigger();
+        QVERIFY(panel.isChecked());
+        QVERIFY(log.isChecked());
         QVERIFY(Settings().logPayload());
     }
 

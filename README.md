@@ -2,10 +2,10 @@
 
 **Choose which browser opens each link.**
 
-Luch is a link router for Linux/Wayland. Set it as your `http`/`https`
-handler and links from other apps open a fast, centered picker above
-everything. Choose a browser or a profile you configured, and Luch sends the
-link there.
+Luch is a link router for Linux/Wayland and macOS. Set it as your
+`http`/`https` handler and links from other apps open a fast, centered picker
+above everything. Choose a browser or a profile you configured, and Luch sends
+the link there.
 
 Named after the Soviet Luch Satellite Data Relay Network: it intercepts
 a signal (a link click) and relays it to the right destination.
@@ -16,8 +16,7 @@ a signal (a link click) and relays it to the right destination.
 
 ## Features
 
-- Finds installed browsers from their desktop entries; profiles and custom
-  commands can be added.
+- Finds installed browsers; profiles and custom commands can be added.
 - Unwraps redirect links and strips tracking parameters locally with bundled
   Brave lists.
 - Keeps every version of the URL: footer, launch and copy use the one you
@@ -25,14 +24,19 @@ a signal (a link click) and relays it to the right destination.
 - Shows what each plugin did and how the URL is built.
 - Queues further links in the open picker instead of opening a second one.
 - Works with the keyboard or the mouse, and is annotated for assistive tools.
-- Passes focus to the receiving browser with Wayland activation tokens.
+- Passes focus to the receiving browser, on Linux with Wayland activation
+  tokens.
 - Keeps online plugins off until you enable them; both bundled plugins work
   offline.
 
 ## Requirements and status
 
-Wayland-only: the compositor must support `zwlr_layer_shell_v1`, as niri,
-mangowc and KDE Plasma do. X11 and stock GNOME are not supported.
+On Linux, Luch is Wayland-only: the compositor must support
+`zwlr_layer_shell_v1`, as niri, mangowc and KDE Plasma do. X11 and stock GNOME
+are not supported.
+
+On macOS, it needs Apple Silicon and macOS 14.4 or later; see [macOS](#macos).
+The other sections describe Linux where the two differ.
 
 There is no rules engine yet: `rules[]` in the config is reserved and ignored.
 No phishing detector is bundled.
@@ -70,14 +74,89 @@ luch --set-default
 Installing never changes your default handler. `--set-default` wraps
 `xdg-mime default luch.desktop x-scheme-handler/http x-scheme-handler/https`.
 
+## macOS
+
+### Build and package
+
+You need Xcode, CMake, Ninja and Qt 6.6 or later for macOS; tested with Xcode
+27.2 and Qt 6.12.1. Packaging also needs the `sbom` directory that comes with the
+official Qt builds, because its license records go into the app.
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DCMAKE_PREFIX_PATH="$HOME/Qt/6.12.1/macos"
+cmake --build build
+ctest --test-dir build --output-on-failure
+sh tools/package-macos.sh build dist
+```
+
+The last command writes `Luch-<version>-macos-arm64.zip` and its SHA-256 file
+to `dist`. The app in it contains Qt and both bundled plugins.
+
+### Install and first run
+
+1. Unzip the file and move `Luch.app` to the Applications folder.
+2. Open Luch. The app is signed ad hoc and not notarized, so macOS blocks a
+   downloaded copy the first time.
+3. If you trust the copy, open System Settings > Privacy & Security, scroll
+   down and click Open Anyway, then confirm with Open. Apple describes this in
+   [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+
+Opened without a link, Luch shows its settings window.
+
+### Make it the default browser
+
+Open System Settings > Desktop & Dock and choose Luch under "Default web
+browser". Or run:
+
+```sh
+/Applications/Luch.app/Contents/MacOS/Luch --set-default
+```
+
+macOS may ask you to confirm; the command waits up to five minutes for an
+answer and stops if you decline. It prints the resulting handlers and fails
+unless Luch handles both `http` and `https`. Luch never does this on its own.
+
+### Use
+
+Luch has no Dock icon and is not in the Cmd+Tab list. For the settings, open
+Luch from Finder or Spotlight, or run it with `--settings`.
+
+The options under [Usage](#usage) work with
+`/Applications/Luch.app/Contents/MacOS/Luch` in place of `luch`. To keep the
+settings icon in the menu bar, run it with `--daemon`. If macOS delivers a link
+to the running menu bar or settings process, that process starts a picker for
+it.
+
+The picker lists the apps that macOS reports for web links, or for HTML files.
+In `config.json`, the `exec` of a manual entry is either the full path of an
+`.app` or a command line, for example for a Firefox profile:
+`/Applications/Firefox.app/Contents/MacOS/firefox -P work %u`.
+`focus.followOnOpen` decides whether a chosen `.app` comes to the front. It has
+no effect on entries with a command line.
+
+| # | Files | Location |
+|---|---|---|
+| 1 | `config.json`, `settings.json` | `~/Library/Preferences/luch/` |
+| 2 | Your own plugins | `~/Library/Application Support/luch/plugins/` |
+
+### Limits
+
+- The signature is ad hoc: no Developer ID and no notarization.
+- There is no network sandbox for plugins. Offline plugins run on their own
+  worker, but macOS does not stop them from using the network. The bundled
+  plugins make no requests.
+- Apple Silicon only.
+
 ## Usage
 
 ```sh
-luch <url|html-file>   # show the picker for a URL or local HTML file
-luch --inspect <url>   # print plugin roster + payload as JSON (no GUI)
-luch --daemon          # tray icon with the settings toggles
-luch --settings        # open the settings window (no daemon needed)
-luch --set-default     # register as the http/https handler
+luch <url|html-file>...   # show the picker for URLs or local HTML files
+luch --inspect <url>      # print plugin roster + payload as JSON (no GUI)
+luch --daemon             # tray icon with the settings toggles
+luch --settings           # open the settings window (no daemon needed)
+luch --set-default        # register as the http/https handler
 luch --version
 ```
 
@@ -211,6 +290,9 @@ browser that was only slow to answer can then open it twice, but the link is
 not lost.
 
 Set `focus.followOnOpen` to `false` to always run the command, without a token.
+
+On macOS there is no such hand-over: Luch opens the app or runs the command you
+picked.
 
 ## Plugins and settings
 

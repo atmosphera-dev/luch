@@ -1,0 +1,167 @@
+#include "singleinstance.h"
+
+#include "platform.h"
+#include "target.h"
+
+#include <QDeadlineTimer>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QLockFile>
+#include <QStandardPaths>
+
+#include <utility>
+
+namespace Luch {
+
+namespace {
+// Claiming and leaving take one connection attempt at most, and the lock of a
+// process that died is taken over at once.
+constexpr int kLockWaitMs = 5000;
+
+QString socketPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
+        + QStringLiteral("/luch.sock");
+}
+
+// Held while the socket changes hands.
+QString lockPath()
+{
+    return socketPath() + QStringLiteral(".lock");
+}
+
+// The socket carries one target per line. A link can hold line breaks of its
+// own, which QUrl reads as these codes.
+QByteArray socketLine(QString argument)
+{
+    argument.replace(QLatin1Char('\n'), QLatin1String("%0A"));
+    argument.replace(QLatin1Char('\r'), QLatin1String("%0D"));
+    return argument.toUtf8() + '\n';
+}
+
+// What the owner sends back for each line, once the link has a place there.
+const QByteArray kReceived = QByteArrayLiteral("received\n");
+
+enum class Handoff {
+    Received,
+    Closed,    // the owner went away and did not take the link
+    Unanswered // the owner is there but does not react
+};
+
+// The limit is for the whole exchange, so a hung owner cannot hold this process.
+Handoff handOver(QLocalSocket &owner, const QByteArray &line, int limitMs)
+{
+    const QDeadlineTimer limit(limitMs);
+    const auto failed = [&owner] {
+        return owner.state() == QLocalSocket::UnconnectedState ? Handoff::Closed
+                                                               : Handoff::Unanswered;
+    };
+    owner.write(line);
+    while (owner.bytesToWrite() > 0) {
+        if (!owner.waitForBytesWritten(int(limit.remainingTime())))
+            return failed();
+    }
+    while (!owner.canReadLine()) {
+        if (!owner.waitForReadyRead(int(limit.remainingTime())))
+            return failed();
+    }
+    return owner.readLine() == kReceived ? Handoff::Received : Handoff::Unanswered;
+}
+} // namespace
+
+SingleInstance::SingleInstance(QObject *parent)
+    : QObject(parent)
+{
+}
+
+SingleInstance::~SingleInstance()
+{
+    leave();
+}
+
+void SingleInstance::leave()
+{
+    if (!m_server)
+        return;
+    // Closing removes the socket by name. Without the lock that could be the
+    // one of the next owner.
+    QLockFile lock(lockPath());
+    lock.tryLock(kLockWaitMs);
+    m_server->close();
+    // Closes the connections too, which tells their senders.
+    delete std::exchange(m_server, nullptr);
+}
+
+bool SingleInstance::tryClaim(const Target &target, int answerLimitMs)
+{
+    const QString argument = target.forwardingArgument();
+    switch (Platform::tryClaimSingleInstance(this, argument)) {
+    case Platform::InstanceClaim::Claimed:
+        return true;
+    case Platform::InstanceClaim::Forwarded:
+        return false;
+    case Platform::InstanceClaim::Unavailable:
+        break;
+    }
+
+    // No session bus: use a local socket.
+    for (;;) {
+        QLocalSocket owner;
+        if (claimSocket(owner))
+            return true;
+        switch (handOver(owner, socketLine(argument), answerLimitMs)) {
+        case Handoff::Received:
+            return false;
+        case Handoff::Closed:
+            continue; // its place is free, or already has the next owner
+        case Handoff::Unanswered:
+            // Without its line break the owner ignores what did arrive.
+            owner.abort();
+            return true;
+        }
+    }
+}
+
+// Connects to the owner, or becomes it, in one step for all processes: a socket
+// that nobody answers on while we hold the lock was left behind.
+bool SingleInstance::claimSocket(QLocalSocket &owner)
+{
+    QLockFile lock(lockPath());
+    const bool locked = lock.tryLock(kLockWaitMs);
+    owner.connectToServer(socketPath());
+    if (owner.waitForConnected(1000))
+        return false;
+    if (locked)
+        QLocalServer::removeServer(socketPath());
+    listenOnSocket(); // if not, run standalone rather than drop the target
+    return true;
+}
+
+void SingleInstance::listenOnSocket()
+{
+    m_server = new QLocalServer(this);
+    if (!m_server->listen(socketPath())) {
+        delete m_server;
+        m_server = nullptr;
+        return;
+    }
+
+    connect(m_server, &QLocalServer::newConnection, this, [this] {
+        while (QLocalSocket *client = m_server->nextPendingConnection()) {
+            connect(client, &QLocalSocket::readyRead, this, [this, client] {
+                while (client->canReadLine()) {
+                    const QString line =
+                        QString::fromUtf8(client->readLine().chopped(1));
+                    if (!line.isEmpty())
+                        Q_EMIT targetArrived(line);
+                    client->write(kReceived);
+                }
+                client->flush();
+            });
+            connect(client, &QLocalSocket::disconnected, client,
+                    &QLocalSocket::deleteLater);
+        }
+    });
+}
+
+} // namespace Luch

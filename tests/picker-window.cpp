@@ -1,4 +1,5 @@
 #include "pickerwindow.h"
+#include "platform.h"
 
 #include <QGuiApplication>
 #include <QQuickWindow>
@@ -76,6 +77,23 @@ private Q_SLOTS:
         QCOMPARE(dismissed.size(), 1);
         picker.show();
         QVERIFY(window.isVisible());
+    }
+
+    void userInputIsUnknownWithoutADesktop()
+    {
+        QVERIFY(!Platform::watchDesktop([](DesktopEvent) {}));
+    }
+
+    void restoringAHiddenPickerDoesNothing()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.restore();
+        QVERIFY(!window.isVisible());
+        picker.show();
+        picker.hide();
+        picker.restore();
+        QVERIFY(!window.isVisible());
     }
 };
 

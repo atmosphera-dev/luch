@@ -1,6 +1,7 @@
 #include "atomicjson.h"
 #include "config.h"
 #include "settings.h"
+#include "test-config-home.h"
 
 #include <QDir>
 #include <QFile>
@@ -68,12 +69,13 @@ private Q_SLOTS:
     void init()
     {
         QVERIFY(m_root.isValid());
-        m_configHome = m_root.filePath(
+        const QString home = m_root.filePath(
             QStringLiteral("%1-%2").arg(
                 QString::fromLatin1(QTest::currentTestFunction()),
                 QString::fromLatin1(QTest::currentDataTag())));
-        QVERIFY(QDir().mkpath(m_configHome));
-        QVERIFY(qputenv("XDG_CONFIG_HOME", QFile::encodeName(m_configHome)));
+        QVERIFY(QDir().mkpath(home));
+        m_configHome = testConfigHome(home);
+        QVERIFY(!m_configHome.isEmpty());
     }
 
     void missingFileGivesDefaultsAndSaveStoresThem()
@@ -275,6 +277,19 @@ private Q_SLOTS:
         second.setShowDissection(false);
         first.setShowDissection(true);
         QVERIFY(storedDissection());
+    }
+
+    void aChangeTakesOverPluginEntriesFromDisk()
+    {
+        writeFile(Settings::settingsPath(), R"({"plugins":{"p":{"enabled":true}}})");
+        Settings settings;
+        writeFile(Settings::settingsPath(),
+                  R"({"plugins":{"p":{"enabled":false,"custom":5}}})");
+        settings.setMaxHops(3);
+        const QVariantMap plugins{{QStringLiteral("p"),
+            QVariantMap{{QStringLiteral("enabled"), false}, {QStringLiteral("custom"), 5}}}};
+        QCOMPARE(settings.pluginConfigs(), plugins);
+        QCOMPARE(Settings().pluginConfigs(), plugins);
     }
 
     void lockedFileRejectsTheChange()

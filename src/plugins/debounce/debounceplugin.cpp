@@ -1,24 +1,15 @@
 #include "debounceplugin.h"
 
-#include <QDir>
-#include <QStandardPaths>
+#include "listsdir.h"
+
+#include <QDebug>
 #include <QUrl>
 
 void DebouncePlugin::init(const QVariantMap &userConfig)
 {
     Q_UNUSED(userConfig); // no plugin-specific settings yet
 
-    // Lists dir: $LUCH_LISTS_DIR → ~/.config/luch/lists/ → installed.
-    QString dir = qEnvironmentVariable("LUCH_LISTS_DIR");
-    if (dir.isEmpty()) {
-        const QString userDir =
-            QStandardPaths::writableLocation(
-                QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/luch/lists");
-        dir = QDir(userDir).exists()
-                  ? userDir
-                  : QStringLiteral(LUCH_INSTALLED_LISTS_DIR);
-    }
+    const QString dir = Luch::listsDir();
     if (!m_cleaner.loadLists(dir))
         qWarning() << "debounce: some lists failed to load from" << dir;
 }

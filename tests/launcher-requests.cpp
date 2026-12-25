@@ -1,15 +1,15 @@
+#include "focustoken.h"
 #include "launcher.h"
+#include "openrequests.h"
 #include "pickersession.h"
 #include "queue.h"
-#include "xdgactivation.h"
+#include "recording-backend.h"
+#include "transport.h"
 
 #include <QClipboard>
 #include <QDir>
-#include <QFile>
 #include <QGuiApplication>
-#include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTimer>
 #include <QWindow>
 #include <QtTest>
@@ -19,7 +19,7 @@
 
 using namespace Luch;
 
-class FakeActivation : public XdgActivationTokenRequester
+class FakeActivation : public FocusTokenRequester
 {
 public:
     QList<quint64> requested;
@@ -40,18 +40,19 @@ public:
     void completeLast(const char *token) { complete(requested.last(), token); }
 };
 
-class RecordingLauncher : public Launcher
+// The launcher between a running browser and a platform that both only record.
+class RecordingLauncher : public RecordingBackend, public Launcher
 {
 public:
-    struct Delivery {
-        LaunchRequest request;
-        QString token;
-    };
     QList<Delivery> transports;
-    QList<Delivery> commands;
     DeliveryCallback held; // every reply is held until answer()
     bool transportAccepts = true;
-    bool commandStarts = true;
+
+    RecordingLauncher()
+        : Launcher(static_cast<RecordingBackend &>(*this),
+                   std::make_unique<RecordingTransport>(*this))
+    {
+    }
 
     void answer()
     {
@@ -60,19 +61,25 @@ public:
         done(transportAccepts); // may delete us
     }
 
-protected:
-    void tryTransports(const LaunchRequest &request, const QString &token,
-                       DeliveryCallback done) override
+private:
+    class RecordingTransport : public Transport
     {
-        QVERIFY(!held); // one at a time
-        transports.append({request, token});
-        held = std::move(done);
-    }
-    bool startCli(const LaunchRequest &request, const QString &token) override
-    {
-        commands.append({request, token});
-        return commandStarts;
-    }
+    public:
+        explicit RecordingTransport(RecordingLauncher &launcher)
+            : m_launcher(launcher)
+        {
+        }
+        void open(const LaunchRequest &request, const QString &token,
+                  DeliveryCallback done) override
+        {
+            QVERIFY(!m_launcher.held); // one at a time
+            m_launcher.transports.append({request, token});
+            m_launcher.held = std::move(done);
+        }
+
+    private:
+        RecordingLauncher &m_launcher;
+    };
 };
 
 // The queue, launcher and session wired as main.cpp wires them. The picker is
@@ -85,6 +92,7 @@ struct Picker
     RecordingLauncher launcher;
     PickerSession session{&queue, &launcher};
     QStringList log;
+    QStringList restored; // the current target each time
 
     explicit Picker(const QStringList &urls)
     {
@@ -100,6 +108,9 @@ struct Picker
         });
         QObject::connect(&session, &PickerSession::hideRequested, &launcher,
                          [this] { log << QStringLiteral("hide"); });
+        QObject::connect(&session, &PickerSession::restoreRequested, &launcher, [this] {
+            restored << queue.currentRaw();
+        });
         QObject::connect(&session, &PickerSession::finished, &launcher, [this](int code) {
             log << QStringLiteral("finished %1").arg(code);
         });
@@ -140,12 +151,12 @@ private Q_SLOTS:
     void laterChoicesCannotChangeAnAcceptedLaunch()
     {
         Picker picker({"a", "b"});
-        picker.launcher.setShellIntegrationRestore(true, QStringLiteral("original"));
+        picker.launcher.environmentMark = QStringLiteral("original");
         picker.launcher.setPresentedUrl(QStringLiteral("a-selected"));
         QVERIFY(picker.launcher.launch(QStringLiteral("browser --private %u"),
                                        QStringLiteral("org.example.Browser"), true));
         picker.launcher.setPresentedUrl(QStringLiteral("a-later"));
-        picker.launcher.setShellIntegrationRestore(false, {});
+        picker.launcher.environmentMark = QStringLiteral("later");
         picker.queue.moveCursor(1);
         picker.activation.completeLast("token");
 
@@ -157,8 +168,7 @@ private Q_SLOTS:
         QCOMPARE(delivery.request.arguments,
                  (QStringList{QStringLiteral("--private"), QStringLiteral("a-selected")}));
         QCOMPARE(delivery.request.workingDirectory, QDir::currentPath());
-        QCOMPARE(delivery.request.environment.value(
-                     QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION")),
+        QCOMPARE(delivery.request.environment.value(QStringLiteral("LUCH_TEST_MARK")),
                  QStringLiteral("original"));
         QCOMPARE(delivery.request.desktopId, QStringLiteral("org.example.Browser"));
         QVERIFY(delivery.request.dbusActivatable);
@@ -505,17 +515,14 @@ private Q_SLOTS:
 
     void copyKeepsTheOutstandingLaunch()
     {
-        // Hides wl-copy, so the test never starts a clipboard daemon.
-        const QByteArray path = qgetenv("PATH");
-        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
-        qputenv("PATH", "/nonexistent");
-
         Picker picker({"a", "b"});
         QVERIFY(picker.launch());
         picker.queue.moveCursor(1);
         picker.launcher.copyToClipboard(QStringLiteral("https://b.example/?x=%26"));
         QCOMPARE(QGuiApplication::clipboard()->text(),
                  QStringLiteral("https://b.example/?x=%26"));
+        QCOMPARE(picker.launcher.clipboards,
+                 QStringList{QStringLiteral("https://b.example/?x=%26")});
         QCOMPARE(picker.queue.currentRaw(), QStringLiteral("a"));
         picker.complete("a");
         QCOMPARE(picker.queue.count(), 0);
@@ -542,56 +549,177 @@ private Q_SLOTS:
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
     }
 
-    // The real command path: a script reports what it was started with.
-    void commandReceivesTheCapturedRequest()
+    // An application gets the exact selected URL and nothing else, and no
+    // running browser is asked first.
+    void applicationGetsTheExactUrl_data()
     {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        const QString captured = dir.filePath(QStringLiteral("captured"));
-        QFile script(dir.filePath(QStringLiteral("browser")));
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("printf '%s\\n' \"$PWD\" \"$XDG_ACTIVATION_TOKEN\""
-                     " \"$QT_WAYLAND_SHELL_INTEGRATION\" \"$@\" > \"$0.part\"\n"
-                     "mv \"$0.part\" \"${0%/*}/captured\"\n");
-        script.close();
-
-        const QString previousDirectory = QDir::currentPath();
-        const auto restore = qScopeGuard([&] { QDir::setCurrent(previousDirectory); });
-        FakeActivation activation;
-        QWindow window;
-        Launcher launcher;
-        launcher.setActivationSource(&activation, &window);
-        launcher.setShellIntegrationRestore(true, QStringLiteral("original"));
-        Target target;
-        target.raw = QStringLiteral("https://a.example/?q=%20&x=1");
-        launcher.setTarget(target, 1);
-        QSignalSpy launched(&launcher, &Launcher::launched);
-        QVERIFY(QDir::setCurrent(dir.path()));
-        const QString intended = QDir::currentPath();
-        QVERIFY(launcher.launch(
-            QStringLiteral("sh \"%1\" --flag %u").arg(script.fileName())));
-        QVERIFY(QDir::setCurrent(QDir::rootPath()));
-        activation.completeLast("the-token");
-        QTRY_COMPARE(launched.size(), 1);
-        QTRY_VERIFY(QFile::exists(captured));
-        QFile result(captured);
-        QVERIFY(result.open(QIODevice::ReadOnly));
-        QCOMPARE(QString::fromUtf8(result.readAll()).split(QLatin1Char('\n')),
-                 (QStringList{intended, "the-token", "original", "--flag", target.raw, ""}));
+        QTest::addColumn<bool>("file");
+        QTest::newRow("web link") << false;
+        QTest::newRow("local file") << true;
     }
 
-    void missingProgramIsReported()
+    void applicationGetsTheExactUrl()
     {
-        Launcher launcher;
+        QFETCH(bool, file);
+        const QString path = QStringLiteral("/Applications/Browser %u.app");
+        RecordingLauncher launcher;
+        launcher.applicationPath = path;
         Target target;
-        target.raw = QStringLiteral("a");
-        launcher.setTarget(target, 5);
-        QSignalSpy failed(&launcher, &Launcher::launchFailed);
-        QVERIFY(launcher.launch(QStringLiteral("/nonexistent/browser %u")));
+        target.raw = target.urlForm = QStringLiteral("https://example.test/");
+        QString expected = QStringLiteral("https://example.test/search?q=a%23b#details");
+        if (file) {
+            target.kind = Target::HtmlFile;
+            target.path = target.raw = QStringLiteral("/some folder/report #%.html");
+            target.urlForm = expected =
+                QStringLiteral("file:///some%20folder/report%20%23%25.html");
+        } else {
+            launcher.setPresentedUrl(expected);
+        }
+        launcher.setTarget(target, 1);
+        FakeActivation activation;
+        QWindow window;
+        if (file)
+            launcher.setActivationSource(&activation, &window);
+        QVERIFY(launcher.launch(path));
+        if (file)
+            activation.completeLast("");
+        QCOMPARE(launcher.applications.size(), 1);
+        QCOMPARE(launcher.applications.first().program, path);
+        QCOMPARE(launcher.applications.first().arguments, QStringList{expected});
+        QCOMPARE(launcher.applications.first().selectedUrl, expected);
+        // The browser comes to the front only if focus follows the link.
+        QCOMPARE(launcher.applications.first().activate, file);
+        QVERIFY(launcher.transports.isEmpty());
+        QVERIFY(launcher.commands.isEmpty());
+        QVERIFY(launcher.isBusy());
+    }
+
+    void applicationAnswerCompletesItsOwnTarget()
+    {
+        Picker picker({"a", "b", "c"});
+        picker.launcher.applicationPath = QStringLiteral("/Browser.app");
+        QSignalSpy launched(&picker.launcher, &Launcher::launched);
+        QSignalSpy failed(&picker.launcher, &Launcher::launchFailed);
+        QVERIFY(picker.launch("/Browser.app"));
+        picker.activation.completeLast("");
+        QVERIFY(!picker.launch("/Browser.app")); // a repeat on the same target
+        picker.queue.moveCursor(1);
+        QVERIFY(picker.launch("/Browser.app"));
+        picker.queue.moveCursor(1);
+        QCOMPARE(picker.launcher.applications.size(), 1); // b waits for a
+        QCOMPARE(launched.size(), 0);
+
+        picker.launcher.answerApplication(true);
+        QCOMPARE(launched.size(), 1);
+        QCOMPARE(launched.first().first().toULongLong(), 1ull);
+        QCOMPARE(picker.queue.currentRaw(), QStringLiteral("c"));
+        QCOMPARE(picker.restored, QStringList{"c"});
+
+        Picker::step();
+        picker.activation.completeLast("");
+        QCOMPARE(picker.launcher.applications.last().selectedUrl, QStringLiteral("b"));
+        picker.launcher.answerApplication(false, QStringLiteral("not opened"));
         QCOMPARE(failed.size(), 1);
-        QCOMPARE(failed.first().at(0).toULongLong(), 5ull);
-        QCOMPARE(failed.first().at(1).toString(),
-                 QStringLiteral("Failed to start /nonexistent/browser"));
+        QCOMPARE(failed.first().at(0).toULongLong(), 2ull);
+        QCOMPARE(failed.first().at(1).toString(), QStringLiteral("not opened"));
+        // b stays, with its error, and the picker comes back for it.
+        QCOMPARE(picker.queue.count(), 2);
+        QCOMPARE(picker.restored, (QStringList{"c", "c"}));
+        QCOMPARE(picker.log, QStringList{"show a"});
+    }
+
+    void anotherProgramMayTakeTheFocusOnlyOnceItWasStarted()
+    {
+        Picker picker({"a", "b"});
+        QVERIFY(!picker.launch(""));
+        QVERIFY(picker.restored.isEmpty());
+        picker.launcher.transportAccepts = false;
+        picker.launcher.commandStarts = false;
+        QVERIFY(picker.launch());
+        picker.complete("token");
+        Picker::step();
+        QVERIFY(picker.restored.isEmpty());
+        picker.launcher.commandStarts = true;
+        QVERIFY(picker.launch());
+        picker.complete("token");
+        QCOMPARE(picker.restored, QStringList{"b"});
+    }
+
+    void applicationAnswerAfterTheLauncherIsGoneIsIgnored()
+    {
+        RecordingBackend backend;
+        backend.applicationPath = QStringLiteral("/Browser.app");
+        {
+            Launcher launcher(backend);
+            launcher.setTarget(Target(), 1);
+            QVERIFY(launcher.launch(backend.applicationPath));
+        }
+        backend.answerApplication(true);
+    }
+
+    // What to do when something other than the user takes the focus.
+    void oneLinkIsGivenUpWhenAnotherAppTakesTheFocus()
+    {
+        Picker picker({"a"});
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss);
+    }
+
+    void waitingLinksAreKeptWhenAnotherAppTakesTheFocus()
+    {
+        Picker picker({"a", "b"});
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+        QVERIFY(picker.queue.removeCurrent()); // dismissed, not opened
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss);
+        picker.forward(QStringLiteral("c"));
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+    }
+
+    void focusIsTakenBackForLinksLeftAfterALaunch()
+    {
+        Picker picker({"a", "b", "c"});
+        picker.launcher.applicationPath = QStringLiteral("/Browser.app");
+        QVERIFY(picker.launch("/Browser.app"));
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+        picker.activation.completeLast("");
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+        picker.launcher.answerApplication(false, QStringLiteral("not opened"));
+        Picker::step();
+        // Even an open that failed may have brought the browser to the front.
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack);
+
+        QVERIFY(picker.launch("/Browser.app"));
+        picker.activation.completeLast("");
+        picker.launcher.answerApplication(true);
+        // The browser may come to the front before the launcher has settled.
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack);
+        Picker::step();
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack);
+        QVERIFY(picker.queue.removeCurrent());
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::TakeBack); // c is left
+    }
+
+    // The system's own links and forwarded ones come through one buffer.
+    void linkFromTheSystemReopensADrainingPicker()
+    {
+        Picker picker({"a"});
+        picker.launcher.applicationPath = QStringLiteral("/Browser.app");
+        OpenRequests requests;
+        connect(&requests, &OpenRequests::targetArrived, this,
+                [&picker](const QString &url) { picker.forward(url); });
+        requests.beginDelivery();
+        QVERIFY(picker.launch("/Browser.app"));
+        picker.activation.completeLast("");
+        picker.session.dismiss();
+        QCOMPARE(picker.log, (QStringList{"show a", "hide"}));
+
+        requests.submit(QStringLiteral("b"));
+        QCOMPARE(picker.log, (QStringList{"show a", "hide", "show b"}));
+        picker.launcher.answerApplication(true);
+        Picker::step();
+        QCOMPARE(picker.queue.currentRaw(), QStringLiteral("b"));
+        QCOMPARE(picker.restored, QStringList{"b"});
+        picker.session.dismiss();
+        QCOMPARE(picker.log, (QStringList{"show a", "hide", "show b", "hide", "finished 0"}));
     }
 };
 

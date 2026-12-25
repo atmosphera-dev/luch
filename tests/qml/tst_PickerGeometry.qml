@@ -27,11 +27,15 @@ TestCase {
     property QtObject settings: QtObject {
         property bool showDissection: false
         property string errorString: ""
+        // Set to a bool to act like settings that cannot be saved.
+        property var stuckAt: undefined
+        onShowDissectionChanged: showDissection = stuckAt ?? showDissection
     }
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
         property var appliedRects: []
         function setBlurRects(rects) { appliedRects = rects }
+        function setSilhouette(points) {}
     }
     property QtObject launcher: QtObject {
         property string presented: ""
@@ -231,6 +235,12 @@ TestCase {
         }
     }
 
+    function select(identity) {
+        queue.currentIdentity = identity
+        queue.currentChanged()
+        queue.payloadChanged()
+    }
+
     function test_red_verdict_opens_each_target_until_dismissed() {
         const original = queue.currentPayload
         const originalIdentity = queue.currentIdentity
@@ -258,6 +268,62 @@ TestCase {
             queue.currentPayload = original
             queue.currentChanged()
             queue.payloadChanged()
+        }
+    }
+
+    function test_panel_toggles_when_settings_cannot_be_saved_data() {
+        return [{ tag: "saved closed", saved: false }, { tag: "saved open", saved: true }]
+    }
+
+    function test_panel_toggles_when_settings_cannot_be_saved(data) {
+        const original = queue.currentPayload
+        settings.showDissection = data.saved
+        settings.stuckAt = data.saved
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const handle = findChild(picker.contentItem, "anatomy-handle")
+            verify(handle)
+            compare(picker.anatomyExpanded, data.saved)
+            for (const expected of [!data.saved, data.saved, !data.saved]) {
+                mouseClick(handle, handle.width / 2, handle.height / 2)
+                compare(picker.anatomyExpanded, expected)
+                compare(settings.showDissection, data.saved, "The saved value stays")
+            }
+
+            if (picker.anatomyExpanded)
+                mouseClick(handle, handle.width / 2, handle.height / 2)
+            compare(picker.anatomyExpanded, false)
+            queue.currentPayload = { original: original.original, detected: [{ verdict: "phishing" }] }
+            select("2")
+            compare(picker.anatomyExpanded, true, "A dangerous link opens the panel")
+            mouseClick(handle, handle.width / 2, handle.height / 2)
+            compare(picker.anatomyExpanded, false)
+        } finally {
+            settings.stuckAt = undefined
+            settings.showDissection = false
+            queue.currentPayload = original
+            select("1")
+        }
+    }
+
+    function test_panel_follows_saved_settings_after_a_failed_save() {
+        settings.stuckAt = false
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            picker.toggleAnatomy()
+            compare(picker.anatomyExpanded, true)
+            compare(settings.showDissection, false, "Not saved")
+
+            settings.stuckAt = undefined
+            settings.showDissection = true // saved from the tray
+            compare(picker.anatomyExpanded, true)
+            settings.showDissection = false
+            compare(picker.anatomyExpanded, false)
+        } finally {
+            settings.stuckAt = undefined
+            settings.showDissection = false
         }
     }
 

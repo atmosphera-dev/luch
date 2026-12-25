@@ -52,7 +52,7 @@ Item {
             border.width: tile.metrics.px(1)
             border.color: "#33f2f4f6"
 
-            XdgIconLoader {
+            BrowserIcon {
                 metrics: tile.metrics
                 anchors.fill: parent
                 anchors.margins: tile.metrics.px(7)

@@ -13,6 +13,10 @@ TestCase {
             property bool showDissection: false
             property bool logPayload: false
             property string errorString: ""
+            // Acts like settings that cannot be saved.
+            property bool refuses: false
+            onShowDissectionChanged: if (refuses) showDissection = false
+            onLogPayloadChanged: if (refuses) logPayload = false
         }
     }
     Component { id: windowComponent; UI.SettingsWindow {} }
@@ -42,6 +46,29 @@ TestCase {
         mouseClick(control)
         compare(store[row.setting], false)
         compare(control.on, false)
+    }
+
+    function test_refused_change_is_not_shown_data() {
+        return test_switch_writes_its_own_setting_data()
+    }
+
+    function test_refused_change_is_not_shown(row) {
+        const store = createTemporaryObject(storeComponent, fixture, { refuses: true })
+        const window = createTemporaryObject(windowComponent, fixture, { settings: store })
+        verify(window)
+        const control = findChild(window.contentItem, row.control)
+        verify(control)
+        const first = findChild(window.contentItem, "showDissectionSwitch")
+        const last = findChild(window.contentItem, "logPayloadSwitch")
+        tryVerify(() => last.mapToItem(null, 0, 0).y
+            >= first.mapToItem(null, 0, first.height).y)
+        mouseClick(control)
+        compare(store[row.setting], false)
+        compare(control.on, false)
+        // The switch still follows the setting afterwards.
+        store.refuses = false
+        mouseClick(control)
+        compare(control.on, true)
     }
 
     function test_error_appears_below_the_switches() {

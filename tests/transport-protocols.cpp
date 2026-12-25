@@ -3,6 +3,8 @@
 #include "launcher.h"
 #include "pickersession.h"
 #include "queue.h"
+#include "recording-backend.h"
+#include "transport_linux.h"
 #include "xdgactivation.h"
 
 #include <QDBusConnection>
@@ -265,11 +267,15 @@ private:
 };
 
 // The production routing and transports. Commands are recorded, not started.
-class TransportLauncher : public Launcher
+class TransportLauncher : public RecordingBackend, public Launcher
 {
 public:
-    using Launcher::tryTransports;
-    QList<LaunchRequest> commands;
+    TransportLauncher()
+        : TransportLauncher(new LinuxTransport)
+    {
+    }
+
+    LinuxTransport &transport; // the launcher owns it
 
     // Runs only the transports, and tells what they reported.
     QString outcome(const LaunchRequest &request, const QString &token)
@@ -280,7 +286,7 @@ public:
             QThread *thread = nullptr;
         };
         const auto report = std::make_shared<Report>();
-        tryTransports(request, token, [report](bool taken) {
+        transport.open(request, token, [report](bool taken) {
             ++report->calls;
             report->accepted = taken;
             report->thread = QThread::currentThread();
@@ -295,11 +301,12 @@ public:
         return report->accepted ? accepted : declined;
     }
 
-protected:
-    bool startCli(const LaunchRequest &request, const QString &) override
+private:
+    explicit TransportLauncher(LinuxTransport *owned)
+        : Launcher(static_cast<RecordingBackend &>(*this),
+                   std::unique_ptr<Transport>(owned))
+        , transport(*owned)
     {
-        commands.append(request);
-        return true;
     }
 };
 
@@ -326,7 +333,7 @@ struct LivePicker
 
     LivePicker(const TrustedLayout &layout, const QStringList &urls)
     {
-        launcher.setTrustedLayout(layout);
+        launcher.transport.setTrustedLayout(layout);
         launcher.setActivationSource(&requester, &window);
         window.onKey = [this](QKeyEvent *event) {
             const bool shift = event->modifiers() == Qt::ShiftModifier;
@@ -480,7 +487,7 @@ private Q_SLOTS:
         m_dir = std::make_unique<QTemporaryDir>();
         QVERIFY(m_dir->isValid());
         m_root = QDir(m_dir->path()).canonicalPath();
-        m_launcher.setTrustedLayout(layout());
+        m_launcher.transport.setTrustedLayout(layout());
         QVERIFY(QDir().mkpath(path("usr/bin")));
         for (const char *name : {"chromium", "brave", "firefox"}) {
             QFile program(path(QStringLiteral("usr/bin/") + QLatin1String(name)));
@@ -609,7 +616,7 @@ private Q_SLOTS:
         XdgActivationTokenRequester requester; // offscreen: fails at once, no token
         QWindow window;
         TransportLauncher launcher;
-        launcher.setTrustedLayout(layout());
+        launcher.transport.setTrustedLayout(layout());
         launcher.setActivationSource(&requester, &window);
         Target target;
         target.raw = url;
@@ -619,8 +626,8 @@ private Q_SLOTS:
         QCOMPARE(launched.size(), 0);
         QTRY_COMPARE(launched.size(), 1);
         QCOMPARE(launcher.commands.size(), 1);
-        QCOMPARE(launcher.commands.first().program, QStringLiteral("chromium"));
-        QCOMPARE(launcher.commands.first().arguments, (QStringList{"--incognito", url}));
+        QCOMPARE(launcher.commands.first().request.program, QStringLiteral("chromium"));
+        QCOMPARE(launcher.commands.first().request.arguments, (QStringList{"--incognito", url}));
         QCOMPARE(peer.stop().size(), 1);
     }
 
@@ -817,7 +824,7 @@ private Q_SLOTS:
         QVERIFY(peer.ready);
         QVERIFY(browser.ready);
         LivePicker picker(layout(), {"https://a.example/", "https://b.example/"});
-        picker.launcher.setChromiumReplyTimeout(30000);
+        picker.launcher.transport.setChromiumReplyTimeout(30000);
         const auto launch = [&] {
             return chromium ? picker.launch("chromium %u")
                             : picker.launch("example-browser %u", application);
@@ -867,7 +874,7 @@ private Q_SLOTS:
         peer.answer(QStringLiteral("no reply"));
         QTRY_COMPARE(picker.log, (QStringList{"show", "hide", "finished 0"}));
         QCOMPARE(picker.launcher.commands.size(), 1);
-        QCOMPARE(picker.launcher.commands.first().arguments, QStringList{url});
+        QCOMPARE(picker.launcher.commands.first().request.arguments, QStringList{url});
         QCOMPARE(peer.calls.size(), 1);
     }
 
@@ -925,7 +932,7 @@ private Q_SLOTS:
         launch.dbusActivatable = true;
         int dropped = 0;
         auto launcher = std::make_unique<TransportLauncher>();
-        launcher->tryTransports(launch, {}, [&dropped](bool) { ++dropped; });
+        launcher->transport.open(launch, {}, [&dropped](bool) { ++dropped; });
         QTRY_COMPARE(peer.calls.size(), 1);
         if (openRefused) {
             peer.answer(QStringLiteral("refuse"));
@@ -938,7 +945,7 @@ private Q_SLOTS:
         // Replies arrive in order, so this one shows the late one has passed.
         int delivered = 0;
         TransportLauncher next;
-        next.tryTransports(launch, {}, [&delivered](bool) { ++delivered; });
+        next.transport.open(launch, {}, [&delivered](bool) { ++delivered; });
         QTRY_COMPARE(peer.calls.size(), held + 1);
         peer.answer(QStringLiteral("accept"));
         QTRY_COMPARE(delivered, 1);
@@ -951,9 +958,9 @@ private Q_SLOTS:
         QVERIFY(browser.ready);
         int reports = 0;
         auto launcher = std::make_unique<TransportLauncher>();
-        launcher->setTrustedLayout(layout());
-        launcher->setChromiumReplyTimeout(100);
-        launcher->tryTransports(request("chromium %u"), {}, [&reports](bool) { ++reports; });
+        launcher->transport.setTrustedLayout(layout());
+        launcher->transport.setChromiumReplyTimeout(100);
+        launcher->transport.open(request("chromium %u"), {}, [&reports](bool) { ++reports; });
         QTRY_COMPARE(int(browser.received), 1);
         launcher.reset();
         QCoreApplication::processEvents();
@@ -978,7 +985,7 @@ private Q_SLOTS:
         XdgActivationTokenRequester requester;
         QWindow window;
         const QPointer<TransportLauncher> launcher(new TransportLauncher);
-        launcher->setTrustedLayout(layout());
+        launcher->transport.setTrustedLayout(layout());
         launcher->setActivationSource(&requester, &window);
         Target target;
         target.raw = target.urlForm = url;

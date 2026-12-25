@@ -32,6 +32,7 @@ TestCase {
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
         function setBlurRects(rects) {}
+        function setSilhouette(points) {}
     }
     property QtObject launcher: QtObject {
         property int launches: 0

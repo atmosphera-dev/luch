@@ -111,6 +111,21 @@ private Q_SLOTS:
         QCOMPARE(error, QStringLiteral("Exec line has no program"));
         QVERIFY(!buildLaunchRequest(intent)); // the message is optional
     }
+
+    void applicationPathIsNotACommandLine()
+    {
+        LaunchIntent intent;
+        intent.target = urlTarget();
+        intent.execLine = QStringLiteral("/Applications/My \"Browser\" %u.app");
+        intent.application = true;
+        intent.activate = true;
+        const auto request = buildLaunchRequest(intent);
+        QVERIFY(request);
+        QCOMPARE(request->program, intent.execLine);
+        QCOMPARE(request->arguments, QStringList{urlTarget().raw});
+        QVERIFY(request->application);
+        QVERIFY(request->activate);
+    }
 };
 
 QTEST_GUILESS_MAIN(LaunchRequestTest)

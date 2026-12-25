@@ -1,10 +1,18 @@
 #include "augmentationpipeline.h"
+#include "platform.h"
+#include "test-config-home.h"
 
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
 
 using namespace Luch;
+
+// Only the plugins this test installs may be found.
+QList<Platform::PluginDirectory> Platform::installedPluginDirs()
+{
+    return {};
+}
 
 // Turning a plugin off must also reach a picker that already loaded it.
 class PluginRestrictionsTest : public QObject
@@ -33,7 +41,7 @@ class PluginRestrictionsTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
-        QVERIFY(m_dir.isValid());
+        QVERIFY(!testConfigHome(m_dir).isEmpty());
         qputenv("LUCH_PLUGINS_DIR", QFile::encodeName(m_dir.path()));
         qputenv("XDG_DATA_HOME", QFile::encodeName(m_dir.filePath("data")));
         install(VERDICT_LIBRARY, VERDICT_MANIFEST, "verdict-detect");
