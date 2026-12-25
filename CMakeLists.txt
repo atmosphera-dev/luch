@@ -37,6 +37,8 @@ qt_add_executable(luch
     src/core/queue.h
     src/core/settings.cpp
     src/core/settings.h
+    src/core/settingsaction.cpp
+    src/core/settingsaction.h
     src/core/singleinstance.cpp
     src/core/singleinstance.h
     src/core/target.cpp

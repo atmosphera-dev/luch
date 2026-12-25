@@ -335,6 +335,10 @@ opens the settings UI directly. The legacy per-plugin
 `~/.config/luch/plugins/<id>.json` files are migrated once
 automatically. `config.json` stays purely user-authored.
 
+A change counts only once it is saved; if saving fails, the old value stays.
+Luch never overwrites a `settings.json` that it cannot read or parse. It uses
+the defaults until you fix or remove the file and start Luch again.
+
 ### Bundled plugins
 
 - **`debounce`** (unwrap, offline) — rule-based redirect extraction

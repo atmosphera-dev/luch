@@ -22,8 +22,12 @@ unchanged.
 ### Fix
 
 `luch --settings` opens again: its window was missing from the build.
+A failed save no longer damages `settings.json` or shows a value that was not
+stored, a file that cannot be read or parsed is left alone, and unknown keys
+are kept.
 
 - fix: package the settings window (`142776b`)
+- fix: keep the old settings when a save fails
 
 ### Refactor
 

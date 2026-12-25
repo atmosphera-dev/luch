@@ -8,6 +8,9 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <csignal>
+#include <sys/resource.h>
+
 static bool checkStoredState(const QString &path, bool expected)
 {
     QFile file(path);
@@ -21,6 +24,114 @@ static bool checkStoredState(const QString &path, bool expected)
     if (saved != QJsonValue(expected) || Luch::Settings().showDissection() != expected) {
         qCritical() << "Wrong showDissection value on disk or after reload:" << saved
                     << "expected" << expected;
+        return false;
+    }
+    return true;
+}
+
+static QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+static bool writeFile(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+// Every change is refused: old values, no signals, the same bytes on disk.
+static bool checkRefusedChanges(Luch::Settings &settings, const QString &path, const char *when)
+{
+    const QByteArray stored = readFile(path);
+    const bool details = settings.showDissection();
+    const bool log = settings.logPayload();
+    const int hops = settings.maxHops();
+    int changes = 0;
+    const auto count = [&changes] { ++changes; };
+    QObject::connect(&settings, &Luch::Settings::showDissectionChanged, count);
+    QObject::connect(&settings, &Luch::Settings::logPayloadChanged, count);
+    QObject::connect(&settings, &Luch::Settings::maxHopsChanged, count);
+    settings.setShowDissection(!details);
+    settings.setLogPayload(!log);
+    settings.setMaxHops(hops + 1);
+    settings.save();
+    if (changes != 0 || settings.showDissection() != details
+        || settings.logPayload() != log || settings.maxHops() != hops) {
+        qCritical() << "Published an unsaved value:" << when;
+        return false;
+    }
+    if (readFile(path) != stored) {
+        qCritical() << "Changed the settings file:" << when;
+        return false;
+    }
+    return true;
+}
+
+static bool checkFailedWrite(const QString &path)
+{
+    if (!writeFile(path, R"({"maxHops": 4, "logPayload": true})"))
+        return false;
+    Luch::Settings settings;
+    rlimit limit{};
+    getrlimit(RLIMIT_FSIZE, &limit);
+    const rlimit none{0, limit.rlim_max};
+    std::signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &none);
+    const bool refused = checkRefusedChanges(settings, path, "disk full");
+    setrlimit(RLIMIT_FSIZE, &limit);
+    settings.setShowDissection(true);
+    return refused && settings.maxHops() == 4 && checkStoredState(path, true);
+}
+
+static bool checkUnusableFile(const QString &path)
+{
+    const QByteArray broken = R"({"ui": {"showDissection": true}, "maxHops": )";
+    for (const QByteArray &bytes : {broken, QByteArray("[1, 2]"), QByteArray()}) {
+        if (!writeFile(path, bytes))
+            return false;
+        Luch::Settings settings;
+        if (!checkRefusedChanges(settings, path, "file is not valid settings JSON"))
+            return false;
+    }
+
+    if (!writeFile(path, R"({"maxHops": 4})"))
+        return false;
+    Luch::Settings settings;
+    if (!writeFile(path, broken)
+        || !checkRefusedChanges(settings, path, "file broken after it was loaded"))
+        return false;
+
+    if (!writeFile(path, R"({"maxHops": 4})") || !QFile::setPermissions(path, {}))
+        return false;
+    // Root can read the file anyway.
+    if (QFile unreadable(path); !unreadable.open(QIODevice::ReadOnly)) {
+        Luch::Settings blind;
+        blind.setMaxHops(7);
+        if (blind.maxHops() != 10) {
+            qCritical() << "Published a value over an unreadable file";
+            return false;
+        }
+    }
+    return QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner)
+        && readFile(path) == R"({"maxHops": 4})";
+}
+
+static bool checkUnknownKeys(const QString &path)
+{
+    if (!writeFile(path, R"({"future": {"a": [1, 2]}, "ui": {"accent": "cyan"},
+                             "plugins": {"debounce": {"enabled": false, "custom": 5}}})"))
+        return false;
+    Luch::Settings settings;
+    settings.setShowDissection(true);
+    settings.setMaxHops(3);
+    const QJsonObject expected = QJsonDocument::fromJson(
+        R"({"future": {"a": [1, 2]}, "ui": {"accent": "cyan", "showDissection": true},
+            "plugins": {"debounce": {"enabled": false, "custom": 5}},
+            "maxHops": 3, "logPayload": false})").object();
+    if (QJsonDocument::fromJson(readFile(path)).object() != expected) {
+        qCritical() << "Lost settings keys:" << readFile(path);
         return false;
     }
     return true;
@@ -55,5 +166,8 @@ int main(int argc, char **argv)
     if (changes != QList<bool>{true, false} || !checkStoredState(path, false))
         return 1;
 
-    return 0;
+    const bool failedWrite = checkFailedWrite(path);
+    const bool unusable = checkUnusableFile(path);
+    const bool unknownKeys = checkUnknownKeys(path);
+    return failedWrite && unusable && unknownKeys ? 0 : 1;
 }

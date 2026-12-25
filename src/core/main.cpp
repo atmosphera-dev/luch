@@ -31,6 +31,7 @@
 #include "platform.h"
 #include "queue.h"
 #include "settings.h"
+#include "settingsaction.h"
 #include "singleinstance.h"
 #include "target.h"
 #include "transport.h"
@@ -83,16 +84,14 @@ int runDaemon(int argc, char *argv[])
     QMenu menu;
     QAction *const dissectionAction =
         menu.addAction(QObject::tr("Always show bottom panel"));
-    dissectionAction->setCheckable(true);
-    dissectionAction->setChecked(settings.showDissection());
-    QObject::connect(dissectionAction, &QAction::toggled, &settings,
-                     &Luch::Settings::setShowDissection);
+    Luch::bindSettingAction(*dissectionAction, settings,
+                            &Luch::Settings::showDissection,
+                            &Luch::Settings::setShowDissection);
 
     QAction *const logAction = menu.addAction(QObject::tr("Log payload"));
-    logAction->setCheckable(true);
-    logAction->setChecked(settings.logPayload());
-    QObject::connect(logAction, &QAction::toggled, &settings,
-                     &Luch::Settings::setLogPayload);
+    Luch::bindSettingAction(*logAction, settings,
+                            &Luch::Settings::logPayload,
+                            &Luch::Settings::setLogPayload);
 
     menu.addSeparator();
     QAction *const quitAction = menu.addAction(QObject::tr("Quit"));

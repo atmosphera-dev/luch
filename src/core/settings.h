@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QObject>
 #include <QVariantMap>
 
@@ -17,6 +18,10 @@ namespace Luch {
 // write. Migration: per-plugin ~/.config/luch/plugins/<id>.json files
 // (the superseded url-cleaning convention) are read once if present
 // and merged into the plugins map.
+//
+// A change takes effect only once it is on disk; otherwise the old value
+// stays. A settings file that exists but cannot be read or parsed is never
+// overwritten, and unknown keys are kept.
 class Settings : public QObject
 {
     Q_OBJECT
@@ -33,22 +38,22 @@ public:
 
     static QString settingsPath();
 
-    bool showDissection() const { return m_ui.showDissection; }
+    bool showDissection() const;
     void setShowDissection(bool on);
 
-    bool logPayload() const { return m_logPayload; }
+    bool logPayload() const;
     void setLogPayload(bool on);
 
-    int maxHops() const { return m_maxHops; }
+    int maxHops() const;
     void setMaxHops(int hops);
 
     // {"<id>": {"enabled": …, "inet": …, …plugin-specific keys}}
-    QVariantMap pluginConfigs() const { return m_plugins; }
+    QVariantMap pluginConfigs() const;
 
     // Materializes settings.json (also persists the one-time migration
     // of legacy per-plugin files). The daemon calls this at startup;
-    // toggles save implicitly.
-    Q_INVOKABLE void save();
+    // toggles save implicitly. Returns false when nothing was written.
+    Q_INVOKABLE bool save();
 
 Q_SIGNALS:
     void showDissectionChanged();
@@ -58,13 +63,10 @@ Q_SIGNALS:
 private:
     void load();
     void migrateLegacyPluginConfigs();
+    bool store(const QJsonObject &document);
 
-    struct Ui {
-        bool showDissection = false;
-    } m_ui;
-    int m_maxHops = 10;
-    bool m_logPayload = false;
-    QVariantMap m_plugins;
+    QJsonObject m_document;
+    QString m_loadError;
 };
 
 } // namespace Luch

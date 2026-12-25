@@ -56,6 +56,14 @@ target_include_directories(test-settings-persistence PRIVATE ../src/core)
 target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
 add_test(NAME settings-persistence COMMAND test-settings-persistence)
 
+add_executable(test-settings-controls
+    settings-controls.cpp ../src/core/settings.cpp ../src/core/settings.h
+    ../src/core/settingsaction.cpp ../src/core/settingsaction.h)
+target_include_directories(test-settings-controls PRIVATE ../src/core)
+target_link_libraries(test-settings-controls PRIVATE Qt6::Quick)
+add_test(NAME settings-controls COMMAND test-settings-controls "${CMAKE_SOURCE_DIR}/ui")
+set_tests_properties(settings-controls PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test-lists-dir lists-dir.cpp)
 if(NOT APPLE)
     target_compile_definitions(test-lists-dir PRIVATE
