@@ -5,6 +5,7 @@
 
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QSemaphore>
 #include <QtTest>
 
@@ -60,6 +61,61 @@ private Q_SLOTS:
         // The other one may recover, so its socket is not taken away.
         QVERIFY(hung.isListening());
         QVERIFY(QFile::exists(m_socket));
+    }
+
+    // Another process holds the lock until it listens: that one is the owner,
+    // whatever its socket looked like before.
+    void aClaimWaitsForTheOneInProgress()
+    {
+        QFile leftover(m_socket); // nobody answers here
+        QVERIFY(leftover.open(QIODevice::WriteOnly));
+        leftover.close();
+        QLockFile other(m_socket + QStringLiteral(".lock"));
+        QVERIFY(other.tryLock(0));
+        QSemaphore claiming;
+        bool keptHere = true;
+        std::thread second([&] {
+            Target link;
+            link.raw = link.urlForm = QStringLiteral("https://example.test/");
+            claiming.release();
+            keptHere = SingleInstance().tryClaim(link);
+        });
+        claiming.acquire();
+        QTest::qWait(300); // time to do it wrong
+        QLocalServer owner;
+        QFile::remove(m_socket);
+        const bool listening = owner.listen(m_socket);
+        other.unlock();
+        second.join();
+        QVERIFY2(listening, qPrintable(owner.errorString()));
+        QVERIFY(!keptHere);
+    }
+
+    // Closing removes the socket by name, which must not hit a new owner's.
+    void anOwnerLeavesUnderTheLock()
+    {
+        QSemaphore claimed, leave;
+        bool keptHere = false;
+        std::thread owner([&] {
+            Target link;
+            link.raw = link.urlForm = QStringLiteral("https://example.test/");
+            SingleInstance single;
+            keptHere = single.tryClaim(link);
+            claimed.release();
+            leave.acquire();
+        });
+        claimed.acquire();
+        QLockFile other(m_socket + QStringLiteral(".lock"));
+        const bool locked = other.tryLock(0);
+        leave.release();
+        QTest::qWait(300); // time to do it wrong
+        const bool kept = QFile::exists(m_socket);
+        other.unlock();
+        owner.join();
+        QVERIFY(keptHere);
+        QVERIFY(locked);
+        QVERIFY(kept);
+        QVERIFY(!QFile::exists(m_socket));
     }
 
     void aLongLinkArrivesWhole()

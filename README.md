@@ -149,11 +149,11 @@ no effect on entries with a command line.
 ## Usage
 
 ```sh
-luch <url|html-file>   # show the picker for a URL or local HTML file
-luch --inspect <url>   # print plugin roster + payload as JSON (no GUI)
-luch --daemon          # tray icon with the settings toggles
-luch --settings        # open the settings window (no daemon needed)
-luch --set-default     # register as the http/https handler
+luch <url|html-file>...   # show the picker for URLs or local HTML files
+luch --inspect <url>      # print plugin roster + payload as JSON (no GUI)
+luch --daemon             # tray icon with the settings toggles
+luch --settings           # open the settings window (no daemon needed)
+luch --set-default        # register as the http/https handler
 luch --version
 ```
 

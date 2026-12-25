@@ -101,6 +101,13 @@ target_link_libraries(test-settings-window PRIVATE Qt6::Core Qt6::Test)
 add_dependencies(test-settings-window luch)
 add_test(NAME settings-window COMMAND test-settings-window)
 
+add_executable(test-picker-arguments picker-arguments.cpp)
+target_compile_definitions(test-picker-arguments PRIVATE
+    LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+target_link_libraries(test-picker-arguments PRIVATE Qt6::Core Qt6::Test)
+add_dependencies(test-picker-arguments luch)
+add_test(NAME picker-arguments COMMAND test-picker-arguments)
+
 add_executable(test-launch-request launch-request.cpp ../src/core/launchrequest.cpp)
 target_include_directories(test-launch-request PRIVATE ../src/core)
 target_link_libraries(test-launch-request PRIVATE Qt6::Core Qt6::Test)

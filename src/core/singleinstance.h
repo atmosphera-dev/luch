@@ -4,6 +4,7 @@
 #include <QString>
 
 class QLocalServer;
+class QLocalSocket;
 
 namespace Luch {
 
@@ -25,7 +26,8 @@ Q_SIGNALS:
     void targetArrived(const QString &target);
 
 private:
-    bool registerSocket();
+    bool claimSocket(QLocalSocket &owner);
+    void listenOnSocket();
 
     QLocalServer *m_server = nullptr;
 };
