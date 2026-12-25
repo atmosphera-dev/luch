@@ -86,12 +86,14 @@ int runDaemon(int argc, char *argv[])
         menu.addAction(QObject::tr("Always show bottom panel"));
     Luch::bindSettingAction(*dissectionAction, settings,
                             &Luch::Settings::showDissection,
-                            &Luch::Settings::setShowDissection);
+                            &Luch::Settings::setShowDissection,
+                            &Luch::Settings::showDissectionChanged);
 
     QAction *const logAction = menu.addAction(QObject::tr("Log payload"));
     Luch::bindSettingAction(*logAction, settings,
                             &Luch::Settings::logPayload,
-                            &Luch::Settings::setLogPayload);
+                            &Luch::Settings::setLogPayload,
+                            &Luch::Settings::logPayloadChanged);
 
     menu.addSeparator();
     QAction *const quitAction = menu.addAction(QObject::tr("Quit"));

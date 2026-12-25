@@ -337,7 +337,8 @@ automatically. `config.json` stays purely user-authored.
 
 A change counts only once it is saved; if saving fails, the old value stays.
 Luch never overwrites a `settings.json` that it cannot read or parse. It uses
-the defaults until you fix or remove the file and start Luch again.
+the defaults until you fix or remove the file, then start Luch again or change
+a setting.
 
 ### Bundled plugins
 

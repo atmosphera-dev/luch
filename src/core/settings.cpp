@@ -8,6 +8,8 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+#include <optional>
+
 namespace Luch {
 
 namespace {
@@ -34,6 +36,12 @@ QJsonObject withUiValue(QJsonObject document, const QString &key, const QJsonVal
     return document;
 }
 
+QJsonObject withValue(QJsonObject document, const QString &key, const QJsonValue &value)
+{
+    document.insert(key, value);
+    return document;
+}
+
 QJsonObject withDefaults(QJsonObject document)
 {
     if (!document.value(kUi).toObject().contains(kShowDissection))
@@ -47,8 +55,42 @@ QJsonObject withDefaults(QJsonObject document)
     return document;
 }
 
+// Legacy convention (superseded): ~/.config/luch/plugins/<id>.json.
+// Read once if present; entries missing from the plugins map are
+// adopted wholesale ({"enabled": …, "inet": …} + plugin-specific keys).
+QJsonObject withLegacyPluginConfigs(QJsonObject document)
+{
+    const QDir dir(configDir() + QStringLiteral("/plugins"));
+    if (!dir.exists())
+        return document;
+    QJsonObject plugins = document.value(kPlugins).toObject();
+    const QStringList sidecars =
+        dir.entryList({QStringLiteral("*.json")}, QDir::Files,
+                      QDir::Name);
+    for (const QString &fileName : sidecars) {
+        const QString id = fileName.chopped(
+            QStringView(QStringLiteral(".json")).size());
+        if (plugins.contains(id))
+            continue;
+        QFile file(dir.absoluteFilePath(fileName));
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+        if (doc.isObject())
+            plugins.insert(id, doc.object());
+    }
+    document.insert(kPlugins, plugins);
+    return document;
+}
+
+// Everything Luch reads from a settings document, filled in where missing.
+QJsonObject completed(const QJsonObject &document)
+{
+    return withLegacyPluginConfigs(withDefaults(document));
+}
+
 struct StoredSettings {
-    QJsonObject document;
+    std::optional<QJsonObject> document; // unset when there is no usable file
     QString error; // set when the file exists but cannot be used
 };
 
@@ -122,56 +164,29 @@ QVariantMap Settings::pluginConfigs() const
 void Settings::load()
 {
     const StoredSettings stored = readStoredSettings(settingsPath());
-    m_loadError = stored.error;
-    if (!m_loadError.isEmpty()) {
+    if (!stored.error.isEmpty()) {
         qWarning().noquote() << "luch: using default settings, cannot read"
-                             << settingsPath() + QLatin1Char(':') << m_loadError;
+                             << settingsPath() + QLatin1Char(':') << stored.error;
     }
-    m_document = withDefaults(stored.document);
-    migrateLegacyPluginConfigs();
-}
-
-// Legacy convention (superseded): ~/.config/luch/plugins/<id>.json.
-// Read once if present; entries missing from the plugins map are
-// adopted wholesale ({"enabled": …, "inet": …} + plugin-specific keys).
-void Settings::migrateLegacyPluginConfigs()
-{
-    const QDir dir(configDir() + QStringLiteral("/plugins"));
-    if (!dir.exists())
-        return;
-    QJsonObject plugins = m_document.value(kPlugins).toObject();
-    const QStringList sidecars =
-        dir.entryList({QStringLiteral("*.json")}, QDir::Files,
-                      QDir::Name);
-    for (const QString &fileName : sidecars) {
-        const QString id = fileName.chopped(
-            QStringView(QStringLiteral(".json")).size());
-        if (plugins.contains(id))
-            continue;
-        QFile file(dir.absoluteFilePath(fileName));
-        if (!file.open(QIODevice::ReadOnly))
-            continue;
-        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-        if (doc.isObject())
-            plugins.insert(id, doc.object());
-    }
-    m_document.insert(kPlugins, plugins);
+    m_document = completed(stored.document.value_or(QJsonObject()));
 }
 
 void Settings::setShowDissection(bool on)
 {
-    if (showDissection() != on && store(withUiValue(m_document, kShowDissection, on)))
-        Q_EMIT showDissectionChanged();
+    if (showDissection() == on)
+        return;
+    store([on](const QJsonObject &document) {
+        return withUiValue(document, kShowDissection, on);
+    });
 }
 
 void Settings::setLogPayload(bool on)
 {
     if (logPayload() == on)
         return;
-    QJsonObject next = m_document;
-    next.insert(kLogPayload, on);
-    if (store(next))
-        Q_EMIT logPayloadChanged();
+    store([on](const QJsonObject &document) {
+        return withValue(document, kLogPayload, on);
+    });
 }
 
 void Settings::setMaxHops(int hops)
@@ -179,32 +194,50 @@ void Settings::setMaxHops(int hops)
     const int capped = qMax(1, hops);
     if (maxHops() == capped)
         return;
-    QJsonObject next = m_document;
-    next.insert(kMaxHops, capped);
-    if (store(next))
-        Q_EMIT maxHopsChanged();
+    store([capped](const QJsonObject &document) {
+        return withValue(document, kMaxHops, capped);
+    });
 }
 
 bool Settings::save()
 {
-    return store(m_document);
+    return store([](const QJsonObject &document) { return document; });
 }
 
-bool Settings::store(const QJsonObject &document)
+bool Settings::store(const std::function<QJsonObject(QJsonObject)> &change)
 {
     const QString path = settingsPath();
-    // The file may have become unusable since it was loaded, for example
-    // through an unfinished manual edit.
-    QString error = m_loadError.isEmpty() ? readStoredSettings(path).error : m_loadError;
-    if (error.isEmpty())
-        error = writeSettings(path, document);
+    // Change what is stored now: another Luch process may have saved since
+    // this one read the file, or a manual edit may have left it unusable.
+    const StoredSettings stored = readStoredSettings(path);
+    QString error = stored.error;
+    QJsonObject next;
+    if (error.isEmpty()) {
+        next = change(stored.document ? completed(*stored.document) : m_document);
+        error = writeSettings(path, next);
+    }
     if (!error.isEmpty()) {
         qWarning().noquote() << "luch: settings not saved to"
                              << path + QLatin1Char(':') << error;
         return false;
     }
-    m_document = document;
+    adopt(next);
     return true;
+}
+
+// Takes over a saved document and reports every value that differs.
+void Settings::adopt(const QJsonObject &document)
+{
+    const bool details = showDissection();
+    const bool log = logPayload();
+    const int hops = maxHops();
+    m_document = document;
+    if (showDissection() != details)
+        Q_EMIT showDissectionChanged();
+    if (logPayload() != log)
+        Q_EMIT logPayloadChanged();
+    if (maxHops() != hops)
+        Q_EMIT maxHopsChanged();
 }
 
 } // namespace Luch

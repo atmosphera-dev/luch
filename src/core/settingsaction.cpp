@@ -8,7 +8,8 @@ namespace Luch {
 
 void bindSettingAction(QAction &action, Settings &settings,
                        bool (Settings::*value)() const,
-                       void (Settings::*setValue)(bool))
+                       void (Settings::*setValue)(bool),
+                       void (Settings::*valueChanged)())
 {
     action.setCheckable(true);
     action.setChecked((settings.*value)());
@@ -17,6 +18,9 @@ void bindSettingAction(QAction &action, Settings &settings,
                          (settings.*setValue)(on);
                          action.setChecked((settings.*value)());
                      });
+    QObject::connect(&settings, valueChanged, &action, [&action, &settings, value] {
+        action.setChecked((settings.*value)());
+    });
 }
 
 } // namespace Luch

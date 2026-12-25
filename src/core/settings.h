@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QVariantMap>
 
+#include <functional>
+
 namespace Luch {
 
 // Unified settings, owned by the minimal settings daemon:
@@ -62,11 +64,10 @@ Q_SIGNALS:
 
 private:
     void load();
-    void migrateLegacyPluginConfigs();
-    bool store(const QJsonObject &document);
+    bool store(const std::function<QJsonObject(QJsonObject)> &change);
+    void adopt(const QJsonObject &document);
 
     QJsonObject m_document;
-    QString m_loadError;
 };
 
 } // namespace Luch

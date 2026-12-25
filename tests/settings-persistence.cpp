@@ -103,6 +103,17 @@ static bool checkUnusableFile(const QString &path)
         || !checkRefusedChanges(settings, path, "file broken after it was loaded"))
         return false;
 
+    // Once the file is repaired, a change keeps its contents.
+    Luch::Settings repaired;
+    if (!writeFile(path, R"({"maxHops": 4})"))
+        return false;
+    repaired.setShowDissection(true);
+    if (!checkStoredState(path, true) || Luch::Settings().maxHops() != 4
+        || repaired.maxHops() != 4) {
+        qCritical() << "Lost the contents of a repaired file:" << readFile(path);
+        return false;
+    }
+
     if (!writeFile(path, R"({"maxHops": 4})") || !QFile::setPermissions(path, {}))
         return false;
     // Root can read the file anyway.
@@ -137,6 +148,49 @@ static bool checkUnknownKeys(const QString &path)
     return true;
 }
 
+// Two Settings objects on one file stand for two processes.
+static bool checkOtherProcess(const QString &path)
+{
+    if (!writeFile(path, R"({"logPayload": true, "maxHops": 4,
+                             "plugins": {"debounce": {"enabled": true}}})"))
+        return false;
+    Luch::Settings tray;
+    Luch::Settings picker;
+    QStringList changes;
+    QObject::connect(&picker, &Luch::Settings::showDissectionChanged,
+                     [&] { changes.append(QStringLiteral("details")); });
+    QObject::connect(&picker, &Luch::Settings::logPayloadChanged,
+                     [&] { changes.append(QStringLiteral("log")); });
+    QObject::connect(&picker, &Luch::Settings::maxHopsChanged,
+                     [&] { changes.append(QStringLiteral("hops")); });
+    tray.setLogPayload(false);
+    picker.setShowDissection(true);
+    if (Luch::Settings().logPayload() || picker.logPayload()
+        || !checkStoredState(path, true)
+        || changes != QStringList{QStringLiteral("details"), QStringLiteral("log")}) {
+        qCritical() << "Lost a value saved by another process:" << readFile(path) << changes;
+        return false;
+    }
+
+    if (!writeFile(path, R"({"plugins": {"debounce": {"enabled": false, "custom": 5}}})"))
+        return false;
+    picker.setMaxHops(3);
+    const QVariantMap plugins{{QStringLiteral("debounce"),
+        QVariantMap{{QStringLiteral("enabled"), false}, {QStringLiteral("custom"), 5}}}};
+    if (Luch::Settings().pluginConfigs() != plugins || picker.pluginConfigs() != plugins
+        || picker.showDissection() || picker.maxHops() != 3) {
+        qCritical() << "Lost a plugin entry changed on disk:" << readFile(path);
+        return false;
+    }
+
+    // Without a file, the remembered values are saved again.
+    if (!QFile::remove(path))
+        return false;
+    picker.setLogPayload(true);
+    return picker.maxHops() == 3 && Luch::Settings().maxHops() == 3
+        && Luch::Settings().logPayload() && Luch::Settings().pluginConfigs() == plugins;
+}
+
 int main(int argc, char **argv)
 {
     const QTemporaryDir config;
@@ -169,5 +223,6 @@ int main(int argc, char **argv)
     const bool failedWrite = checkFailedWrite(path);
     const bool unusable = checkUnusableFile(path);
     const bool unknownKeys = checkUnknownKeys(path);
-    return failedWrite && unusable && unknownKeys ? 0 : 1;
+    const bool otherProcess = checkOtherProcess(path);
+    return failedWrite && unusable && unknownKeys && otherProcess ? 0 : 1;
 }

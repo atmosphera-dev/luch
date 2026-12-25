@@ -38,9 +38,11 @@ bool checkControls(const QString &uiDir, bool expected)
     Luch::Settings settings;
     QAction details, log;
     Luch::bindSettingAction(details, settings, &Luch::Settings::showDissection,
-                            &Luch::Settings::setShowDissection);
+                            &Luch::Settings::setShowDissection,
+                            &Luch::Settings::showDissectionChanged);
     Luch::bindSettingAction(log, settings, &Luch::Settings::logPayload,
-                            &Luch::Settings::setLogPayload);
+                            &Luch::Settings::setLogPayload,
+                            &Luch::Settings::logPayloadChanged);
     for (QAction *action : {&details, &log}) {
         action->trigger();
         if (action->isChecked() != expected) {
@@ -73,6 +75,28 @@ bool checkControls(const QString &uiDir, bool expected)
     return settings.showDissection() == expected && settings.logPayload() == expected;
 }
 
+// Using one menu entry also updates an entry that another process changed.
+bool checkOtherProcess()
+{
+    Luch::Settings settings, other;
+    QAction details, log;
+    Luch::bindSettingAction(details, settings, &Luch::Settings::showDissection,
+                            &Luch::Settings::setShowDissection,
+                            &Luch::Settings::showDissectionChanged);
+    Luch::bindSettingAction(log, settings, &Luch::Settings::logPayload,
+                            &Luch::Settings::setLogPayload,
+                            &Luch::Settings::logPayloadChanged);
+    const bool logged = settings.logPayload();
+    other.setLogPayload(!logged);
+    details.trigger();
+    if (log.isChecked() == logged || settings.logPayload() == logged
+        || Luch::Settings().logPayload() == logged) {
+        qCritical() << "Menu entry does not show what another process saved";
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -82,7 +106,7 @@ int main(int argc, char **argv)
         return 1;
     const QGuiApplication app(argc, argv);
     const QString uiDir = QString::fromLocal8Bit(argv[1]);
-    if (!checkControls(uiDir, true))
+    if (!checkControls(uiDir, true) || !checkOtherProcess())
         return 1;
 
     // Settings refuse to replace this file, so no control may keep its change.
