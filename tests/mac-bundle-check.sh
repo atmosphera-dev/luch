@@ -64,3 +64,30 @@ make_app changed @rpath/libhelper.dylib
 sign_app changed
 echo changed >changed.app/Contents/Resources/added.txt
 expect_problem changed 'a sealed resource is missing or invalid'
+
+# Links that stay in the app survive the move; others do not, even when their
+# target exists on this Mac.
+make_app links @rpath/libhelper.dylib
+frameworks=links.app/Contents/Frameworks
+mkdir -p "$frameworks/versions/a b"
+mv "$frameworks/libhelper.dylib" "$frameworks/versions/a b/"
+ln -s 'a b' "$frameworks/versions/current"
+ln -s versions/current/libhelper.dylib "$frameworks/libhelper.dylib"
+ln -s ../Frameworks/versions/current/../current links.app/Contents/Resources/helper
+sign_app links
+sh "$check" links.app
+
+# expect_link_problem <name> <target>
+expect_link_problem() {
+    make_app "$1" @rpath/libhelper.dylib
+    ln -s "$2" "$1.app/Contents/Resources/link"
+    sign_app "$1"
+    expect_problem "$1" "link out of the app: Contents/Resources/link -> $2"
+}
+# codesign accepts links into /System and /Library.
+expect_link_problem library /Library/Preferences
+echo shared >shared.txt
+expect_link_problem relative ../../../shared.txt
+expect_link_problem own-path "$(pwd -P)/own-path.app/Contents/Info.plist"
+expect_link_problem reentry ../../../reentry.app/Contents/Info.plist
+expect_link_problem dangling ../../../nowhere
