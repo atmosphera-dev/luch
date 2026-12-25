@@ -57,8 +57,9 @@ public:
     // complete file alone. The daemon calls this at startup.
     Q_INVOKABLE bool save();
 
-    // Takes over changes made to the file elsewhere. If it cannot be read, the
-    // values stay as they are and errorString says why.
+    // Takes over changes made to the file elsewhere. A file that cannot be read
+    // means the defaults, as at startup, and errorString says why: the values in
+    // memory may allow what the user has just turned off.
     void reload();
 
 Q_SIGNALS:
@@ -72,8 +73,8 @@ private:
 
     void load();
     bool commit(const Delta &delta);
-    void publish(const QJsonObject &document);
-    void installDocument(const QJsonObject &document);
+    void publish(const QJsonObject &effective);
+    void installDocument(const QJsonObject &effective);
     void setError(const QString &error);
 
     QString m_error;

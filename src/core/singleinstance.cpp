@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "target.h"
 
+#include <QDeadlineTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QStandardPaths>
@@ -19,6 +20,20 @@ QByteArray socketLine(QString argument)
     argument.replace(QLatin1Char('\n'), QLatin1String("%0A"));
     argument.replace(QLatin1Char('\r'), QLatin1String("%0D"));
     return argument.toUtf8() + '\n';
+}
+
+// True once every byte has left for the other process. The limit is for the
+// whole line, so a process that stopped reading cannot hold this one.
+bool sendAll(QLocalSocket &socket, const QByteArray &bytes, int limitMs)
+{
+    if (socket.write(bytes) != bytes.size())
+        return false;
+    const QDeadlineTimer limit(limitMs);
+    while (socket.bytesToWrite() > 0) {
+        if (!socket.waitForBytesWritten(int(limit.remainingTime())))
+            return false;
+    }
+    return true;
 }
 } // namespace
 
@@ -56,9 +71,12 @@ bool SingleInstance::tryClaim(const Target &target)
     QLocalSocket socket;
     socket.connectToServer(path);
     if (socket.waitForConnected(1000)) {
-        socket.write(socketLine(argument));
-        socket.flush();
-        socket.waitForBytesWritten(1000);
+        // Without its line break the owner ignores what did arrive, so the
+        // link opens once, here.
+        if (!sendAll(socket, socketLine(argument), 2000)) {
+            socket.abort();
+            return true;
+        }
         socket.disconnectFromServer();
         return false;
     }
