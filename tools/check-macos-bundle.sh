@@ -1,7 +1,7 @@
 #!/bin/sh
 # Check that an app bundle is complete and safe to move to another Mac:
-# arm64 code only depends on the bundle and the system, and the code
-# signature is valid.
+# arm64 code only depends on the bundle and the system, links stay inside, and
+# the code signature is valid.
 #
 #   sh tools/check-macos-bundle.sh Luch.app
 set -eu
@@ -89,6 +89,41 @@ check_macho() {
     done
 }
 
+# leads_out_of_bundle <link>: follow the link's target step by step. Links on
+# the way are checked on their own. An absolute target stays behind when the app
+# moves, even if it names the app's current place.
+leads_out_of_bundle() (
+    target=$(readlink "$1")
+    case $target in
+        /*) return 0 ;;
+    esac
+    place=$(cd "$(dirname "$1")" && pwd -P)
+    set -f
+    IFS=/
+    for step in $target; do
+        case $step in
+            ''|.) ;;
+            ..) place=$(dirname "$place") ;;
+            *) place=$place/$step ;;
+        esac
+        [ ! -d "$place" ] || place=$(cd "$place" && pwd -P)
+        case $place/ in
+            "$app"/*) ;;
+            *) return 0 ;;
+        esac
+    done
+    return 1
+)
+
+# Print one line for each link that leads out of the app. codesign lets links
+# into /System and /Library pass.
+check_links() {
+    find "$app" -type l | while IFS= read -r link; do
+        ! leads_out_of_bundle "$link" \
+            || echo "link out of the app: ${link#"$app"/} -> $(readlink "$link")"
+    done
+}
+
 # Qt reads its plugin and QML directories from qt.conf. An absolute one works
 # only on the Mac that built the app.
 check_qt_conf() {
@@ -111,6 +146,7 @@ problems=$(find "$app" -type f | while IFS= read -r file; do
         check_macho "$file"
     fi
 done
+check_links
 check_qt_conf "$app/Contents/Resources/qt.conf")
 if [ -n "$problems" ]; then
     printf '%s\n' "$problems" >&2
