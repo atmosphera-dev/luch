@@ -93,6 +93,13 @@ QVariantMap Target::toMap() const
             {QStringLiteral("raw"), raw}};
 }
 
+QString Target::forwardingArgument() const
+{
+    return kind == HtmlFile
+        ? QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded)
+        : raw;
+}
+
 bool Target::parse(const QString &argument, Target &target,
                    QString *errorMessage)
 {

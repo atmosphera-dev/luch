@@ -1,5 +1,7 @@
 #include "singleinstance.h"
 
+#include "target.h"
+
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QLocalServer>
@@ -25,12 +27,14 @@ SingleInstance::~SingleInstance()
         m_server->close();
 }
 
-bool SingleInstance::tryClaim(const QString &target)
+bool SingleInstance::tryClaim(const Target &target)
 {
     if (registerDbus()) {
         m_useDbus = true;
         return true;
     }
+
+    const QString argument = target.forwardingArgument();
 
     // Name taken (or bus failure) — try forwarding to the owner.
     if (QDBusConnection::sessionBus().isConnected()) {
@@ -38,7 +42,7 @@ bool SingleInstance::tryClaim(const QString &target)
             kBusName, kObjectPath,
             QStringLiteral("org.freedesktop.Application"),
             QStringLiteral("Open"));
-        call << QStringList{target} << QVariantMap{};
+        call << QStringList{argument} << QVariantMap{};
         const QDBusMessage reply =
             QDBusConnection::sessionBus().call(call, QDBus::Block);
         if (reply.type() != QDBusMessage::ErrorMessage)
@@ -56,7 +60,7 @@ bool SingleInstance::tryClaim(const QString &target)
     QLocalSocket socket;
     socket.connectToServer(path);
     if (socket.waitForConnected(1000)) {
-        socket.write(target.toUtf8() + '\n');
+        socket.write(argument.toUtf8() + '\n');
         socket.flush();
         socket.waitForBytesWritten(1000);
         socket.disconnectFromServer();

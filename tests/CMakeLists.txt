@@ -97,3 +97,16 @@ add_executable(test-browser-precedence browser-precedence.cpp
 target_include_directories(test-browser-precedence PRIVATE ../src)
 target_link_libraries(test-browser-precedence PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME browser-precedence COMMAND test-browser-precedence)
+
+# One pair of processes per route: a private session bus, or no bus at all.
+add_executable(test-target-forwarding target-forwarding.cpp
+    ../src/singleinstance.cpp ../src/singleinstance.h ../src/target.cpp)
+target_include_directories(test-target-forwarding PRIVATE ../src)
+target_link_libraries(test-target-forwarding PRIVATE
+    Qt6::Core Qt6::DBus Qt6::Network Qt6::Test)
+find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+add_test(NAME target-forwarding-dbus
+    COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test-target-forwarding>)
+add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
+set_tests_properties(target-forwarding-socket PROPERTIES
+    ENVIRONMENT "LUCH_TEST_ROUTE=socket")

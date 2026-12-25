@@ -8,6 +8,8 @@ class QLocalSocket;
 
 namespace Luch {
 
+struct Target;
+
 class SingleInstance : public QObject
 {
     Q_OBJECT
@@ -19,7 +21,7 @@ public:
 
     // Returns true if we claimed the channel (owner path). Otherwise
     // forwards target to the running owner and returns false.
-    bool tryClaim(const QString &target);
+    bool tryClaim(const Target &target);
 
 public Q_SLOTS:
     // org.freedesktop.Application

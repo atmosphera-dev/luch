@@ -269,7 +269,7 @@ const QString priorShellIntegration =
     }
 
     Luch::SingleInstance single;
-    if (!single.tryClaim(target.raw))
+    if (!single.tryClaim(target))
         return 0; // handed off to the running instance
 
     Luch::Config config;

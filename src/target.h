@@ -30,6 +30,10 @@ struct Target {
     // "url": urlForm, "raw": raw arg}.
     QVariantMap toMap() const;
 
+    // How another process must be told about this target. A file becomes an
+    // absolute, encoded URI because the receiver has its own directory.
+    QString forwardingArgument() const;
+
     static bool parse(const QString &argument, Target &target,
                       QString *errorMessage);
 };
