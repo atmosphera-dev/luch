@@ -174,8 +174,8 @@ Plugin settings are in `~/.config/luch/settings.json` (honors
   worker that now has `"inet": false`; both run again once they are allowed.
   Loading another plugin, or passing on changed keys of its own, needs a new
   picker.
-- If the file is broken, no entry applies: offline plugins are on and online
-  plugins are off until it is fixed. See the
+- If the file is broken, no entry applies: offline plugins are on, except those
+  an older file below turns off, and online plugins are off until it is fixed. See the
   [README](../README.md#plugins-and-settings).
 
 Older `~/.config/luch/plugins/<id>.json` files still count for IDs without an
