@@ -111,3 +111,31 @@ add_test(NAME target-forwarding-dbus
 add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
 set_tests_properties(target-forwarding-socket PROPERTIES
     ENVIRONMENT "LUCH_TEST_ROUTE=socket")
+
+# The Qt generator writes into the directory, not the target, so the
+# activation protocol is generated once and shared by its consumers.
+add_library(test-activation-protocol STATIC)
+qt6_generate_wayland_protocol_client_sources(test-activation-protocol
+    FILES ${WAYLAND_PROTOCOLS_PATH}/staging/xdg-activation/xdg-activation-v1.xml)
+target_include_directories(test-activation-protocol PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(test-activation-protocol PUBLIC Qt6::WaylandClient)
+
+# The requester against a private compositor end, so only this test needs the
+# server library and header.
+pkg_check_modules(WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+set(activation_server_header
+    "${CMAKE_CURRENT_BINARY_DIR}/xdg-activation-v1-server-protocol.h")
+add_custom_command(OUTPUT "${activation_server_header}"
+    COMMAND Wayland::Scanner server-header
+            "${WAYLAND_PROTOCOLS_PATH}/staging/xdg-activation/xdg-activation-v1.xml"
+            "${activation_server_header}"
+    DEPENDS "${WAYLAND_PROTOCOLS_PATH}/staging/xdg-activation/xdg-activation-v1.xml"
+    VERBATIM)
+add_executable(test-xdg-activation xdg-activation.cpp
+    ../src/xdgactivation.cpp ../src/xdgactivation.h "${activation_server_header}")
+target_include_directories(test-xdg-activation PRIVATE ../src)
+target_link_libraries(test-xdg-activation PRIVATE
+    test-activation-protocol Qt6::GuiPrivate Qt6::Test PkgConfig::WAYLAND_SERVER)
+add_test(NAME xdg-activation COMMAND test-xdg-activation)
+set_tests_properties(xdg-activation PROPERTIES
+    ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)

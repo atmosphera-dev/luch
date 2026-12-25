@@ -81,7 +81,7 @@ Launcher::Launcher(QObject *parent)
     m_activationTimer->setSingleShot(true);
     m_activationTimer->setInterval(200);
     connect(m_activationTimer, &QTimer::timeout, this,
-            [this] { proceedPending(QString()); });
+            [this] { proceedPending(m_activationSerial, QString()); });
 }
 
 void Launcher::setTarget(const Target &target)
@@ -124,9 +124,9 @@ void Launcher::setActivationSource(XdgActivationTokenRequester *requester,
     if (!requester)
         return;
     connect(requester, &XdgActivationTokenRequester::tokenReady, this,
-            [this](const QString &token) { proceedPending(token); });
+            &Launcher::proceedPending);
     connect(requester, &XdgActivationTokenRequester::failed, this,
-            [this] { proceedPending(QString()); });
+            [this](quint64 serial) { proceedPending(serial, QString()); });
 }
 
 void Launcher::setDbusTransport(DbusTransport *transport)
@@ -181,17 +181,19 @@ bool Launcher::launch(const QString &execLine, const QString &desktopId)
     m_proceeded = false;
     m_pendingActivation = true;
     m_activationTimer->start();
-    m_activationRequester->requestToken(m_activationWindow);
+    m_activationRequester->requestToken(++m_activationSerial,
+                                        m_activationWindow);
     return true;
 }
 
-void Launcher::proceedPending(const QString &token)
+void Launcher::proceedPending(quint64 serial, const QString &token)
 {
-    if (!m_pendingActivation || m_proceeded)
+    if (!m_pendingActivation || m_proceeded || serial != m_activationSerial)
         return;
     m_proceeded = true;
     m_pendingActivation = false;
     m_activationTimer->stop();
+    m_activationRequester->cancel(); // a timed-out token is no longer wanted
 
     if (tryTransports(token)) {
         Q_EMIT launched();

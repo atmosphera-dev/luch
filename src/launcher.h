@@ -41,7 +41,7 @@ Q_SIGNALS:
     void copied();
 
 private:
-    void proceedPending(const QString &token);
+    void proceedPending(quint64 serial, const QString &token);
     void doLaunch(const QString &program, const QStringList &args,
                   const QString &token);
     bool tryTransports(const QString &token);
@@ -59,6 +59,7 @@ private:
     QStringList m_pendingArgs;
     QString m_pendingDesktopId;
     QString m_pendingProfile;
+    quint64 m_activationSerial = 0;
     bool m_pendingActivation = false;
     bool m_proceeded = false;
 };
