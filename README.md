@@ -60,6 +60,8 @@ They are built against the Qt that Arch ships on the day of the release. After
 a later Qt update, use the `luch` package from the AUR, which builds on your
 system. On other Linux distributions, build from source.
 
+Maintainers: see [how to release](docs/RELEASING.md).
+
 ## Build and install
 
 | Dependency | Needed for |
