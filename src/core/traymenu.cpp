@@ -21,6 +21,7 @@ void fillTrayMenu(QMenu *menu, Settings *settings)
         &Settings::logPayloadChanged);
 
     menu->addSeparator();
+    Platform::addTrayEntries(menu);
     QObject::connect(menu->addAction(Platform::trayQuitText()), &QAction::triggered,
                      qApp, &QCoreApplication::quit);
 }

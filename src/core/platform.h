@@ -7,6 +7,7 @@
 
 class QCoreApplication;
 class QIcon;
+class QMenu;
 class QQmlEngine;
 class QQuickWindow;
 
@@ -37,6 +38,7 @@ struct PluginDirectory {
 QList<PluginDirectory> installedPluginDirs();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
+void addTrayEntries(QMenu *menu); // between the switches and Quit
 QString trayQuitText();
 bool oneTrayPerUser();
 // Only the running app can tell why macOS started it. It may have to become the

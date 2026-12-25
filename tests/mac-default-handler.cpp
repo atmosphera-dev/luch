@@ -4,6 +4,8 @@
 #include <QDebug>
 #include <QMap>
 
+#include <CoreFoundation/CoreFoundation.h>
+
 #include <functional>
 #include <thread>
 
@@ -115,6 +117,57 @@ bool checkAlreadyDefault()
     return result.registered && result.errors.isEmpty() && system.requested.isEmpty();
 }
 
+// What the menu does: nothing waits for the answers, and each step follows from one.
+struct PendingChange {
+    FakeSystem system;
+    QList<Luch::DefaultHandlerCompletion> open;
+    QList<Luch::DefaultHandlerResult> results;
+
+    void start()
+    {
+        system.answer = [this](const QString &, auto done) { open.append(done); };
+        Luch::DefaultHandlerChange::start(
+            self, schemes, [this](const QString &scheme) { return system.handlers.value(scheme); },
+            [this](const QString &scheme, Luch::DefaultHandlerCompletion done) {
+                system.requested.append(scheme);
+                system.answer(scheme, std::move(done));
+            },
+            [this](const Luch::DefaultHandlerResult &result) { results.append(result); });
+    }
+
+    void answer(qsizetype request, const QString &error)
+    {
+        std::thread([done = open.at(request), error] { done(error); }).join();
+        while (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) == kCFRunLoopRunHandledSource) {}
+    }
+};
+
+bool checkChangeInBackground()
+{
+    PendingChange change;
+    change.start();
+    if (change.system.requested != QStringList{schemes[0]} || !change.results.isEmpty())
+        return false;
+    change.system.handlers[schemes[0]] = self;
+    change.answer(0, {});
+    if (change.system.requested != schemes || !change.results.isEmpty())
+        return false;
+    change.system.handlers[schemes[1]] = self;
+    change.answer(1, {});
+    return change.results.size() == 1 && change.results[0].registered;
+}
+
+bool checkRefusalInBackground()
+{
+    PendingChange change;
+    change.start();
+    change.answer(0, QStringLiteral("Declined"));
+    change.answer(0, {}); // a repeated answer must not start anything
+    return change.system.requested == QStringList{schemes[0]}
+        && change.results.size() == 1 && !change.results[0].registered
+        && change.results[0].errors == QStringList{QStringLiteral("http: Declined")};
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -132,6 +185,8 @@ int main(int argc, char *argv[])
         {"second denied", checkSecondDenied},
         {"no answer", checkNoAnswer},
         {"already the default", checkAlreadyDefault},
+        {"change in the background", checkChangeInBackground},
+        {"refusal in the background", checkRefusalInBackground},
     };
     int failures = 0;
     for (const auto &test : cases) {

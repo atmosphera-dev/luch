@@ -18,8 +18,12 @@ class TrayMenuTest : public QObject
     std::unique_ptr<QTemporaryDir> m_config;
 
 #ifdef Q_OS_MACOS
+    // This program is no app that could be the default browser.
+    const QStringList platformEntries{QStringLiteral("Make Luch the default browser"),
+                                      QStringLiteral("-")};
     const QString quitText = QStringLiteral("Quit Luch");
 #else
+    const QStringList platformEntries;
     const QString quitText = QStringLiteral("Quit");
 #endif
 
@@ -38,14 +42,15 @@ private Q_SLOTS:
         QVERIFY(!testConfigHome(*m_config).isEmpty());
     }
 
-    void switchesThenQuit()
+    void entriesInOrder()
     {
         Settings settings;
         QMenu menu;
         fillTrayMenu(&menu, &settings);
         QCOMPARE(entries(menu), QStringList({QStringLiteral("Always show bottom panel"),
                                              QStringLiteral("Log payload"),
-                                             QStringLiteral("-"), quitText}));
+                                             QStringLiteral("-")})
+                                    + platformEntries + QStringList{quitText});
 
         menu.actions().at(0)->trigger();
         QVERIFY(Settings().showDissection());

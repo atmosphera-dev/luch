@@ -14,6 +14,8 @@ bool oneTrayPerUser()
     return false;
 }
 
+void addTrayEntries(QMenu *) {}
+
 QString trayQuitText()
 {
     return QObject::tr("Quit");

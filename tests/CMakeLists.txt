@@ -65,7 +65,10 @@ add_executable(test-tray-menu tray-menu.cpp ../src/core/traymenu.cpp
 target_include_directories(test-tray-menu PRIVATE ../src/core)
 target_link_libraries(test-tray-menu PRIVATE Qt6::Widgets Qt6::Test)
 if(APPLE)
-    target_sources(test-tray-menu PRIVATE ../src/mac/tray_mac.cpp)
+    target_sources(test-tray-menu PRIVATE ../src/mac/defaultbrowserentry_mac.cpp
+        ../src/mac/setdefault_mac.mm ../src/mac/tray_mac.cpp)
+    set_target_properties(test-tray-menu PROPERTIES OBJCXX_STANDARD 20)
+    target_link_libraries(test-tray-menu PRIVATE "${APPKIT_FRAMEWORK}")
 else()
     target_sources(test-tray-menu PRIVATE ../src/linux/tray_linux.cpp)
 endif()
@@ -378,6 +381,13 @@ if(APPLE)
     target_include_directories(test-mac-default-handler PRIVATE ../src/core ../src/mac)
     target_link_libraries(test-mac-default-handler PRIVATE Qt6::Core "${APPKIT_FRAMEWORK}")
     add_test(NAME mac-default-handler COMMAND test-mac-default-handler)
+
+    add_executable(test-mac-default-entry mac-default-entry.cpp
+        ../src/mac/defaultbrowserentry_mac.cpp)
+    target_include_directories(test-mac-default-entry PRIVATE ../src/mac)
+    target_link_libraries(test-mac-default-entry PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME mac-default-entry COMMAND test-mac-default-entry)
+    set_tests_properties(mac-default-entry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_test(NAME mac-bundle-check
         COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-check.sh" "${CMAKE_SOURCE_DIR}")
