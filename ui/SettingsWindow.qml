@@ -17,6 +17,13 @@ Window {
     title: qsTr("luch — settings")
     color: "#1e293b"
 
+    // Cmd+W. Other desktops close windows with keys of their own.
+    Shortcut {
+        enabled: Qt.platform.os === "osx"
+        sequences: [StandardKey.Close]
+        onActivated: settingsWindow.close()
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: settingsWindow.contentPad

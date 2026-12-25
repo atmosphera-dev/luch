@@ -25,6 +25,8 @@ public:
 Q_SIGNALS:
     void requestBuffered();
     void targetArrived(const QString &target);
+    // The user opened the running app once more, for example from Finder.
+    void openedAgain();
 
 private:
     void deliver();

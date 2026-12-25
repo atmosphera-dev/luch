@@ -60,6 +60,51 @@ target_include_directories(test-setting-toggle PRIVATE ../src/core)
 target_link_libraries(test-setting-toggle PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME setting-toggle COMMAND test-setting-toggle)
 
+add_executable(test-tray-menu tray-menu.cpp ../src/core/traymenu.cpp
+    ../src/core/settingtoggle.cpp ${luch_settings_sources})
+target_include_directories(test-tray-menu PRIVATE ../src/core)
+target_link_libraries(test-tray-menu PRIVATE Qt6::Widgets Qt6::Test)
+if(APPLE)
+    target_sources(test-tray-menu PRIVATE ../src/mac/defaultbrowserentry_mac.cpp
+        ../src/mac/setdefault_mac.mm ../src/mac/tray_mac.cpp)
+    set_target_properties(test-tray-menu PROPERTIES OBJCXX_STANDARD 20)
+    target_link_libraries(test-tray-menu PRIVATE "${APPKIT_FRAMEWORK}")
+else()
+    target_sources(test-tray-menu PRIVATE ../src/linux/tray_linux.cpp)
+endif()
+add_test(NAME tray-menu COMMAND test-tray-menu)
+
+add_executable(test-start-mode start-mode.cpp ../src/core/startmode.cpp)
+target_include_directories(test-start-mode PRIVATE ../src/core)
+target_link_libraries(test-start-mode PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME start-mode COMMAND test-start-mode)
+
+add_executable(test-tray-lock tray-lock.cpp ../src/core/traylock.cpp)
+target_include_directories(test-tray-lock PRIVATE ../src/core)
+target_link_libraries(test-tray-lock PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME tray-lock COMMAND test-tray-lock)
+
+add_executable(test-tray-process tray-process.cpp)
+target_compile_definitions(test-tray-process PRIVATE
+    LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+target_link_libraries(test-tray-process PRIVATE Qt6::Core Qt6::Test)
+add_dependencies(test-tray-process luch)
+add_test(NAME tray-process COMMAND test-tray-process)
+
+add_executable(test-settings-reopen settings-reopen.cpp
+    ../src/core/settingswindow.cpp ${luch_settings_sources})
+target_include_directories(test-settings-reopen PRIVATE ../src/core)
+target_compile_definitions(test-settings-reopen PRIVATE
+    SETTINGS_QML="${CMAKE_SOURCE_DIR}/ui/SettingsWindow.qml")
+target_link_libraries(test-settings-reopen PRIVATE Qt6::Quick Qt6::Test)
+if(APPLE)
+    target_sources(test-settings-reopen PRIVATE ../src/mac/settingswindow_mac.mm)
+    target_link_libraries(test-settings-reopen PRIVATE "${APPKIT_FRAMEWORK}")
+else()
+    target_sources(test-settings-reopen PRIVATE ../src/linux/settingswindow_linux.cpp)
+endif()
+add_test(NAME settings-reopen COMMAND test-settings-reopen)
+
 add_executable(test-lists-dir lists-dir.cpp)
 if(NOT APPLE)
     target_compile_definitions(test-lists-dir PRIVATE
@@ -188,7 +233,7 @@ target_link_libraries(test-socket-handoff PRIVATE Qt6::Network Qt6::Test)
 add_test(NAME socket-handoff COMMAND test-socket-handoff)
 set_tests_properties(socket-handoff PROPERTIES TIMEOUT 60)
 
-set_tests_properties(setting-toggle PROPERTIES
+set_tests_properties(setting-toggle tray-menu settings-reopen PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 set_tests_properties(launch-request launcher-requests launcher-commands picker-window picker-focus
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
@@ -354,7 +399,8 @@ if(APPLE)
         ../src/mac/openrequests_mac.mm)
     set_target_properties(test-mac-open-requests PROPERTIES OBJCXX_STANDARD 20)
     target_include_directories(test-mac-open-requests PRIVATE ../src/core ../src/mac)
-    target_link_libraries(test-mac-open-requests PRIVATE Qt6::Gui "${APPKIT_FRAMEWORK}")
+    target_link_libraries(test-mac-open-requests PRIVATE
+        Qt6::Gui "${APPKIT_FRAMEWORK}" "-framework ApplicationServices")
     add_test(NAME mac-open-requests COMMAND test-mac-open-requests)
     set_tests_properties(mac-open-requests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
@@ -364,6 +410,14 @@ if(APPLE)
     target_include_directories(test-mac-default-handler PRIVATE ../src/core ../src/mac)
     target_link_libraries(test-mac-default-handler PRIVATE Qt6::Core "${APPKIT_FRAMEWORK}")
     add_test(NAME mac-default-handler COMMAND test-mac-default-handler)
+    set_tests_properties(mac-default-handler PROPERTIES TIMEOUT 60)
+
+    add_executable(test-mac-default-entry mac-default-entry.cpp
+        ../src/mac/defaultbrowserentry_mac.cpp)
+    target_include_directories(test-mac-default-entry PRIVATE ../src/mac)
+    target_link_libraries(test-mac-default-entry PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME mac-default-entry COMMAND test-mac-default-entry)
+    set_tests_properties(mac-default-entry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_test(NAME mac-bundle-check
         COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-check.sh" "${CMAKE_SOURCE_DIR}")

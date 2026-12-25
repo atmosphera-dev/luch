@@ -4,19 +4,17 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QSurfaceFormat>
-#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMenu>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
-#include <QSystemTrayIcon>
 #include <QUrl>
 
 #include <cstring>
+#include <memory>
 
 #include "augmentationpipeline.h"
 #include "backdrop.h"
@@ -31,10 +29,12 @@
 #include "platform.h"
 #include "queue.h"
 #include "settings.h"
-#include "settingtoggle.h"
+#include "settingswindow.h"
 #include "singleinstance.h"
+#include "startmode.h"
 #include "target.h"
 #include "transport.h"
+#include "tray.h"
 #include "urltools.h"
 
 namespace {
@@ -67,69 +67,36 @@ int runDaemon(int argc, char *argv[])
     auto requests = Luch::Platform::createOpenRequests(app);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
-
-    Luch::Settings settings;
-    // Store a missing file or a pending migration. On failure the tray stays
-    // up, so a repaired file can be changed without a restart.
-    settings.save();
-    relayOpenRequests(*requests, settings);
-
-    QSystemTrayIcon tray(Luch::Platform::trayIcon());
-    tray.setToolTip(QStringLiteral("luch — link router settings"));
-
-    QMenu menu;
-    Luch::bindSettingToggle(
-        menu.addAction(QObject::tr("Always show bottom panel")), &settings,
-        &Luch::Settings::showDissection, &Luch::Settings::setShowDissection,
-        &Luch::Settings::showDissectionChanged);
-    Luch::bindSettingToggle(
-        menu.addAction(QObject::tr("Log payload")), &settings,
-        &Luch::Settings::logPayload, &Luch::Settings::setLogPayload,
-        &Luch::Settings::logPayloadChanged);
-
-    menu.addSeparator();
-    QAction *const quitAction = menu.addAction(QObject::tr("Quit"));
-    QObject::connect(quitAction, &QAction::triggered, &app,
-                     &QCoreApplication::quit);
-
-    tray.setContextMenu(&menu);
-    tray.show();
-    // After show(): a hidden icon drops its messages.
-    Luch::bindSettingsError(
-        &settings, &tray, tray.toolTip(),
-        [&tray](const QString &text) { tray.setToolTip(text); },
-        [&tray](const QString &error) {
-            tray.showMessage(QObject::tr("Luch settings"), error,
-                             QSystemTrayIcon::Warning);
-        });
-    return app.exec();
+    relayOpenRequests(*requests, app);
+    return Luch::runTray(*requests);
 }
 
 // `luch --settings`: the settings UI directly — the escape hatch for
 // watcher-less environments (stock GNOME, test VMs).
-int runSettings(QGuiApplication &app, Luch::OpenRequests &requests)
-{
-    Luch::Settings settings;
-    relayOpenRequests(requests, settings);
-
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties(
-        {{QStringLiteral("settings"), QVariant::fromValue(&settings)}});
-    engine.load(QUrl(QStringLiteral("qrc:/Luch/ui/SettingsWindow.qml")));
-    if (engine.rootObjects().isEmpty()) {
-        qCritical() << "luch: settings UI failed to load";
-        return 1;
-    }
-    return app.exec();
-}
-
 int runSettings(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     auto requests = Luch::Platform::createOpenRequests(app);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
-    return runSettings(app, *requests);
+
+    Luch::Settings settings;
+    relayOpenRequests(*requests, settings);
+
+    Luch::SettingsWindow window(settings);
+    if (!window.show())
+        return 1;
+    QObject::connect(requests.get(), &Luch::OpenRequests::openedAgain, &app,
+                     [&window] { window.show(); });
+    return app.exec();
+}
+
+// argc by reference: the application keeps using it.
+std::unique_ptr<QGuiApplication> createApplication(int &argc, char *argv[])
+{
+    if (Luch::Platform::startMayBecomeTray())
+        return std::make_unique<QApplication>(argc, argv);
+    return std::make_unique<QGuiApplication>(argc, argv);
 }
 
 // `luch --inspect <url>`: QtCore-only early-out (like --set-default) —
@@ -200,7 +167,8 @@ int main(int argc, char *argv[])
 
     Luch::Platform::preAppInit();
 
-    QGuiApplication app(argc, argv);
+    const auto application = createApplication(argc, argv);
+    QGuiApplication &app = *application;
     auto requests = Luch::Platform::createOpenRequests(app);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setApplicationVersion(QStringLiteral(LUCH_VERSION));
@@ -245,12 +213,13 @@ int main(int argc, char *argv[])
     const QStringList args = parser.positionalArguments();
     QString raw;
     if (args.isEmpty()) {
-        switch (requests->launchReason()) {
-        case Luch::LaunchReason::Shell:
+        switch (Luch::startMode(requests->launchReason())) {
+        case Luch::StartMode::Help:
             parser.showHelp(2);
-        case Luch::LaunchReason::Finder:
-            return runSettings(app, *requests);
-        case Luch::LaunchReason::OpenRequest:
+        case Luch::StartMode::Tray:
+            relayOpenRequests(*requests, app);
+            return Luch::runTray(*requests);
+        case Luch::StartMode::Picker:
             raw = requests->waitForFirst();
             if (raw.isEmpty())
                 return 2;

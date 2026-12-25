@@ -51,13 +51,23 @@ qt_add_executable(luch
     src/core/queue.h
     src/core/settings.cpp
     src/core/settings.h
+    src/core/settingswindow.cpp
+    src/core/settingswindow.h
     src/core/settingtoggle.cpp
     src/core/settingtoggle.h
     src/core/singleinstance.cpp
     src/core/singleinstance.h
+    src/core/startmode.cpp
+    src/core/startmode.h
     src/core/target.cpp
     src/core/target.h
     src/core/transport.h
+    src/core/tray.cpp
+    src/core/tray.h
+    src/core/traylock.cpp
+    src/core/traylock.h
+    src/core/traymenu.cpp
+    src/core/traymenu.h
     src/core/urltools.cpp
     src/core/urltools.h
     src/core/worker/inetworker.cpp
@@ -108,9 +118,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/linux/networksandbox_linux.cpp
         src/linux/pickerwindow_linux.cpp
         src/linux/platform_linux.cpp
+        src/linux/settingswindow_linux.cpp
         src/linux/singleinstance_dbus.cpp
         src/linux/transport_linux.cpp
         src/linux/transport_linux.h
+        src/linux/tray_linux.cpp
         src/linux/xdgactivation.cpp
         src/linux/xdgactivation.h
     )
@@ -141,13 +153,16 @@ elseif(APPLE)
         src/mac/backdrop_mac.mm
         src/mac/browserregistry_mac.mm
         src/mac/bundleiconprovider.mm
+        src/mac/defaultbrowserentry_mac.cpp
         src/mac/launcher_mac.mm
         src/mac/networksandbox_mac.cpp
         src/mac/openrequests_mac.mm
         src/mac/pickerwindow_mac.mm
         src/mac/platform_mac.cpp
         src/mac/setdefault_mac.mm
-        src/mac/singleinstance_mac.cpp)
+        src/mac/settingswindow_mac.mm
+        src/mac/singleinstance_mac.cpp
+        src/mac/tray_mac.cpp)
     target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     qt_add_resources(luch "mac-tray" PREFIX "/Luch"
         FILES assets/luch-tray-18.png assets/luch-tray-36.png)

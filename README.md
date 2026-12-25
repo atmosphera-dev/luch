@@ -103,12 +103,22 @@ to `dist`. The app in it contains Qt and both bundled plugins.
    down and click Open Anyway, then confirm with Open. Apple describes this in
    [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
 
-Opened without a link, Luch shows its settings window.
+### In the menu bar
+
+Opening Luch puts its icon in the menu bar and leaves it running. The menu has
+two settings, "Make Luch the default browser" and "Quit Luch". Open Luch once
+more, from Finder or Spotlight, to get the settings window, for example when the
+icon is hidden behind the notch. Closing that window, also with Cmd+W or Cmd+Q,
+keeps the icon.
+
+Links work without the icon too: each one opens the picker, also after you quit
+Luch. The icon does not come back by itself after a restart.
 
 ### Make it the default browser
 
-Open System Settings > Desktop & Dock and choose Luch under "Default web
-browser". Or run:
+Choose "Make Luch the default browser" in the menu and confirm. You can also
+open System Settings > Desktop & Dock and choose Luch under "Default web
+browser", or run:
 
 ```sh
 /Applications/Luch.app/Contents/MacOS/Luch --set-default
@@ -124,10 +134,10 @@ Luch has no Dock icon and is not in the Cmd+Tab list. For the settings, open
 Luch from Finder or Spotlight, or run it with `--settings`.
 
 The options under [Usage](#usage) work with
-`/Applications/Luch.app/Contents/MacOS/Luch` in place of `luch`. To keep the
-settings icon in the menu bar, run it with `--daemon`. If macOS delivers a link
-to the running menu bar or settings process, that process starts a picker for
-it.
+`/Applications/Luch.app/Contents/MacOS/Luch` in place of `luch`. `--daemon` does
+the same as opening Luch; if the icon is there already, it says so and exits.
+If macOS delivers a link to the running menu bar or settings process, that
+process starts a picker for it.
 
 The picker lists the apps that macOS reports for web links, or for HTML files.
 In `config.json`, the `exec` of a manual entry is either the full path of an
@@ -328,8 +338,9 @@ workers and their limits, and writing your own.
 You can edit this file at any time, also while the daemon runs. Each change
 Luch makes rereads the file, changes only that one setting, keeps keys it does
 not know, and replaces the file in one step. A running picker notices your
-edits when it stores a change or receives another link; the tray and the
-settings window when they store a change or are restarted. Some plugin changes
+edits when it stores a change or receives another link; the tray when its menu
+or settings window opens; the window of `luch --settings` when it stores a change
+or is restarted. Some plugin changes
 [need a new picker](docs/PLUGINS.md#settings).
 
 Luch's own processes never overwrite each other's settings. An edit saved in

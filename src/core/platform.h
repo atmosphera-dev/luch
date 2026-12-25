@@ -9,6 +9,8 @@
 
 class QCoreApplication;
 class QIcon;
+class QMenu;
+class QMenuBar;
 class QQmlEngine;
 class QQuickWindow;
 
@@ -42,6 +44,17 @@ struct PluginDirectory {
 QList<PluginDirectory> installedPluginDirs();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
+// Between the switches and Quit. notify tells the user something.
+void addTrayEntries(QMenu *menu, const std::function<void(const QString &)> &notify);
+QString trayQuitText();
+bool oneTrayPerUser();
+// The app menu of the tray while its settings window is active; null where
+// there is none. Its Quit key only closes the window.
+std::unique_ptr<QMenuBar> createTrayAppMenu(const std::function<void()> &closeWindow);
+// Only the running app can tell why macOS started it. It may have to become the
+// tray, which needs a QApplication from the beginning.
+bool startMayBecomeTray();
+void activateSettingsWindow(QQuickWindow *window);
 
 std::unique_ptr<Backdrop> createBackdrop();
 std::unique_ptr<FocusTokenRequester> createFocusTokenRequester();

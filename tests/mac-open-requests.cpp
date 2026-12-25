@@ -6,6 +6,8 @@
 #include <QGuiApplication>
 #include <QTimer>
 
+#include <ApplicationServices/ApplicationServices.h>
+
 namespace {
 
 using Luch::LaunchReason;
@@ -85,6 +87,55 @@ bool checkRelay(QGuiApplication &app)
     return rightProgram && started == QList<QStringList>{together, {later}};
 }
 
+void finishLaunching()
+{
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetLocalCenter(),
+        CFSTR("NSApplicationDidFinishLaunchingNotification"), nullptr, nullptr, true);
+}
+
+// What Finder, Spotlight and `open` send to an app that is running already.
+bool sendReopenEvent()
+{
+    const ProcessSerialNumber self{0, kCurrentProcess};
+    AEAddressDesc target{typeNull, nullptr};
+    AppleEvent event{typeNull, nullptr};
+    AppleEvent reply{typeNull, nullptr};
+    const bool sent =
+        AECreateDesc(typeProcessSerialNumber, &self, sizeof self, &target) == noErr
+        && AECreateAppleEvent(kCoreEventClass, kAEReopenApplication, &target,
+                              kAutoGenerateReturnID, kAnyTransactionID, &event) == noErr
+        && AESendMessage(&event, &reply, kAENoReply, kAEDefaultTimeout) == noErr;
+    AEDisposeDesc(&reply);
+    AEDisposeDesc(&event);
+    AEDisposeDesc(&target);
+    return sent;
+}
+
+bool checkOpenedAgain(QGuiApplication &app)
+{
+    int opened = 0;
+    for (const bool launchedFirst : {false, true}) {
+        const auto requests = Luch::Platform::createOpenRequests(app);
+        if (launchedFirst)
+            finishLaunching();
+        QObject::connect(requests.get(), &Luch::OpenRequests::openedAgain, &app,
+                         [&opened] { ++opened; });
+        if (!launchedFirst) {
+            // AppKit sets its own handler up to this point.
+            if (sendReopenEvent())
+                return false;
+            finishLaunching();
+        }
+        if (!sendReopenEvent())
+            return false;
+    }
+    // Without a listener the event stays with AppKit.
+    const auto unused = Luch::Platform::createOpenRequests(app);
+    finishLaunching();
+    return opened == 2 && !sendReopenEvent();
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -96,6 +147,10 @@ int main(int argc, char *argv[])
     }
     if (!checkOpenRequests(app)) {
         qCritical("Open requests were lost, reordered or decoded");
+        return 1;
+    }
+    if (!checkOpenedAgain(app)) {
+        qCritical("Opening the running app again was not noticed");
         return 1;
     }
     if (!checkRelay(app)) {
