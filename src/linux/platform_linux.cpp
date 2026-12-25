@@ -1,6 +1,7 @@
 #include "platform.h"
 
 #include "backgroundeffect.h"
+#include "openrequests.h"
 #include "xdgactivation.h"
 
 #include <LayerShellQt/Window>
@@ -45,6 +46,17 @@ int setDefaultHandler()
     }
     printf("luch is now the default handler for http and https.\n");
     return 0;
+}
+
+QString defaultHandlerHelp()
+{
+    return QStringLiteral("Register luch as the default http/https handler "
+                          "via xdg-mime, then exit.");
+}
+
+std::unique_ptr<OpenRequests> createOpenRequests(QCoreApplication &)
+{
+    return std::make_unique<OpenRequests>();
 }
 
 void configurePickerWindow(QQuickWindow *window)

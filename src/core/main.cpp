@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -25,6 +26,7 @@
 #include "focustoken.h"
 #include "launcher.h"
 #include "launcherbackend.h"
+#include "openrequests.h"
 #include "pickerwindow.h"
 #include "platform.h"
 #include "queue.h"
@@ -45,6 +47,20 @@ void logPayload(const QVariantMap &payload)
                    .toJson(QJsonDocument::Compact));
 }
 
+void relayOpenRequests(Luch::OpenRequests &requests, QObject &context)
+{
+    QObject::connect(&requests, &Luch::OpenRequests::targetArrived, &context,
+                     [](const QString &target) {
+                         const auto start = [](const QString &exe, const QStringList &args) {
+                             return QProcess::startDetached(exe, args);
+                         };
+                         if (!Luch::relayOpenRequest(QCoreApplication::applicationFilePath(),
+                                                     target, start))
+                             qWarning("luch: could not start the picker for an open request");
+                     });
+    requests.beginDelivery();
+}
+
 // `luch --daemon`: the minimal resident settings daemon — its whole
 // job is settings + tray; pickers stay short-lived and read settings
 // at startup.
@@ -53,11 +69,13 @@ int runDaemon(int argc, char *argv[])
     // QApplication (not QGuiApplication): QSystemTrayIcon + QMenu are
     // QWidget-based.
     QApplication app(argc, argv);
+    auto requests = Luch::Platform::createOpenRequests(app);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
 
     Luch::Settings settings;
     settings.save(); // daemon-owned: materialize (incl. one-time migration)
+    relayOpenRequests(*requests, settings);
 
     QSystemTrayIcon tray(Luch::Platform::trayIcon());
     tray.setToolTip(QStringLiteral("luch — link router settings"));
@@ -88,13 +106,10 @@ int runDaemon(int argc, char *argv[])
 
 // `luch --settings`: the settings UI directly — the escape hatch for
 // watcher-less environments (stock GNOME, test VMs).
-int runSettings(int argc, char *argv[])
+int runSettings(QGuiApplication &app, Luch::OpenRequests &requests)
 {
-    QGuiApplication app(argc, argv);
-    QCoreApplication::setApplicationName(QStringLiteral("Luch"));
-    QCoreApplication::setOrganizationName(QStringLiteral("luch"));
-
     Luch::Settings settings;
+    relayOpenRequests(requests, settings);
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({
@@ -106,6 +121,15 @@ int runSettings(int argc, char *argv[])
         return 1;
     }
     return app.exec();
+}
+
+int runSettings(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    auto requests = Luch::Platform::createOpenRequests(app);
+    QCoreApplication::setApplicationName(QStringLiteral("Luch"));
+    QCoreApplication::setOrganizationName(QStringLiteral("luch"));
+    return runSettings(app, *requests);
 }
 
 // `luch --inspect <url>`: QtCore-only early-out (like --set-default) —
@@ -148,8 +172,10 @@ int inspectTarget(int argc, char *argv[], const QString &argument)
 int main(int argc, char *argv[])
 {
     for (int i = 1; i < argc; ++i) {
-        if (qstrcmp(argv[i], "--set-default") == 0)
+        if (qstrcmp(argv[i], "--set-default") == 0) {
+            QCoreApplication app(argc, argv);
             return Luch::Platform::setDefaultHandler();
+        }
         if (qstrcmp(argv[i], "--daemon") == 0)
             return runDaemon(argc, argv);
         if (qstrcmp(argv[i], "--settings") == 0)
@@ -175,6 +201,7 @@ int main(int argc, char *argv[])
     Luch::Platform::preAppInit();
 
     QGuiApplication app(argc, argv);
+    auto requests = Luch::Platform::createOpenRequests(app);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setApplicationVersion(QStringLiteral(LUCH_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
@@ -207,9 +234,7 @@ int main(int argc, char *argv[])
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption setDefaultOption(
-        QStringLiteral("set-default"),
-        QStringLiteral("Register luch as the default http/https handler "
-                       "via xdg-mime, then exit."));
+        QStringLiteral("set-default"), Luch::Platform::defaultHandlerHelp());
     parser.addOption(setDefaultOption);
     parser.addPositionalArgument(
         QStringLiteral("target"),
@@ -217,20 +242,47 @@ int main(int argc, char *argv[])
     parser.process(app);
 
     const QStringList args = parser.positionalArguments();
+    QString raw;
     if (args.isEmpty()) {
-        parser.showHelp(2);
-    }
-
-    Luch::Target target;
-    QString parseError;
-    if (!Luch::Target::parse(args.first(), target, &parseError)) {
-        qCritical().noquote() << parseError;
-        return 2;
+        switch (requests->launchReason()) {
+        case Luch::LaunchReason::Shell:
+            parser.showHelp(2);
+        case Luch::LaunchReason::Finder:
+            return runSettings(app, *requests);
+        case Luch::LaunchReason::OpenRequest:
+            raw = requests->waitForFirst();
+            if (raw.isEmpty())
+                return 2;
+            break;
+        }
+    } else {
+        raw = args.first();
     }
 
     Luch::SingleInstance single;
-    if (!single.tryClaim(target.raw))
-        return 0; // handed off to the running instance
+    QObject::connect(&single, &Luch::SingleInstance::targetArrived,
+                     requests.get(), &Luch::OpenRequests::submit);
+    Luch::Target target;
+    int exitWithoutPicker = 2;
+    bool fromArgv = !args.isEmpty();
+    for (;;) {
+        QString parseError;
+        if (Luch::Target::parse(raw, target, &parseError)) {
+            if (single.tryClaim(target.raw))
+                break;
+            exitWithoutPicker = 0;
+        } else {
+            if (fromArgv) {
+                qCritical().noquote() << parseError;
+                return 2;
+            }
+            qWarning().noquote() << parseError;
+        }
+        if (!requests->hasPending())
+            return exitWithoutPicker;
+        raw = requests->takeNext();
+        fromArgv = false;
+    }
 
     Luch::Config config;
     // Pickers read the unified settings at startup (daemon-owned;
@@ -266,10 +318,9 @@ int main(int argc, char *argv[])
     Luch::Launcher launcher(*launcherBackend);
     launcher.setTarget(target);
 
-    // Forwarded targets enter the queue; refused ones are logged and
-    // dropped — they must not kill the owner. Forwarded targets run the
-    // augmentation pipeline too, before they join the queue.
-    QObject::connect(&single, &Luch::SingleInstance::targetArrived, &app,
+    // Native and socket targets share the buffer and augmentation path.
+    // Keep delivery paused until both the queue and picker are wired up.
+    QObject::connect(requests.get(), &Luch::OpenRequests::targetArrived, &queue,
                      [enqueue](const QString &raw) {
                          Luch::Target t;
                          QString err;
@@ -398,6 +449,7 @@ int main(int argc, char *argv[])
                          done = true;
                          app.exit(handledAny ? 0 : 1);
                      });
+    requests->beginDelivery();
     Luch::Platform::showPickerWindow(window);
 
     return app.exec();

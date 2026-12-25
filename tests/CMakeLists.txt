@@ -107,4 +107,20 @@ if(APPLE)
     target_link_libraries(test-mac-backdrop PRIVATE
         Qt6::Gui "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     add_test(NAME mac-backdrop COMMAND test-mac-backdrop)
+
+    add_executable(test-mac-open-requests mac-open-requests.cpp
+        ../src/core/openrequests.cpp ../src/core/openrequests.h
+        ../src/mac/openrequests_mac.mm)
+    set_target_properties(test-mac-open-requests PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-open-requests PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-open-requests PRIVATE Qt6::Gui "${APPKIT_FRAMEWORK}")
+    add_test(NAME mac-open-requests COMMAND test-mac-open-requests)
+    set_tests_properties(mac-open-requests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(test-mac-default-handler mac-default-handler.cpp
+        ../src/mac/setdefault_mac.mm)
+    set_target_properties(test-mac-default-handler PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-default-handler PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-default-handler PRIVATE Qt6::Core "${APPKIT_FRAMEWORK}")
+    add_test(NAME mac-default-handler COMMAND test-mac-default-handler)
 endif()

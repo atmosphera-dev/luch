@@ -28,6 +28,8 @@ qt_add_executable(luch
     src/core/launcherbackend.h
     src/core/main.cpp
     src/core/networksandbox.h
+    src/core/openrequests.cpp
+    src/core/openrequests.h
     src/core/pickerwindow.cpp
     src/core/pickerwindow.h
     src/core/platform.h
@@ -119,9 +121,13 @@ elseif(APPLE)
         src/mac/bundleiconprovider.mm
         src/mac/launcher_mac.mm
         src/mac/networksandbox_mac.cpp
+        src/mac/openrequests_mac.mm
         src/mac/pickerwindow_mac.mm
-        src/mac/platform_mac.cpp)
+        src/mac/platform_mac.cpp
+        src/mac/setdefault_mac.mm)
     target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    qt_add_resources(luch "mac-tray" PREFIX "/Luch"
+        FILES assets/luch-32.png assets/luch-64.png)
     set(luch_icon_resolver ui/MacIconResolver.qml)
 else()
     message(FATAL_ERROR "Luch supports Linux and macOS")

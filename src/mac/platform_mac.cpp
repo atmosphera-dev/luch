@@ -4,19 +4,10 @@
 #include "bundlepaths.h"
 #include "transport.h"
 
-#include <QDebug>
 #include <QIcon>
 #include <QQmlEngine>
 
 namespace Luch::Platform {
-
-void preAppInit() {}
-
-int setDefaultHandler()
-{
-    qCritical("luch: default-handler registration is unavailable");
-    return 1;
-}
 
 bool browserLaunchDeactivatesPicker()
 {
@@ -37,7 +28,9 @@ QList<PluginDirectory> installedPluginDirs()
 
 QIcon trayIcon()
 {
-    return {};
+    QIcon icon(QStringLiteral(":/Luch/assets/luch-32.png"));
+    icon.addFile(QStringLiteral(":/Luch/assets/luch-64.png"));
+    return icon;
 }
 
 std::unique_ptr<Transport> createTransport()

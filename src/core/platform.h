@@ -5,6 +5,7 @@
 
 #include "config.h"
 
+class QCoreApplication;
 class QIcon;
 class QQmlEngine;
 class QQuickWindow;
@@ -14,6 +15,7 @@ namespace Luch {
 class Backdrop;
 class FocusTokenRequester;
 class LauncherBackend;
+class OpenRequests;
 class SingleInstance;
 class Transport;
 
@@ -21,6 +23,8 @@ namespace Platform {
 
 void preAppInit();
 int setDefaultHandler();
+QString defaultHandlerHelp();
+std::unique_ptr<OpenRequests> createOpenRequests(QCoreApplication &app);
 void configurePickerWindow(QQuickWindow *window);
 void showPickerWindow(QQuickWindow *window);
 bool browserLaunchDeactivatesPicker();
