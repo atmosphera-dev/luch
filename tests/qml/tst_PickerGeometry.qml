@@ -307,6 +307,26 @@ TestCase {
         }
     }
 
+    function test_panel_follows_saved_settings_after_a_failed_save() {
+        settings.stuckAt = false
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            picker.toggleAnatomy()
+            compare(picker.anatomyExpanded, true)
+            compare(settings.showDissection, false, "Not saved")
+
+            settings.stuckAt = undefined
+            settings.showDissection = true // saved from the tray
+            compare(picker.anatomyExpanded, true)
+            settings.showDissection = false
+            compare(picker.anatomyExpanded, false)
+        } finally {
+            settings.stuckAt = undefined
+            settings.showDissection = false
+        }
+    }
+
     function test_alert_line_shows_settings_errors_after_more_urgent_ones() {
         const original = queue.currentPayload
         try {
