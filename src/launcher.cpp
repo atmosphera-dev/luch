@@ -1,92 +1,52 @@
 #include "launcher.h"
 
+#include <QClipboard>
+#include <QDebug>
 #include <QDir>
 #include <QGuiApplication>
-#include <QClipboard>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QWindow>
 
-#include <vector>
+#include <algorithm>
+#include <utility>
 
-#include "xdgactivation.h"
+#include "chromiumtransport.h"
 #include "dbustransport.h"
-#include "chromiumsocket.h"
+#include "xdgactivation.h"
 
 namespace Luch {
 
-namespace {
-
-QString targetForm(const Target &target, const QString &presentedUrl)
-{
-    if (!presentedUrl.isEmpty())
-        return presentedUrl;
-    return target.kind == Target::HtmlFile && !target.urlForm.isEmpty()
-               ? target.urlForm
-               : target.raw;
-}
-
-QString expandFieldCodes(const QString &token, const Target &target,
-                         const QString &presentedUrl, bool &empty)
-{
-    QString out;
-    out.reserve(token.size());
-    for (int i = 0; i < token.size(); ++i) {
-        const QChar ch = token.at(i);
-        if (ch != QLatin1Char('%') || i + 1 >= token.size()) {
-            out += ch;
-            continue;
-        }
-        const QChar code = token.at(++i);
-        switch (code.unicode()) {
-        case 'u':
-        case 'U':
-            out += targetForm(target, presentedUrl);
-            break;
-        case 'f':
-        case 'F':
-            if (target.kind == Target::HtmlFile)
-                out += target.path;
-            break;
-        case '%':
-            out += QLatin1Char('%');
-            break;
-        case 'd':
-        case 'D':
-        case 'n':
-        case 'N':
-        case 'i':
-        case 'c':
-        case 'k':
-        case 'v':
-        case 'm':
-            break;
-        default:
-            out += QLatin1Char('%');
-            out += code;
-            break;
-        }
-    }
-    empty = out.isEmpty();
-    return out;
-}
-
-} // namespace
-
 Launcher::Launcher(QObject *parent)
     : QObject(parent)
+    , m_dbusTransport(std::make_unique<DbusTransport>())
+    , m_chromiumTransport(std::make_unique<ChromiumTransport>())
     , m_activationTimer(new QTimer(this))
 {
     m_activationTimer->setSingleShot(true);
     m_activationTimer->setInterval(200);
     connect(m_activationTimer, &QTimer::timeout, this,
-            [this] { proceedPending(QString()); });
+            &Launcher::abandonActivation);
 }
 
-void Launcher::setTarget(const Target &target)
+Launcher::~Launcher()
+{
+    if (m_awaitingToken && m_activationRequester) {
+        disconnect(m_activationRequester, nullptr, this, nullptr);
+        m_activationRequester->cancel();
+    }
+}
+
+void Launcher::setTarget(const Target &target, quint64 identity)
 {
     m_target = target;
+    m_targetIdentity = identity;
+}
+
+void Launcher::clearTarget()
+{
+    setTarget(Target(), 0);
 }
 
 void Launcher::setPresentedUrl(const QString &url)
@@ -100,7 +60,7 @@ void Launcher::setShellIntegrationRestore(bool wasSet, const QString &value)
     m_shellIntegrationValue = value;
 }
 
-QProcessEnvironment Launcher::childEnvironment(const QString &token) const
+QProcessEnvironment Launcher::childEnvironment() const
 {
     // LayerShellQt's useLayerShell() exports QT_WAYLAND_SHELL_INTEGRATION
     // into our own environment; launched Qt apps would inherit it and die.
@@ -111,192 +71,216 @@ QProcessEnvironment Launcher::childEnvironment(const QString &token) const
                    m_shellIntegrationValue);
     else
         env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
-    if (!token.isEmpty())
-        env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
     return env;
 }
 
 void Launcher::setActivationSource(XdgActivationTokenRequester *requester,
                                    QWindow *window)
 {
+    if (m_activationRequester)
+        disconnect(m_activationRequester, nullptr, this, nullptr);
+    if (m_activationWindow)
+        disconnect(m_activationWindow, nullptr, this, nullptr);
+    abandonActivation(); // a token from the old source can no longer arrive
     m_activationRequester = requester;
     m_activationWindow = window;
-    if (!requester)
+    if (!requester || !window)
         return;
     connect(requester, &XdgActivationTokenRequester::tokenReady, this,
-            [this](const QString &token) { proceedPending(token); });
+            &Launcher::proceedPending);
     connect(requester, &XdgActivationTokenRequester::failed, this,
-            [this] { proceedPending(QString()); });
+            [this](quint64 serial) { proceedPending(serial, QString()); });
+    connect(requester, &QObject::destroyed, this, &Launcher::abandonActivation);
+    connect(window, &QObject::destroyed, this, &Launcher::abandonActivation);
 }
 
-void Launcher::setDbusTransport(DbusTransport *transport)
+void Launcher::setTrustedLayout(const TrustedLayout &layout)
 {
-    m_dbusTransport = transport;
+    m_trustedLayout = layout;
 }
 
-bool Launcher::launch(const QString &execLine, const QString &desktopId)
+void Launcher::setChromiumReplyTimeout(int milliseconds)
 {
-    const QStringList tokens = QProcess::splitCommand(execLine);
-    if (tokens.isEmpty()) {
-        Q_EMIT launchFailed(QStringLiteral("Empty Exec line"));
-        return false;
-    }
+    m_chromiumTransport->setReplyTimeout(milliseconds);
+}
 
-    QString pinnedProfile;
-    for (int i = 0; i < tokens.size(); ++i) {
-        const QString token = tokens.at(i);
-        if ((token == QLatin1String("-P") || token == QLatin1String("--profile"))
-            && i + 1 < tokens.size()) {
-            pinnedProfile = tokens.at(i + 1);
-            break;
-        }
-    }
+bool Launcher::isBusy() const
+{
+    return m_active || m_settling || !m_waiting.isEmpty();
+}
 
-    QStringList expanded;
-    expanded.reserve(tokens.size());
-    for (const QString &token : tokens) {
-        bool empty = false;
-        const QString arg =
-            expandFieldCodes(token, m_target, m_presentedUrl, empty);
-        if (!empty)
-            expanded.append(arg);
-    }
-
-    if (expanded.isEmpty()) {
-        Q_EMIT launchFailed(QStringLiteral("Exec line has no program"));
-        return false;
-    }
-
-    const QString program = expanded.takeFirst();
-
-    if (!m_activationRequester || !m_activationWindow) {
-        doLaunch(program, expanded, QString());
+bool Launcher::hasOutstanding(quint64 identity) const
+{
+    if (m_active && m_active->targetIdentity == identity)
         return true;
-    }
+    return std::any_of(m_waiting.cbegin(), m_waiting.cend(),
+                       [identity](const auto &request) {
+                           return request->targetIdentity == identity;
+                       });
+}
 
-    m_pendingProgram = program;
-    m_pendingArgs = expanded;
-    m_pendingDesktopId = desktopId;
-    m_pendingProfile = pinnedProfile;
-    m_proceeded = false;
-    m_pendingActivation = true;
+bool Launcher::launch(const QString &execLine, const QString &desktopId,
+                      bool dbusActivatable)
+{
+    if (m_targetIdentity == 0 || hasOutstanding(m_targetIdentity))
+        return false;
+
+    LaunchIntent intent;
+    intent.serial = m_nextSerial++;
+    intent.targetIdentity = m_targetIdentity;
+    intent.target = m_target;
+    intent.presentedUrl = m_presentedUrl;
+    intent.execLine = execLine;
+    intent.desktopId = desktopId;
+    intent.dbusActivatable = dbusActivatable;
+    intent.workingDirectory = QDir::currentPath();
+    intent.environment = childEnvironment();
+
+    QString error;
+    auto request = buildLaunchRequest(intent, &error);
+    if (!request) {
+        reportFailure(intent.targetIdentity, error);
+        return false;
+    }
+    m_waiting.enqueue(
+        std::make_shared<const LaunchRequest>(std::move(*request)));
+    startNext();
+    return true;
+}
+
+void Launcher::startNext()
+{
+    if (m_active || m_settling || m_waiting.isEmpty())
+        return;
+    m_active = m_waiting.dequeue();
+    if (!m_activationRequester || !m_activationWindow) {
+        dispatchActive(QString(), false);
+        return;
+    }
+    m_awaitingToken = true;
     m_activationTimer->start();
-    m_activationRequester->requestToken(m_activationWindow);
-    return true;
+    m_activationRequester->requestToken(m_active->serial, m_activationWindow);
 }
 
-void Launcher::proceedPending(const QString &token)
+void Launcher::proceedPending(quint64 serial, const QString &token)
 {
-    if (!m_pendingActivation || m_proceeded)
+    if (!m_awaitingToken || m_active->serial != serial)
         return;
-    m_proceeded = true;
-    m_pendingActivation = false;
+    m_awaitingToken = false;
     m_activationTimer->stop();
+    dispatchActive(token, true);
+}
 
-    if (tryTransports(token)) {
-        Q_EMIT launched();
+// Timeout, or the requester or window went away: launch without a token.
+void Launcher::abandonActivation()
+{
+    if (!m_awaitingToken)
+        return;
+    if (m_activationRequester)
+        m_activationRequester->cancel();
+    proceedPending(m_active->serial, QString());
+}
+
+void Launcher::dispatchActive(const QString &token, bool allowTransports)
+{
+    const auto request = m_active;
+    if (!allowTransports) {
+        completeDelivery(request->serial, token, false);
         return;
     }
-    doLaunch(m_pendingProgram, m_pendingArgs, token);
+    // m_active stays set until the answer, so anything asked for meanwhile
+    // waits its turn.
+    tryTransports(*request, token,
+                  [self = QPointer<Launcher>(this), serial = request->serial,
+                   token](bool accepted) {
+                      if (self)
+                          self->completeDelivery(serial, token, accepted);
+                  });
 }
 
-bool Launcher::tryTransports(const QString &token)
+void Launcher::completeDelivery(quint64 serial, const QString &token,
+                                bool accepted)
 {
-    if (m_pendingDesktopId.isEmpty())
-        return false;
+    if (!m_active || m_active->serial != serial)
+        return;
+    const auto request = m_active;
+    const bool started = accepted || startCli(*request, token);
 
-    const QString url = targetForm(m_target, m_presentedUrl);
-
-    QString mozillaApp;
-    static const char *mozillaFamily[] = {"firefox", "thunderbird",
-                                          "librewolf"};
-    for (const char *app : mozillaFamily) {
-        if (m_pendingDesktopId.contains(QLatin1String(app))) {
-            mozillaApp = QLatin1String(app);
-            break;
-        }
-    }
-
-    if (m_dbusTransport) {
-        if (m_dbusTransport->openUrl(mozillaApp, m_pendingProfile,
-                                     m_pendingDesktopId, url, token)) {
-            qCDebug(luchTransport) << "dbus transport routed target";
-            return true;
-        }
-        if (!mozillaApp.isEmpty())
-            return false;
-    } else if (!mozillaApp.isEmpty()) {
-        return false;
-    }
-
-    static const char *chromiumFamily[] = {"chromium", "chrome", "brave"};
-    bool isChromiumFamily = false;
-    for (const char *app : chromiumFamily) {
-        if (m_pendingDesktopId.contains(QLatin1String(app))) {
-            isChromiumFamily = true;
-            break;
-        }
-    }
-    if (!isChromiumFamily)
-        return false;
-
-    const QStringList dirs = {
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/chromium"),
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/google-chrome"),
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-            + QStringLiteral("/BraveSoftware/Brave-Browser"),
-    };
-    std::vector<std::string> userDataDirs;
-    for (const QString &dir : dirs)
-        userDataDirs.push_back(dir.toStdString());
-
-    const QStringList argv = [this, &url, &token] {
-        QStringList out = {m_pendingProgram};
-        if (!token.isEmpty())
-            out << QStringLiteral("--xdg-activation-token=%1").arg(token);
-        out << url;
-        return out;
-    }();
-    std::vector<std::string> rawArgv;
-    for (const QString &arg : argv)
-        rawArgv.push_back(arg.toStdString());
-
-    const ChromiumSocket::Result result = ChromiumSocket::notifyRunningInstance(
-        userDataDirs, QDir::currentPath().toStdString(), rawArgv, 1000);
-    if (result != ChromiumSocket::Result::Acked) {
-        qCDebug(luchTransport)
-            << "chromium socket transport: no ACK, falling back to CLI";
-        return false;
-    }
-    qCDebug(luchTransport) << "chromium socket transport routed target";
-    return true;
+    m_active.reset();
+    m_settling = true;
+    // Queued before reporting: a receiver may delete us.
+    QTimer::singleShot(0, this, &Launcher::settle);
+    if (started)
+        Q_EMIT launched(request->targetIdentity);
+    else
+        reportFailure(request->targetIdentity,
+                      QStringLiteral("Failed to start %1").arg(request->program));
 }
 
-void Launcher::doLaunch(const QString &program, const QStringList &args,
-                        const QString &token)
+void Launcher::settle()
+{
+    m_settling = false;
+    if (m_waiting.isEmpty())
+        Q_EMIT idle();
+    else
+        startNext();
+}
+
+void Launcher::reportFailure(quint64 identity, const QString &message)
+{
+    // Logged too: the target may already be dismissed, with no error line left.
+    qWarning().noquote() << "luch:" << message;
+    Q_EMIT launchFailed(identity, message);
+}
+
+void Launcher::tryTransports(const LaunchRequest &request, const QString &token,
+                             DeliveryCallback done)
+{
+    const LaunchRoute route = routeRequest(request, m_trustedLayout);
+    switch (route.kind) {
+    case LaunchRoute::Command:
+        declineLater(this, std::move(done));
+        break;
+    case LaunchRoute::Mozilla:
+        m_dbusTransport->openMozilla(request, route.mozillaApplication,
+                                     route.mozillaBusName, token,
+                                     std::move(done));
+        break;
+    case LaunchRoute::UriOnly:
+        m_dbusTransport->openUri(request, token, std::move(done));
+        break;
+    case LaunchRoute::Chromium:
+        m_chromiumTransport->open(route.chromiumDirectory,
+                                  request.workingDirectory,
+                                  chromiumArguments(request, token),
+                                  std::move(done));
+        break;
+    }
+}
+
+bool Launcher::startCli(const LaunchRequest &request, const QString &token)
 {
     // Detach the child's stdio from ours: launched browsers otherwise
     // inherit the terminal (polluting the prompt and holding the tty).
     QProcess proc;
-    proc.setProgram(program);
-    proc.setArguments(args);
+    proc.setProgram(request.program);
+    proc.setArguments(request.arguments);
+    proc.setWorkingDirectory(request.workingDirectory);
     proc.setStandardInputFile(QProcess::nullDevice());
     proc.setStandardOutputFile(QProcess::nullDevice());
     proc.setStandardErrorFile(QProcess::nullDevice());
-    proc.setProcessEnvironment(childEnvironment(token));
-    if (!proc.startDetached()) {
-        Q_EMIT launchFailed(
-            QStringLiteral("Failed to start %1").arg(program));
-        return;
-    }
-
-    Q_EMIT launched();
+    QProcessEnvironment environment = request.environment;
+    if (!token.isEmpty())
+        environment.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
+    proc.setProcessEnvironment(environment);
+    return proc.startDetached();
 }
 
 void Launcher::copyToClipboard(const QString &text)
 {
+    // A key press can still reach the hidden picker, which presents no URL.
+    if (text.isEmpty())
+        return;
     QGuiApplication::clipboard()->setText(text);
     Q_EMIT copied();
     // Wayland selections die with their owner; wl-copy daemonizes and
@@ -310,7 +294,7 @@ void Launcher::copyToClipboard(const QString &text)
         proc.setStandardInputFile(QProcess::nullDevice());
         proc.setStandardOutputFile(QProcess::nullDevice());
         proc.setStandardErrorFile(QProcess::nullDevice());
-        proc.setProcessEnvironment(childEnvironment(QString()));
+        proc.setProcessEnvironment(childEnvironment());
         proc.startDetached();
     }
 }

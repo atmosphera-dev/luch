@@ -23,12 +23,13 @@
 #include "augmentationpipeline.h"
 #include "browserregistry.h"
 #include "config.h"
-#include "dbustransport.h"
 #include "backgroundeffect.h"
 #include "launcher.h"
+#include "pickersession.h"
 #include "pickerwindow.h"
 #include "queue.h"
 #include "settings.h"
+#include "settingtoggle.h"
 #include "singleinstance.h"
 #include "target.h"
 #include "urltools.h"
@@ -45,9 +46,8 @@ void logPayload(const QVariantMap &payload)
                    .toJson(QJsonDocument::Compact));
 }
 
-// `luch --daemon`: the minimal resident settings daemon — its whole
-// job is settings + tray; pickers stay short-lived and read settings
-// at startup.
+// `luch --daemon`: the minimal resident settings daemon. Its whole job is
+// settings + tray; pickers stay short-lived.
 int runDaemon(int argc, char *argv[])
 {
     // QApplication (not QGuiApplication): QSystemTrayIcon + QMenu are
@@ -57,24 +57,22 @@ int runDaemon(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
 
     Luch::Settings settings;
-    settings.save(); // daemon-owned: materialize (incl. one-time migration)
+    // Store a missing file or a pending migration. On failure the tray stays
+    // up, so a repaired file can be changed without a restart.
+    settings.save();
 
     QSystemTrayIcon tray(QIcon::fromTheme(QStringLiteral("luch")));
     tray.setToolTip(QStringLiteral("luch — link router settings"));
 
     QMenu menu;
-    QAction *const dissectionAction =
-        menu.addAction(QObject::tr("Always show bottom panel"));
-    dissectionAction->setCheckable(true);
-    dissectionAction->setChecked(settings.showDissection());
-    QObject::connect(dissectionAction, &QAction::toggled, &settings,
-                     &Luch::Settings::setShowDissection);
-
-    QAction *const logAction = menu.addAction(QObject::tr("Log payload"));
-    logAction->setCheckable(true);
-    logAction->setChecked(settings.logPayload());
-    QObject::connect(logAction, &QAction::toggled, &settings,
-                     &Luch::Settings::setLogPayload);
+    Luch::bindSettingToggle(
+        menu.addAction(QObject::tr("Always show bottom panel")), &settings,
+        &Luch::Settings::showDissection, &Luch::Settings::setShowDissection,
+        &Luch::Settings::showDissectionChanged);
+    Luch::bindSettingToggle(
+        menu.addAction(QObject::tr("Log payload")), &settings,
+        &Luch::Settings::logPayload, &Luch::Settings::setLogPayload,
+        &Luch::Settings::logPayloadChanged);
 
     menu.addSeparator();
     QAction *const quitAction = menu.addAction(QObject::tr("Quit"));
@@ -83,6 +81,14 @@ int runDaemon(int argc, char *argv[])
 
     tray.setContextMenu(&menu);
     tray.show();
+    // After show(): a hidden icon drops its messages.
+    Luch::bindSettingsError(
+        &settings, &tray, tray.toolTip(),
+        [&tray](const QString &text) { tray.setToolTip(text); },
+        [&tray](const QString &error) {
+            tray.showMessage(QObject::tr("Luch settings"), error,
+                             QSystemTrayIcon::Warning);
+        });
     return app.exec();
 }
 
@@ -97,8 +103,8 @@ int runSettings(int argc, char *argv[])
     Luch::Settings settings;
 
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("settings"),
-                                             &settings);
+    engine.setInitialProperties(
+        {{QStringLiteral("settings"), QVariant::fromValue(&settings)}});
     engine.load(QUrl(QStringLiteral("qrc:/Luch/ui/SettingsWindow.qml")));
     if (engine.rootObjects().isEmpty()) {
         qCritical() << "luch: settings UI failed to load";
@@ -220,6 +226,8 @@ const QString priorShellIntegration =
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setApplicationVersion(QStringLiteral(LUCH_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
+    // Accepted launches outlive the picker window; PickerSession ends us.
+    app.setQuitOnLastWindowClosed(false);
 
     // Multisample the picker's surface: vertex AA does not reach the
     // rounded-rectangle path, so arcs render stepped without it. 4x
@@ -271,16 +279,17 @@ const QString priorShellIntegration =
     }
 
     Luch::SingleInstance single;
-    if (!single.tryClaim(target.raw))
+    if (!single.tryClaim(target))
         return 0; // handed off to the running instance
 
     Luch::Config config;
-    // Pickers read the unified settings at startup (daemon-owned;
-    // they never write).
     Luch::Settings settings;
     Luch::AugmentationPipeline pipeline;
-    pipeline.setPluginConfigs(settings.pluginConfigs());
-    pipeline.setMaxHops(settings.maxHops());
+    const auto applySettings = [&pipeline, &settings] {
+        pipeline.setPluginConfigs(settings.pluginConfigs());
+        pipeline.setMaxHops(settings.maxHops());
+    };
+    applySettings();
     pipeline.discoverAndLoad();
 
     Luch::TargetQueue queue;
@@ -305,21 +314,25 @@ const QString priorShellIntegration =
 
     Luch::BrowserRegistry registry(&config, mimeMatches);
     Luch::Launcher launcher;
-    launcher.setTarget(target);
+    launcher.setTarget(target, queue.currentId());
     launcher.setShellIntegrationRestore(hadShellIntegration,
                                         priorShellIntegration);
 
     // Forwarded targets enter the queue; refused ones are logged and
     // dropped — they must not kill the owner. Forwarded targets run the
-    // augmentation pipeline too, before they join the queue.
+    // augmentation pipeline too, before they join the queue. The settings may
+    // have changed since we started, for example to turn a plugin off.
     QObject::connect(&single, &Luch::SingleInstance::targetArrived, &app,
-                     [enqueue](const QString &raw) {
+                     [enqueue, applySettings, &settings](const QString &raw) {
                          Luch::Target t;
                          QString err;
-                         if (Luch::Target::parse(raw, t, &err))
-                             enqueue(t);
-                         else
+                         if (!Luch::Target::parse(raw, t, &err)) {
                              qWarning().noquote() << err;
+                             return;
+                         }
+                         settings.reload();
+                         applySettings();
+                         enqueue(t);
                      });
 
     QQmlApplicationEngine engine;
@@ -363,10 +376,8 @@ const QString priorShellIntegration =
     }
 
     XdgActivationTokenRequester activationRequester;
-    Luch::DbusTransport dbusTransport;
     if (config.focusFollowOnOpen())
         launcher.setActivationSource(&activationRequester, window);
-    launcher.setDbusTransport(&dbusTransport);
 
     // Submit the desired region at scene-graph synchronization, once
     // protocol and surface readiness have both been established.
@@ -376,9 +387,11 @@ const QString priorShellIntegration =
     QObject::connect(&queue, &Luch::TargetQueue::currentChanged, &app,
                      [&queue, &launcher, &registry] {
                          const Luch::Target *t = queue.current();
-                         if (!t)
+                         if (!t) {
+                             launcher.clearTarget();
                              return;
-                         launcher.setTarget(*t);
+                         }
+                         launcher.setTarget(*t, queue.currentId());
                          registry.setMimeMatches(
                              t->kind == Luch::Target::HtmlFile
                                  ? QStringList{QStringLiteral("text/html"),
@@ -388,36 +401,17 @@ const QString priorShellIntegration =
                                      "x-scheme-handler/http")});
                      });
 
-    bool done = false;
-    bool handledAny = false;
     Luch::PickerWindow picker(window);
-    QObject::connect(&picker, &Luch::PickerWindow::dismissed, &app,
-                     [&app, &done, &handledAny](int) {
-                         if (done)
-                             return;
-                         done = true;
-                         app.exit(handledAny ? 0 : 1);
-                     });
-    QObject::connect(&launcher, &Luch::Launcher::launched, &app,
-                     [&queue, &handledAny] {
-                         handledAny = true;
-                         queue.removeCurrent();
-                     });
-    QObject::connect(&launcher, &Luch::Launcher::copied, &app,
-                     [&queue, &handledAny] {
-                         handledAny = true;
-                         queue.removeCurrent();
-                     });
-    QObject::connect(&queue, &Luch::TargetQueue::countChanged, &app,
-                     [&app, &done, &handledAny, &queue] {
-                         if (done)
-                             return;
-                         if (queue.count() > 0)
-                             return;
-                         done = true;
-                         app.exit(handledAny ? 0 : 1);
-                     });
-    window->show();
+    Luch::PickerSession session(&queue, &launcher);
+    QObject::connect(&session, &Luch::PickerSession::showRequested, &picker,
+                     &Luch::PickerWindow::show);
+    QObject::connect(&session, &Luch::PickerSession::hideRequested, &picker,
+                     &Luch::PickerWindow::hide);
+    QObject::connect(&picker, &Luch::PickerWindow::dismissed, &session,
+                     &Luch::PickerSession::dismiss);
+    QObject::connect(&session, &Luch::PickerSession::finished, &app,
+                     &QCoreApplication::exit);
+    session.start();
 
     return app.exec();
 }

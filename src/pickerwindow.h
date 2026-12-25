@@ -13,16 +13,22 @@ class PickerWindow : public QObject
 public:
     explicit PickerWindow(QQuickWindow *window, QObject *parent = nullptr);
 
+    void show();
+    void hide();
+
 Q_SIGNALS:
-    void dismissed(int exitCode);
+    // The user or the compositor put the picker away; it is already hidden.
+    void dismissed();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void configureLayerShell();
+    void dismiss();
 
     QQuickWindow *m_window = nullptr;
+    bool m_shown = false;
     bool m_wasActive = false;
 };
 

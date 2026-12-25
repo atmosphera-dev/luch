@@ -1,89 +1,119 @@
 # Luch (Луч)
 
-Link router for Linux/Wayland — the system handler for `http`/`https`
-URLs. When any app asks the system to open a link, Luch pops up a fast,
-centered picker above everything (wlr-layer-shell overlay) listing your
-installed browsers and profiles; pick one, the URL opens there, the
-popup is gone.
+**Choose which browser opens each link.**
+
+Luch is a link router for Linux/Wayland. Set it as your `http`/`https`
+handler and links from other apps open a fast, centered picker above
+everything. Choose a browser or a profile you configured, and Luch sends the
+link there.
 
 Named after the Soviet Luch Satellite Data Relay Network: it intercepts
 a signal (a link click) and relays it to the right destination.
 
 ![Luch picker](assets/screenshot.png)
 
-## Status
+*Screenshot of an earlier version.*
 
-v1 is the picker popup. There is no rules engine yet — the config
-format reserves `rules[]` so v2 (domain/regex routing, tracker
-stripping, remember-per-site) bolts on without migration.
+## Features
 
-Wayland-only (niri, mangowc, KDE, any compositor with
-`zwlr_layer_shell_v1`).
+- Finds installed browsers from their desktop entries; profiles and custom
+  commands can be added.
+- Unwraps redirect links and strips tracking parameters locally with bundled
+  Brave lists.
+- Keeps every version of the URL: footer, launch and copy use the one you
+  select.
+- Shows what each plugin did and how the URL is built.
+- Queues further links in the open picker instead of opening a second one.
+- Works with the keyboard or the mouse, and is annotated for assistive tools.
+- Passes focus to the receiving browser with Wayland activation tokens.
+- Keeps online plugins off until you enable them; both bundled plugins work
+  offline.
 
-## Build
+## Requirements and status
 
-Dependencies: Qt 6.5 or later (Core, Gui, Quick/Declarative, Widgets, WaylandClient),
-`layer-shell-qt` (Arch: `extra/layer-shell-qt`), `wayland-protocols`,
-`xdgiconqml` (the `XdgIcon` QML module that resolves browser icons),
-`libseccomp` (the offline plugin worker's network sandbox),
-`wayland-scanner`, and a C++20 compiler + CMake ≥ 3.21.
+Wayland-only: the compositor must support `zwlr_layer_shell_v1`, as niri,
+mangowc and KDE Plasma do. X11 and stock GNOME are not supported.
+
+There is no rules engine yet: `rules[]` in the config is reserved and ignored.
+No phishing detector is bundled.
+
+## Build and install
+
+| Dependency | Needed for |
+| --- | --- |
+| C++20 compiler, CMake 3.21+, pkg-config | Building |
+| Qt 6.5+ | Core, DBus, Gui (with private headers), Network, Quick, Widgets, WaylandClient, WaylandScannerTools |
+| `layer-shell-qt` | Showing the picker above other windows |
+| `wayland` (client headers, `wayland-scanner`), `wayland-protocols` | The `xdg-activation-v1` and `ext-background-effect-v1` protocols |
+| `xdgiconqml` | Browser icons (the `XdgIcon` QML module, also needed at runtime) |
+| `libseccomp` | The offline plugin worker's network filter |
 
 ```sh
-cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build
 sudo cmake --install build
 ```
 
-`wl-clipboard` is an optional runtime nicety so Ctrl+C survives the
-popup exiting. If the `XdgIcon` module is somehow missing at runtime the
-picker still works, falling back to letter monograms.
+Without `-DBUILD_TESTING=OFF` the tests are built too. They also need Qt Test,
+Qt Quick Test, `wayland-server` and `dbus-run-session`.
 
-## Wiring it up
+Optional: with `wl-clipboard` installed, a copied URL survives the picker
+exiting. A browser without a usable icon is shown as a letter.
+
+Try the picker, then make it the handler for links from other apps:
 
 ```sh
+luch 'https://example.com/?utm_source=newsletter'
 luch --set-default
 ```
 
-wraps `xdg-mime default luch.desktop x-scheme-handler/http
-x-scheme-handler/https`. Or do it by hand:
-
-```sh
-xdg-mime default luch.desktop x-scheme-handler/http
-xdg-mime default luch.desktop x-scheme-handler/https
-```
-
-Luch is never registered at install time — only when you ask.
+Installing never changes your default handler. `--set-default` wraps
+`xdg-mime default luch.desktop x-scheme-handler/http x-scheme-handler/https`.
 
 ## Usage
 
 ```sh
 luch <url|html-file>   # show the picker for a URL or local HTML file
 luch --inspect <url>   # print plugin roster + payload as JSON (no GUI)
-luch --daemon          # resident settings daemon (owns settings.json + tray)
-luch --settings        # open the settings UI directly (no daemon needed)
-luch --set-default
+luch --daemon          # tray icon with the settings toggles
+luch --settings        # open the settings window (no daemon needed)
+luch --set-default     # register as the http/https handler
 luch --version
 ```
 
 Targets are http(s) URLs and local HTML files (`text/html`,
-`application/xhtml+xml`) — pass a path or a `file://` URI. Anything
-else is refused with exit 2 and a message naming the detected type.
+`application/xhtml+xml`), given as a path or a `file://` URI. Anything else is
+refused with a message.
 
-Keyboard: the letter under a browser launches it, or use Left/Right
-and `Enter` or `Space`. `0` selects the original URL, `1`-`9` select
-the next nine distinct versions, and Up/Down can reach the entire history.
-`Esc` dismisses and `Ctrl+C` copies the selected URL. Click works too -
-including the copy glyph next to the target line at the bottom, which
-always shows what is about to be opened (host and filename are never
-truncated; long paths collapse to ` … ` and wrap).
+| Key | Action |
+| --- | --- |
+| Letter under a browser | Launch it |
+| `Left` / `Right`, then `Enter` or `Space` | Select a browser and launch it |
+| `0`, `1`-`9` | Select the original URL, or one of the next nine versions |
+| `Up` / `Down` | Step through all versions |
+| `Ctrl+C` | Copy the selected URL |
+| `Esc` | Dismiss the current target |
+| `Shift+Left` / `Shift+Right` | Move between queued targets |
+| `Shift+Esc` | Dismiss the whole queue |
 
-Exit codes: `0` a browser was launched or the target was copied, `1`
-dismissed without launching, `2` the target was not routable.
+Clicking works too, including the copy glyph next to the target line. That
+line always shows what is about to be opened: host and filename are never
+truncated, long paths collapse in the middle or wrap.
 
-The picker uses compositor blur when available. If the compositor does
-not advertise blur support, the picker uses a denser graphite tint.
+Running `luch` again while the picker is open adds the target to its queue,
+shown with a counter and arrows. Launching, copying or dismissing one target
+leaves the others. A launch you already chose still completes if you dismiss
+the picker right after; if it fails while the target is still shown, the
+picker says so and you can choose again.
+
+Exit codes: `0` a browser was launched, the target was copied, or the target
+was passed to an open picker; `1` dismissed without launching; `2` the target
+was not routable.
 
 ### Optional niri frost
+
+The picker uses compositor blur (`ext-background-effect-v1`) when available,
+and a denser graphite tint otherwise.
 
 By default niri blurs the wallpaper behind the picker. To let the blurred
 windows behind it show through and tone down the backdrop color, add this
@@ -100,8 +130,8 @@ niri settings again.
 
 ## Config
 
-`~/.config/luch/config.json` (honors `XDG_CONFIG_HOME`), created with
-defaults on first run:
+`~/.config/luch/config.json` (honors `XDG_CONFIG_HOME`) is yours to edit. Luch
+creates it with defaults if it is missing and never changes it afterwards:
 
 ```json
 {
@@ -122,189 +152,142 @@ defaults on first run:
 }
 ```
 
-- The picker lists every installed `.desktop` entry that handles
-  `x-scheme-handler/http` (minus `NoDisplay`/`Hidden` ones) — or, for
-  HTML file targets, entries declaring `text/html`.
-- `browsers[]` entries with `"source": "manual"` are added to the list
-  (browser profiles, remote browsers, anything with an Exec line —
-  `%u` receives the URL or the `file://` form, `%f` the file path).
-- An entry with `"hidden": true` keeps the entry in config but removes
-  it from the picker — any entry, scanned or manual.
-- `rules[]` is parsed but ignored in v1.
-- `focus.followOnOpen` (default `true`): after you pick, Luch mints an
-  `xdg-activation-v1` token (compositor-agnostic Wayland focus request)
-  and attaches it to the launched browser so the receiving window takes
-  focus. Set it to `false` to never mint or attach the token.
+- The picker lists every desktop entry that handles `x-scheme-handler/http`,
+  or `text/html` / `application/xhtml+xml` for HTML files.
+- `browsers[]` entries with `"source": "manual"` are added to the list:
+  browser profiles, remote browsers, anything with an Exec line. `%u` receives
+  the selected URL (a `file://` URI for HTML files), `%f` the file path. Give
+  each one its own `id`; one that repeats a listed browser's is not added.
+- An entry with `"hidden": true` is not shown. To hide an installed browser,
+  use its desktop file name without `.desktop` as the `id`.
+- `focus.followOnOpen` (default `true`): see
+  [Focus and running browsers](#focus-and-running-browsers).
+- `ui` and `rules[]` are not used yet.
 
-## Focus-follow expectations
+If the file cannot be read or is not valid JSON, Luch logs a warning and uses
+the defaults, so manual entries are missing until you fix it.
 
-Focus-follow works when the browser can redeem xdg-activation tokens,
-i.e. **runs native Wayland** and knows how to use the token:
+### Hiding and replacing desktop entries
 
-- Firefox and native-Wayland Chromium redeem it on cold start and on
-  remote-open of a running instance (the token rides the remoting
-  payload, in-band).
-- For Chromium-family browsers on X11-default desktop files, focus
-  stays put. Run native Wayland instead — e.g.
-  `--ozone-platform=wayland` on the command line, or persistently in
-  `~/.config/chromium-flags.conf`:
-  ```
-  --ozone-platform=wayland
-  ```
-- The token rides D-Bus `platform_data` on the `Application.Open` /
-  `org.gtk.Application.Activate` transport paths for running instances
-  that speak those (GLib/Gtk apps), and the Mozilla `OpenURL`
-  command-line blob for Firefox.
+Desktop entries follow the XDG rules: the first directory that has an entry
+owns it, usually `~/.local/share/applications` before the system ones. Your
+copy replaces the system copy even if it is not shown itself. So `Hidden=true`,
+`NoDisplay=true`, or a link to `/dev/null` in your directory removes that
+browser from the picker. An entry in a subdirectory is named with dashes:
+`vendor/browser.desktop` is `vendor-browser`.
 
-## Transports
+## Focus and running browsers
 
-At pick time, for a **running** instance, Luch talks to the browser
-through its own remoting channel instead of spawning a new process —
-in this order, falling back down the chain on any failure:
+After you pick, Luch asks the compositor for an `xdg-activation-v1` token and
+attaches it to the launch, so the receiving window can take focus. This needs a
+browser that **runs native Wayland** and uses the token, such as Firefox or
+Chromium. For a Chromium-family browser that defaults to X11, add
+`--ozone-platform=wayland` to its command, or to a flags file such as
+`~/.config/chromium-flags.conf` if your package reads one.
 
-1. **D-Bus** — Mozilla remote (`OpenURL(ay)` on
-   `org.mozilla.<app>.<profile>`) for Firefox/Thunderbird/LibreWolf;
-   `org.freedesktop.Application.Open` for apps implementing it;
-   `org.gtk.Application.Activate` with the app's startup context for
-   GTK/GApplication browsers (GNOME Web).
-2. **Chromium singleton socket** — `<profile>/SingletonSocket` per
-   Chromium's own client protocol (cookie-verified, retry loop).
-3. **CLI spawn** — always the floor; also the whole story for cold
-   starts.
+If the browser is already running, Luch can hand it the link directly instead
+of starting the command. It does so only when it knows exactly what the
+command would do:
 
-A second `luch` invocation while the picker is open forwards its target
-into the same popup as a queued item (D-Bus `app.luch` when a session
-bus is available, `QLocalServer` socket otherwise), shown as a carousel
-(counter and chevrons); `Shift+Left/Right` moves between
-queued targets, `Esc` dismisses the current one, `Shift+Esc` drops the
-whole queue.
+| Browser | Handed over when |
+| --- | --- |
+| Chromium, Chrome, Brave | The only options are `--incognito`, `--new-window`, `--profile-directory=`, `--user-data-dir=` with an absolute path, and `--`; and no flags file or environment variable adds others |
+| Firefox, LibreWolf, Thunderbird | The command names a profile with `--profile <absolute path>`, or with `-P <name>` and only one profile has that name; the only other options are `--private-window`, `--new-window` and `--new-tab` |
+| Other apps | The desktop entry says `DBusActivatable=true` and the command is just the program and the URL |
 
-## Plugins
+The first two rows also need the browser's own program, in the directory where
+its package installs it. A launcher script there that adds options of its own is
+run as written. Luch sees only options written in the script, not those from
+other files or variables. If you customized it that way, add a `config.json` entry with `env` in front of your
+full command, for example `env chromium --profile-directory=Work %u`; it is
+always run as written. Each link goes only to the browser and profile you
+picked, with all of its options.
 
-Luch has a plugin architecture: runtime-loadable `.so` plugins
-(`QPluginLoader`) that run as a **sequential chain** over a
-system-owned phase ladder — **Unwrap → Clean → Detect** — and build a
-per-target **payload**:
+In every other case Luch runs the command as written: wrapper scripts, `env`,
+Flatpak, Snap, Firefox without a named profile, or a browser that is not
+running. Most browsers then pass the link to their open window themselves. Luch
+also runs the command if the running browser does not confirm the link. A
+browser that was only slow to answer can then open it twice, but the link is
+not lost.
 
-```json
-{
-  "original": {"kind": "url", "url": "…", "raw": "…"},
-  "url": "<effective URL — last trace entry that produced one>",
-  "detected": [{"plugin": "phishing-check", "verdict": "malicious", "source": "hagezi-tif"}],
-  "trace": [
-    {"plugin": "debounce", "iteration": 1, "data": {"url": "https://example.com/?utm_medium=social&foo=1", "debouncedFrom": "…"}},
-    {"plugin": "brave-clean-url", "iteration": 1, "data": {"url": "https://example.com/?foo=1", "strippedParams": ["utm_medium"]}}
-  ]
-}
-```
+Set `focus.followOnOpen` to `false` to always run the command, without a token.
 
-- Each stage receives **chain state** `{kind, url (the current working
-  URL), raw, original}` and runs to **fixpoint**: its own output is fed
-  back until it noops or the `maxHops` cap (default 10) stops
-  adversarial ping-pong. Every iteration is a trace entry — the full
-  redirect lineage stays inspectable.
-- `priorSlices` (earlier slices by id) is a read-only side channel for
-  non-URL data; no plugin ever hardcodes whose `"url"` to read.
-- The only reserved key inside a slice is `"url"` — present only when
-  the plugin changed the working URL. All other keys are plugin-owned;
-  the reserved set only grows additively (never redefines a key).
-- Manifests declare `"phase"` (`unwrap` | `clean` | `detect` — closed
-  set, unknown → invalid) and `"inet"` (capability declaration).
-  There is no `"priority"`: position is decided by the phase ladder —
-  within Unwrap offline before online, elsewhere by id.
+## Plugins and settings
 
-A plugin ships as a pair: `<id>.so` plus a sidecar manifest `<id>.json`
-(`{"id", "title", "description", "phase", "inet"}`). Discovery order
-(first id wins, so a userland pair replaces a built-in as a unit):
+Plugins process a target in order: **Unwrap -> Clean -> Detect**.
 
-1. `$LUCH_PLUGINS_DIR` (if set)
-2. `~/.local/share/luch/plugins/`
-3. the installed plugins dir (`<libdir>/luch/plugins`)
+| Bundled plugin | What it does |
+| --- | --- |
+| `debounce` | Takes the destination out of redirect links, from the URL itself |
+| `brave-clean-url` | Removes tracking parameters and applies Brave's clean-URL rules |
 
-### Workers and the network sandbox
+Both work offline with vendored Brave lists and a public-suffix-list snapshot
+(`assets/lists/`, MPL-2.0; refresh with `tools/update-lists.sh`). Plugins that
+declare network use are disabled until you enable them. The
+[plugin reference](docs/PLUGINS.md) covers discovery, the payload format, the
+workers and their limits, and writing your own.
 
-Two shared worker threads run every plugin stage off the UI thread:
-
-- **Offline worker** — a `QThread` with a per-thread seccomp filter:
-  `socket()` is allowed for `AF_UNIX` (D-Bus, local IPC) and fails for
-  `AF_INET`/`AF_INET6` — an offline plugin provably cannot make an
-  outside request at the syscall level. All `inet: false` plugins run
-  here (object affinity, sequential dispatch).
-- **Inet worker** — unfiltered event loop for `inet: true` plugins.
-  Online plugins never block: their stages dispatch queued. The trace
-  and active processing stage update the owning queue entry by target
-  identity. Results arriving after that target's launch, copy, or
-  dismissal are dropped.
-
-**Privacy-first**: declared-online (`inet: true`) plugins are disabled
-by default — nothing phones home until you opt in per plugin in
-settings. User configuration may only *downgrade* (force a declared
-online plugin onto the blocked worker); nothing lets a plugin escalate
-itself online. This is a *network* sandbox only — no crash isolation
-yet.
-
-### Settings
-
-`~/.config/luch/settings.json`, owned by the minimal settings daemon
-(`luch --daemon`, tray icon with toggles):
+`~/.config/luch/settings.json` holds what Luch itself stores:
 
 ```json
 {
   "ui": { "showDissection": false },
   "maxHops": 10,
   "logPayload": false,
-  "plugins": { "<id>": { "enabled": true, "inet": false } }
+  "plugins": { "debounce": { "enabled": true } }
 }
 ```
 
-Pickers are short-lived and read settings at startup. `luch --settings`
-opens the settings UI directly. The legacy per-plugin
-`~/.config/luch/plugins/<id>.json` files are migrated once
-automatically. `config.json` stays purely user-authored.
+- `ui.showDissection` keeps the bottom drawer open. The drawer's handle, the
+  tray and `luch --settings` all change it.
+- `logPayload` logs the payload of each target. It contains your URLs.
+- `maxHops` and `plugins` are explained in the plugin reference.
 
-### Bundled plugins
+You can edit this file at any time, also while the daemon runs. Each change
+Luch makes rereads the file, changes only that one setting, keeps keys it does
+not know, and replaces the file in one step. A running picker notices your
+edits when it stores a change or receives another link; the tray and the
+settings window when they store a change or are restarted. Some plugin changes
+[need a new picker](docs/PLUGINS.md#settings).
 
-- **`debounce`** (unwrap, offline) — rule-based redirect extraction
-  from the URL itself (Brave's debounce list); emits `url` +
-  `debouncedFrom` when unwrapped and a `shortener` flag when the host
-  matches a wrapper pattern (the future online fallback's trigger).
-- **`brave-clean-url`** (clean, offline) — query filtering (including
-  the conditional `mkt_tok`/`h_*` trackers) and the clean-urls ruleset;
-  emits `url` + `strippedCount`/`strippedParams` when stripping
-  produced a different URL.
+Luch's own processes never overwrite each other's settings. An edit saved in
+another program at the same instant as a Luch change can be lost, so check the
+file after editing while Luch is in use.
 
-Both are driven by Brave's own vendored lists (`assets/lists/`,
-MPL-2.0) plus a public-suffix-list snapshot for the debounce failsafes.
-Refresh the lists with `tools/update-lists.sh`.
+If the file is broken (unreadable, not valid JSON, or `ui` or `plugins` is not
+an object), Luch never overwrites it. It uses the defaults, which also means
+your plugin overrides do not apply, and shows the error in the settings window,
+from the tray, and in the picker unless a failed launch or a dangerous link has
+something more urgent to say there. Changes are refused until you fix or remove
+the file; then they work again without a restart.
 
-### The picker UI
+The daemon is optional. Its tray icon needs a StatusNotifier host; without
+one, use `luch --settings`.
 
-- **Top lights subpanel** — one cluster per chain plugin, in chain
-  order: dim (queued), shimmer (working), green (noop), amber
-  (found/changed), red (dangerous); every trace entry pulses the bulb,
-  the resting color is the final outcome; declared-online plugins carry
-  an "online" marker.
-- **Bound URL history rail** - the original is always version 0. Each
-  distinct URL produced by the chain adds one chronological ordinal; a
-  no-op adds none. The rail appears when there is a choice, scrolls for
-  longer histories, and opens into the picker at the selected version.
-  A new version auto-selects; no-ops preserve the selection. Footer,
-  launch and copy all consume the same selected URL.
-- **Bottom dissection panel** — URL anatomy (scheme / host / domain
-  via eTLD+1 / port / path / query / fragment). Hidden by default;
-  auto-shows on a red verdict; pinnable via settings. A red verdict
-  also shows a "flagged by {source}" warning line. No launch gating —
-  the danger is loud, not blocking.
+## The picker UI
 
-Third-party plugins: build against the installed
-`<includedir>/luch/luchaugmenter.h`, then drop the `.so` + manifest pair
-into a discovery dir. ABI note: pre-1.0 the interface vtable may still
-change; the IID bumps on any breaking change.
+- **Top drawer** - one light per loaded plugin, in chain order: dim (queued),
+  shimmer (working), green (nothing found or changed), amber (found or
+  changed), red (dangerous). Green is not a safety verdict.
+- **URL history rail** - the original is always version 0. Each distinct URL
+  the chain produces adds the next number. The rail appears when there is a
+  choice, scrolls for longer histories, and opens at the selected version. A
+  new version is selected automatically.
+- **Bottom drawer** - the parts of the URL: scheme, host, domain, port, path,
+  query and fragment. Only its handle shows until you open it. Escapes that
+  would change the meaning, such as `%2F`, stay as written; launch and copy
+  always use the exact URL.
+- A dangerous verdict from a detector plugin opens the bottom drawer and shows
+  "Flagged by ...". It does not block launching.
 
-### Picker verification
+Lists, buttons, versions, lights and the full URL have accessible names, roles
+and actions; errors and warnings are announced as alerts.
 
-Run the release build and `ctest --test-dir build --output-on-failure`
-inside the project VM with its disk-backed `TMPDIR`. The QML geometry
+## Picker verification
+
+Configure without `-DBUILD_TESTING=OFF`, then run
+`ctest --test-dir build --output-on-failure`
+inside the project VM with its disk-backed `TMPDIR`. The QML
 fixtures are in `tests/qml`; the Wayland render-loop probe is built from
 `tests/blur-sync`. Exercise `--scenario startup`, `idle`, and `resize` under
 both `QSG_RENDER_LOOP=threaded` and `QSG_RENDER_LOOP=basic`.
@@ -316,5 +299,5 @@ open a real browser.
 
 ## License
 
-GPL-3.0-or-later — see [LICENSE](LICENSE). REUSE-compliant via
+GPL-3.0-or-later - see [LICENSE](LICENSE). REUSE-compliant via
 [REUSE.toml](REUSE.toml).

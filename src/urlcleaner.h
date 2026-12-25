@@ -72,6 +72,8 @@ private:
 
     QString debounce(const QUrl &url, bool &changed,
                      bool &shortener) const;
+    // Same host, or hosts sharing a registrable domain (ICANN only).
+    bool sameSite(const QString &a, const QString &b) const;
     void stripStage(const QList<StripRule> &rules, bool unionMode,
                     const QUrl &url, QString &spec,
                     CleanResult &result) const;

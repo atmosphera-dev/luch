@@ -15,10 +15,6 @@ class TargetQueue : public QObject
     Q_PROPERTY(QString currentIdentity READ currentIdentity NOTIFY currentChanged)
     Q_PROPERTY(QString currentProcessing READ currentProcessing NOTIFY payloadChanged)
     Q_PROPERTY(QString currentRaw READ currentRaw NOTIFY currentChanged)
-    Q_PROPERTY(QString currentScheme READ currentScheme NOTIFY currentChanged)
-    Q_PROPERTY(QString currentHostOrDir READ currentHostOrDir NOTIFY currentChanged)
-    Q_PROPERTY(QString currentMiddle READ currentMiddle NOTIFY currentChanged)
-    Q_PROPERTY(QString currentTail READ currentTail NOTIFY currentChanged)
     // Full payload of the current target: {"original": targetMap,
     // "url": <effective>, "detected": […], "trace": […]}. Slice
     // presence is the stage state — a plugin with no trace entry has
@@ -34,17 +30,16 @@ public:
     quint64 reserveIdentity() { return m_nextIdentity++; }
     void append(quint64 identity, const Target &target, const QString &processing);
     Q_INVOKABLE bool removeCurrent();
+    // Removes that target only; the cursor stays on the same current target.
+    bool removeByIdentity(quint64 identity);
     Q_INVOKABLE void moveCursor(int delta);
     Q_INVOKABLE void clear();
 
     const Target *current() const;
+    quint64 currentId() const; // 0 when the queue is empty
     QString currentIdentity() const;
     QString currentProcessing() const;
     QString currentRaw() const;
-    QString currentScheme() const;
-    QString currentHostOrDir() const;
-    QString currentMiddle() const;
-    QString currentTail() const;
     QVariantMap currentPayload() const;
 
     // A complete snapshot from the owning chain, never from the cursor.

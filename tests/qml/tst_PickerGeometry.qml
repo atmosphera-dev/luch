@@ -20,15 +20,32 @@ TestCase {
     }
     property ListModel browserRegistry: ListModel {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
+        function execAt(row) { return "capture %u" }
+        function idAt(row) { return "capture" }
+        function dbusActivatableAt(row) { return false }
     }
-    property QtObject settings: QtObject { property bool showDissection: false }
+    property QtObject settings: QtObject {
+        property bool showDissection: false
+        property string errorString: ""
+    }
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
         property var appliedRects: []
         function setBlurRects(rects) { appliedRects = rects }
     }
-    property QtObject launcher: QtObject { signal launchFailed(string message) }
-    property QtObject urlTools: QtObject { function eTLDPlusOne(host) { return host } }
+    property QtObject launcher: QtObject {
+        property string presented: ""
+        property string launched: ""
+        property string copied: ""
+        signal launchFailed(var identity, string message)
+        function setPresentedUrl(url) { presented = url }
+        function launch(exec, id, dbusActivatable) { launched = presented }
+        function copyToClipboard(text) { copied = text }
+    }
+    property QtObject urlTools: QtObject {
+        function eTLDPlusOne(host) { return host }
+        function normalizeDomain(host) { return host }
+    }
     property var pluginRoster: []
 
     Component { id: pickerComponent; UI.Main {} }
@@ -241,6 +258,48 @@ TestCase {
             queue.currentPayload = original
             queue.currentChanged()
             queue.payloadChanged()
+        }
+    }
+
+    function test_alert_line_shows_settings_errors_after_more_urgent_ones() {
+        const original = queue.currentPayload
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const alert = findChild(picker.contentItem, "picker-alert")
+            verify(alert)
+            compare(alert.visible, false)
+            settings.errorString = "Settings not saved"
+            compare(alert.text, "Settings not saved")
+            tryCompare(alert, "visible", true)
+
+            queue.currentPayload = { original: original.original,
+                                     detected: [{ verdict: "phishing", source: "list" }] }
+            queue.payloadChanged()
+            compare(alert.text, "Flagged by list")
+            launcher.launchFailed(1, "Launch failed")
+            compare(alert.text, "Launch failed")
+        } finally {
+            settings.errorString = ""
+            queue.currentPayload = original
+        }
+    }
+
+    function test_launch_and_copy_get_the_url_as_written() {
+        const original = queue.currentPayload
+        const url = "https://User:pw@EXAMPLE.test:443/a%2Fb/%E2%82%AC?q=x%26y+z&bad=%zz#%20"
+        queue.currentPayload = { original: { url: url }, trace: [] }
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const footer = findChild(picker.contentItem, "picker-footer")
+            verify(footer.parts.tail.startsWith("/\u20ac?"))
+            picker.launchAt(0)
+            compare(launcher.launched, url)
+            footer.copyRequested()
+            compare(launcher.copied, url)
+        } finally {
+            queue.currentPayload = original
         }
     }
 }

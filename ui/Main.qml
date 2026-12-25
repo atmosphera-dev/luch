@@ -41,7 +41,9 @@ Window {
     readonly property color textFaint: "#b4b4b3"
 
     property int selectedIndex: 0
-    property string launchError: ""
+    readonly property string targetIdentity: queue.currentIdentity
+    property var launchErrors: ({})
+    readonly property string launchError: launchErrors[targetIdentity] ?? ""
     property var variants: []
     property var historyByTarget: ({})
     property int selectedVariant: 0
@@ -62,7 +64,7 @@ Window {
         if (index < 0 || index >= variants.length)
             return
         selectedVariant = index
-        historyByTarget[queue.currentIdentity] = { count: variants.length, index: index }
+        historyByTarget[targetIdentity] = { count: variants.length, index: index }
     }
 
     function refreshFromPayload() {
@@ -83,7 +85,7 @@ Window {
                 list.push({ url: url, label: plugin?.title ?? entry.plugin })
             }
         }
-        const previous = historyByTarget[queue.currentIdentity]
+        const previous = historyByTarget[targetIdentity]
         variants = list
         if (list.length > 0)
             selectVariant(!previous || list.length > previous.count
@@ -108,12 +110,22 @@ Window {
         }
     }
 
+    function setLaunchError(identity, message: string) {
+        const next = Object.assign({}, launchErrors)
+        if (message === "")
+            delete next[String(identity)]
+        else
+            next[String(identity)] = message
+        launchErrors = next
+    }
+
     function launchAt(index: int) {
         const exec = browserRegistry.execAt(index)
         if (exec === "") return
-        launchError = ""
+        setLaunchError(targetIdentity, "")
         launcher.setPresentedUrl(presentedUrl)
-        launcher.launch(exec, browserRegistry.idAt(index))
+        launcher.launch(exec, browserRegistry.idAt(index),
+                        browserRegistry.dbusActivatableAt(index))
     }
 
     Component.onCompleted: {
@@ -125,16 +137,18 @@ Window {
         target: queue
         function onCurrentChanged() {
             root.selectedIndex = 0
-            root.launchError = ""
             root.redDissectionDismissed = false
         }
         function onPayloadChanged() { root.refreshFromPayload() }
-        function onTargetRemoved(identity) { delete root.historyByTarget[String(identity)] }
+        function onTargetRemoved(identity) {
+            delete root.historyByTarget[String(identity)]
+            root.setLaunchError(identity, "")
+        }
     }
 
     Connections {
         target: launcher
-        function onLaunchFailed(message: string) { root.launchError = message }
+        function onLaunchFailed(identity, message) { root.setLaunchError(identity, message) }
     }
 
     PickerSurface {
@@ -301,10 +315,12 @@ Window {
             }
 
             Text {
+                objectName: "picker-alert"
                 visible: text !== ""
                 width: parent.width
                 topPadding: pickerMetrics.px(8)
-                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource) : "")
+                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource)
+                                                               : root.drawerSettings.errorString)
                 color: "#ff9292"
                 font.family: "Inter"
                 font.pixelSize: pickerMetrics.px(12)

@@ -1,14 +1,32 @@
 #include "config.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
+#include "atomicjson.h"
+
+#include <QDebug>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QStandardPaths>
 
 namespace Luch {
+
+namespace {
+
+QJsonObject defaultConfig()
+{
+    QJsonObject root;
+    root[QStringLiteral("version")] = 1;
+    root[QStringLiteral("ui")] = QJsonObject{
+        {QStringLiteral("accent"), QStringLiteral("cyan")},
+        {QStringLiteral("theme"), QStringLiteral("light")},
+    };
+    root[QStringLiteral("browsers")] = QJsonArray();
+    root[QStringLiteral("rules")] = QJsonArray();
+    root[QStringLiteral("focus")] = QJsonObject{
+        {QStringLiteral("followOnOpen"), true},
+    };
+    return root;
+}
+
+} // namespace
 
 Config::Config(QObject *parent)
     : QObject(parent)
@@ -34,25 +52,13 @@ QString Config::configPath()
 
 void Config::load()
 {
-    const QString path = configPath();
-    QFile file(path);
-    if (!file.exists()) {
-        writeDefaults();
-        return;
-    }
-    if (!file.open(QIODevice::ReadOnly)) {
-        qWarning().noquote() << "luch: cannot read config:" << path;
+    const JsonRead stored = readOrCreateJson(configPath(), defaultConfig());
+    if (stored.state != JsonRead::Valid) {
+        qWarning().noquote() << "luch: cannot use config:" << stored.error;
         return;
     }
 
-    QJsonParseError error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !doc.isObject()) {
-        qWarning().noquote() << "luch: invalid config JSON:" << error.errorString();
-        return;
-    }
-
-    const QJsonObject root = doc.object();
+    const QJsonObject &root = stored.document;
     const QJsonObject focus = root.value(QStringLiteral("focus")).toObject();
     m_focusFollowOnOpen =
         focus.value(QStringLiteral("followOnOpen")).toBool(true);
@@ -76,31 +82,6 @@ void Config::load()
         qInfo().noquote() << QStringLiteral(
             "luch: config contains %1 rule(s) — rules are a v2 feature, ignored")
             .arg(rules.size());
-}
-
-void Config::writeDefaults() const
-{
-    const QString path = configPath();
-    QDir().mkpath(QFileInfo(path).absolutePath());
-
-    QJsonObject root;
-    root[QStringLiteral("version")] = 1;
-    root[QStringLiteral("ui")] = QJsonObject{
-        {QStringLiteral("accent"), QStringLiteral("cyan")},
-        {QStringLiteral("theme"), QStringLiteral("light")},
-    };
-    root[QStringLiteral("browsers")] = QJsonArray();
-    root[QStringLiteral("rules")] = QJsonArray();
-    root[QStringLiteral("focus")] = QJsonObject{
-        {QStringLiteral("followOnOpen"), true},
-    };
-
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
-        qWarning().noquote() << "luch: cannot write config:" << path;
-        return;
-    }
-    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
 }
 
 } // namespace Luch

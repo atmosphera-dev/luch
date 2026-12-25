@@ -33,16 +33,32 @@ void TargetQueue::append(quint64 identity, const Target &target,
 
 bool TargetQueue::removeCurrent()
 {
-    if (m_cursor < 0 || m_cursor >= m_items.size())
+    return removeByIdentity(currentId());
+}
+
+bool TargetQueue::removeByIdentity(quint64 identity)
+{
+    int index = 0;
+    while (index < m_items.size() && m_items.at(index).identity != identity)
+        ++index;
+    if (index >= m_items.size())
         return false;
-    const auto identity = m_items.takeAt(m_cursor).identity;
-    if (m_cursor >= m_items.size())
+
+    const bool wasCurrent = index == m_cursor;
+    const bool cursorMoves = index <= m_cursor;
+    m_items.removeAt(index);
+    if (index < m_cursor)
+        --m_cursor;
+    else if (m_cursor >= m_items.size())
         m_cursor = qMax(0, m_items.size() - 1);
     Q_EMIT targetRemoved(identity);
     Q_EMIT countChanged();
-    Q_EMIT cursorChanged();
-    Q_EMIT currentChanged();
-    Q_EMIT payloadChanged();
+    if (cursorMoves)
+        Q_EMIT cursorChanged();
+    if (wasCurrent) {
+        Q_EMIT currentChanged();
+        Q_EMIT payloadChanged();
+    }
     return true;
 }
 
@@ -78,9 +94,14 @@ const Target *TargetQueue::current() const
     return &m_items.at(m_cursor).target;
 }
 
+quint64 TargetQueue::currentId() const
+{
+    return current() ? m_items.at(m_cursor).identity : 0;
+}
+
 QString TargetQueue::currentIdentity() const
 {
-    return current() ? QString::number(m_items.at(m_cursor).identity) : QString{};
+    return current() ? QString::number(currentId()) : QString{};
 }
 
 QString TargetQueue::currentProcessing() const
@@ -92,30 +113,6 @@ QString TargetQueue::currentRaw() const
 {
     const Target *t = current();
     return t ? t->raw : QString();
-}
-
-QString TargetQueue::currentScheme() const
-{
-    const Target *t = current();
-    return t ? t->scheme : QString();
-}
-
-QString TargetQueue::currentHostOrDir() const
-{
-    const Target *t = current();
-    return t ? t->hostOrDir : QString();
-}
-
-QString TargetQueue::currentMiddle() const
-{
-    const Target *t = current();
-    return t ? t->middle : QString();
-}
-
-QString TargetQueue::currentTail() const
-{
-    const Target *t = current();
-    return t ? t->tail : QString();
 }
 
 QVariantMap TargetQueue::currentPayload() const

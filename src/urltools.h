@@ -7,8 +7,8 @@
 
 namespace Luch {
 
-// QML-facing URL utilities backed by the engine. Currently: eTLD+1 for
-// the dissection panel's domain row.
+// QML-facing URL utilities backed by the engine, for the dissection
+// panel's host and domain rows.
 class UrlTools : public QObject
 {
     Q_OBJECT
@@ -19,6 +19,9 @@ public:
     // The registrable domain ("eTLD+1") for host, or "" when the host
     // has none (single label, public suffix, unknown/empty).
     Q_INVOKABLE QString eTLDPlusOne(const QString &host) const;
+
+    // The form eTLDPlusOne() answers in, for comparing hosts with it.
+    Q_INVOKABLE QString normalizeDomain(const QString &host) const;
 
 private:
     EffectiveTld m_tld;

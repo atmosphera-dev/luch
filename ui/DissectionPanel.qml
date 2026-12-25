@@ -21,17 +21,37 @@ Item {
     signal toggleRequested()
 
     readonly property var parts: Decompose.decompose(presentedUrl)
-    readonly property string domain:
+    readonly property string domainKey:
         parts.host !== "" ? domainParser.eTLDPlusOne(parts.host) : ""
-    // Subdomain prefix of the eTLD+1 — "debounce." for
+    readonly property string hostKey:
+        parts.host !== "" ? domainParser.normalizeDomain(parts.host) : ""
+    readonly property var hostSplit: splitHost(parts.host, hostKey, domainKey)
+    readonly property string domain: hostSplit.domain
+    // Subdomain prefix of the eTLD+1 - "debounce." for
     // debounce.example.com; "" when the host IS the bare domain.
-    readonly property string hostPrefix:
-        parts.host !== "" && domain !== ""
-        && parts.host.endsWith("." + domain)
-        ? parts.host.substring(0, parts.host.length - domain.length)
-        : ""
-    readonly property bool hostIsBare:
-        parts.host !== "" && domain !== "" && parts.host === domain
+    readonly property string hostPrefix: hostSplit.prefix
+    readonly property bool hostIsBare: domainKey !== "" && hostKey === domainKey
+
+    // Where to cut is decided on the normalized names; what is shown keeps
+    // the URL's spelling, so a Unicode host stays readable.
+    function splitHost(host: string, normalizedHost: string, normalizedDomain: string): var {
+        if (normalizedDomain === "")
+            return { prefix: "", domain: "" }
+        if (normalizedHost !== normalizedDomain && !normalizedHost.endsWith("." + normalizedDomain))
+            return { prefix: "", domain: normalizedDomain }
+        // IDNA reads these three wide characters as dots too.
+        let labels = host.split(/[.\u3002\uff0e\uff61]/)
+        while (labels.length > 1 && labels[labels.length - 1] === "")
+            labels.pop()
+        const normalizedLabels = normalizedHost.split(".")
+        if (labels.length !== normalizedLabels.length)
+            labels = normalizedLabels
+        const cut = labels.length - normalizedDomain.split(".").length
+        return {
+            prefix: cut > 0 ? labels.slice(0, cut).join(".") + "." : "",
+            domain: labels.slice(cut).join(".")
+        }
+    }
     // Color rule: values present in the URL render bright; only absent
     // or implied values (none, implicit default port, empty path) dim.
     readonly property string portValue: {

@@ -5,11 +5,14 @@ import QtQuick
 Window {
     id: settingsWindow
 
+    required property var settings
+
     readonly property int contentPad: 18
     readonly property int rowHeight: 30
 
     width: 320
     height: contentPad * 2 + rowHeight * 2 + 12
+            + (errorText.visible ? errorText.implicitHeight + 12 : 0)
     visible: true
     title: qsTr("luch — settings")
     color: "#1e293b"
@@ -35,8 +38,9 @@ Window {
 
             Rectangle {
                 id: dissectionSwitch
+                objectName: "showDissectionSwitch"
 
-                property bool on: settings.showDissection
+                property bool on: settingsWindow.settings.showDissection
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
@@ -64,14 +68,14 @@ Window {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked:
-                        settings.showDissection = !settings.showDissection
+                        settingsWindow.settings.showDissection = !settingsWindow.settings.showDissection
                 }
 
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: qsTr("Always show bottom panel")
                 Accessible.checked: dissectionSwitch.on
                 Accessible.onPressAction:
-                    settings.showDissection = !settings.showDissection
+                    settingsWindow.settings.showDissection = !settingsWindow.settings.showDissection
             }
         }
 
@@ -91,8 +95,9 @@ Window {
 
             Rectangle {
                 id: logSwitch
+                objectName: "logPayloadSwitch"
 
-                property bool on: settings.logPayload
+                property bool on: settingsWindow.settings.logPayload
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
@@ -119,15 +124,29 @@ Window {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: settings.logPayload = !settings.logPayload
+                    onClicked: settingsWindow.settings.logPayload = !settingsWindow.settings.logPayload
                 }
 
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: qsTr("Log payload")
                 Accessible.checked: logSwitch.on
                 Accessible.onPressAction:
-                    settings.logPayload = !settings.logPayload
+                    settingsWindow.settings.logPayload = !settingsWindow.settings.logPayload
             }
+        }
+
+        Text {
+            id: errorText
+            objectName: "settingsError"
+
+            width: parent.width
+            visible: text !== ""
+            text: settingsWindow.settings.errorString
+            color: "#ff9292"
+            font.family: "Jura"
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.Alert
         }
     }
 }

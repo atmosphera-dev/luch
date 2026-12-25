@@ -28,7 +28,6 @@ public:
 
 private:
     void load();
-    void writeDefaults() const;
 
     QVector<BrowserEntry> m_browsers;
     bool m_focusFollowOnOpen = true;

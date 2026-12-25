@@ -341,13 +341,24 @@ void AugmentationPipeline::advanceChain(
     }
 }
 
+// Same defaults as when loading: offline plugins are on, online ones are off.
+bool AugmentationPipeline::stillAllowed(const LoadedPlugin &p) const
+{
+    const QVariantMap config = m_pluginConfigs.value(p.id).toMap();
+    const bool enabled =
+        config.value(QStringLiteral("enabled"), !p.declaredInet).toBool();
+    const bool online = config.value(QStringLiteral("inet"), true).toBool();
+    return enabled && (online || !p.effectiveInet);
+}
+
 void AugmentationPipeline::runChain(
     const QSharedPointer<ChainState> &state)
 {
     while (state->stage < m_plugins.size()) {
         const LoadedPlugin &p = m_plugins.at(state->stage);
-        if (state->hop > m_maxHops) {
-            // Cap reached — adversarial ping-pong dies here.
+        if (state->hop > m_maxHops || !stillAllowed(p)) {
+            // Cap reached: adversarial ping-pong dies here. Or the user
+            // turned the plugin off since it was loaded.
             state->stage++;
             state->hop = 1;
             continue;
