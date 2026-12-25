@@ -101,6 +101,10 @@ if(APPLE)
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/inspect-home"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-inspect.cmake")
 
+    add_test(NAME mac-bundle-plist
+        COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-plist.sh"
+                "$<TARGET_BUNDLE_DIR:luch>")
+
     add_executable(test-mac-browsers mac-browsers.cpp
         ../src/core/backdrop.h
         ../src/core/browserregistry.cpp ../src/core/browserregistry.h
