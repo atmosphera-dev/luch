@@ -11,6 +11,8 @@ namespace Luch {
 
 void fillTrayMenu(QMenu *menu, Settings *settings)
 {
+    // Before the entries show them: another process may have changed them.
+    QObject::connect(menu, &QMenu::aboutToShow, settings, &Settings::reload);
     bindSettingToggle(
         menu->addAction(QObject::tr("Always show bottom panel")), settings,
         &Settings::showDissection, &Settings::setShowDissection,

@@ -19,6 +19,7 @@ SettingsWindow::~SettingsWindow() = default;
 
 bool SettingsWindow::show()
 {
+    m_settings.reload(); // another process may have changed them
     const bool reopen = m_engine != nullptr;
     if (!reopen) {
         auto engine = std::make_unique<QQmlApplicationEngine>();

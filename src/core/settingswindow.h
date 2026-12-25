@@ -20,8 +20,8 @@ public:
         const QUrl &source = QUrl(QStringLiteral("qrc:/Luch/ui/SettingsWindow.qml")));
     ~SettingsWindow();
 
-    // Opens the window, also after it was closed or minimized. Returns false
-    // if the UI cannot be loaded.
+    // Opens the window with the settings as they are stored now, also after it
+    // was closed or minimized. Returns false if the UI cannot be loaded.
     bool show();
     void close();
 

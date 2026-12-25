@@ -60,6 +60,26 @@ private Q_SLOTS:
         QVERIFY(Settings().logPayload());
     }
 
+    // Another process, for example `luch --settings`, may have changed them.
+    void showsTheStoredSettingsWhenItOpens()
+    {
+        Settings settings;
+        QMenu menu;
+        fillTrayMenu(&menu, &settings);
+        QAction *const panel = menu.actions().at(0);
+        QAction *const log = menu.actions().at(1);
+        QVERIFY(!panel->isChecked());
+
+        Settings().setShowDissection(true);
+        Q_EMIT menu.aboutToShow();
+        QVERIFY(panel->isChecked());
+        QVERIFY(!log->isChecked());
+        // The click changes what the menu showed.
+        panel->trigger();
+        QVERIFY(!panel->isChecked());
+        QVERIFY(!Settings().showDissection());
+    }
+
     void quitKeyClosesTheWindowOnly()
     {
         int closed = 0;

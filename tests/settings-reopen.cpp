@@ -40,6 +40,21 @@ private Q_SLOTS:
         QCOMPARE(QGuiApplication::topLevelWindows(), QWindowList{window});
     }
 
+    void readsTheStoredSettingsAgain()
+    {
+        QTemporaryDir config;
+        QVERIFY(!testConfigHome(config).isEmpty());
+        Settings settings;
+        SettingsWindow settingsWindow(settings, QUrl::fromLocalFile(QStringLiteral(SETTINGS_QML)));
+        Settings().setLogPayload(true);
+        QVERIFY(settingsWindow.show());
+        QVERIFY(settings.logPayload());
+        settingsWindow.close();
+        Settings().setLogPayload(false);
+        QVERIFY(settingsWindow.show());
+        QVERIFY(!settings.logPayload());
+    }
+
     void reportsAMissingInterface()
     {
         QTemporaryDir config;

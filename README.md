@@ -338,8 +338,9 @@ workers and their limits, and writing your own.
 You can edit this file at any time, also while the daemon runs. Each change
 Luch makes rereads the file, changes only that one setting, keeps keys it does
 not know, and replaces the file in one step. A running picker notices your
-edits when it stores a change or receives another link; the tray and the
-settings window when they store a change or are restarted. Some plugin changes
+edits when it stores a change or receives another link; the tray when its menu
+or settings window opens; the window of `luch --settings` when it stores a change
+or is restarted. Some plugin changes
 [need a new picker](docs/PLUGINS.md#settings).
 
 Luch's own processes never overwrite each other's settings. An edit saved in
