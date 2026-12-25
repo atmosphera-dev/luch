@@ -33,6 +33,14 @@ The first valid manifest for an ID wins, so your pair replaces a bundled one:
 | 2 | `~/.local/share/luch/plugins/` (honors `XDG_DATA_HOME`) |
 | 3 | `<libdir>/luch/plugins`, fixed at build time |
 
+On macOS:
+
+| Order | Directory |
+| --- | --- |
+| 1 | `$LUCH_PLUGINS_DIR`, if set |
+| 2 | `~/Library/Application Support/luch/plugins/` |
+| 3 | inside `Luch.app` |
+
 Discovery order does not affect execution order: Unwrap, then Clean, then
 Detect. Within Unwrap, offline plugins run before online ones; otherwise the
 order is by ID.
@@ -144,7 +152,9 @@ needs both keys; `"inet": false` alone leaves it disabled:
 }
 ```
 
-No setting gives network access to a plugin that did not declare it.
+No setting gives network access to a plugin that did not declare it. On macOS,
+turning `inet` off does not block access either: the plugin only moves to the
+offline worker, which has no filter there.
 
 The filter is not a security boundary for untrusted code. Loading and `init()`
 happen on the main thread, before any filter applies. It does not cover files,
@@ -155,7 +165,7 @@ plugins you trust.
 ## Settings
 
 Plugin settings are in `~/.config/luch/settings.json` (honors
-`XDG_CONFIG_HOME`):
+`XDG_CONFIG_HOME`), on macOS in `~/Library/Preferences/luch/settings.json`:
 
 ```json
 {
@@ -181,8 +191,8 @@ Plugin settings are in `~/.config/luch/settings.json` (honors
   an older file below turns off, and online plugins are off until it is fixed. See the
   [README](../README.md#plugins-and-settings).
 
-Older `~/.config/luch/plugins/<id>.json` files still count for IDs without an
-entry here. The daemon copies them into `settings.json` when it starts. While
+Older `plugins/<id>.json` files next to `settings.json` still count for IDs
+without an entry here. The daemon copies them into `settings.json` when it starts. While
 `settings.json` is broken, only the plugins they turn off count.
 
 ## Bundled plugins and lists
@@ -194,7 +204,8 @@ entry here. The daemon copies them into `settings.json` when it starts. While
 
 Both return an empty slice for HTML files. They read their lists from
 `$LUCH_LISTS_DIR` if set, else from `~/.config/luch/lists/` if it exists, else
-from the installed `<datadir>/luch/lists`. The lists are in
+from the installed `<datadir>/luch/lists`. On macOS, the last two are
+`~/Library/Preferences/luch/lists/` and the copy in `Luch.app`. The lists are in
 [`assets/lists/`](../assets/lists/) (MPL-2.0); refresh them with
 [`tools/update-lists.sh`](../tools/update-lists.sh).
 
