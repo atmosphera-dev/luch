@@ -114,9 +114,9 @@ browser". Or run:
 /Applications/Luch.app/Contents/MacOS/Luch --set-default
 ```
 
-macOS may ask you to confirm; the command waits up to five minutes for each
-answer. It prints the resulting handlers and fails unless Luch handles both
-`http` and `https`. Luch never does this on its own.
+macOS may ask you to confirm; the command waits up to five minutes for an
+answer and stops if you decline. It prints the resulting handlers and fails
+unless Luch handles both `http` and `https`. Luch never does this on its own.
 
 ### Use
 

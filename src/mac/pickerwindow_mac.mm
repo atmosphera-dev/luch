@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 
+#include "pickerwindow_mac.h"
 #include "platform.h"
 
 #include <QCursor>
@@ -7,21 +8,31 @@
 #include <QQuickWindow>
 #include <QScreen>
 
-namespace Luch::Platform {
+namespace Luch {
+
+QPoint centeredPosition(const QRect &screen, const QSize &window)
+{
+    return screen.topLeft() + QPoint((screen.width() - window.width()) / 2,
+                                     (screen.height() - window.height()) / 2);
+}
+
+namespace Platform {
 
 namespace {
+
+void centerOnScreen(QQuickWindow *window)
+{
+    if (const QScreen *screen = window->screen())
+        window->setPosition(centeredPosition(screen->geometry(), window->size()));
+}
 
 void centerOnCursorScreen(QQuickWindow *window)
 {
     QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
     if (!screen)
         screen = QGuiApplication::primaryScreen();
-    if (!screen)
-        return;
     window->setScreen(screen);
-    QRect frame(QPoint(), window->size());
-    frame.moveCenter(screen->geometry().center());
-    window->setPosition(frame.topLeft());
+    centerOnScreen(window);
 }
 
 void applyOverlayStyle(NSWindow *window)
@@ -43,6 +54,12 @@ void configurePickerWindow(QQuickWindow *window)
     window->setFlags(window->flags() | Qt::FramelessWindowHint
                      | Qt::WindowStaysOnTopHint | Qt::CustomizeWindowHint
                      | Qt::NoDropShadowWindowHint);
+
+    // The picker is laid out after it is shown and grows with its details
+    // panel. It stays centered, as with layer-shell on Linux.
+    const auto recenter = [window] { centerOnScreen(window); };
+    QObject::connect(window, &QWindow::widthChanged, window, recenter);
+    QObject::connect(window, &QWindow::heightChanged, window, recenter);
 }
 
 void showPickerWindow(QQuickWindow *window)
@@ -69,4 +86,5 @@ void showPickerWindow(QQuickWindow *window)
     }
 }
 
-} // namespace Luch::Platform
+} // namespace Platform
+} // namespace Luch

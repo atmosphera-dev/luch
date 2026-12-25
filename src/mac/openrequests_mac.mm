@@ -8,19 +8,19 @@
 #include <QGuiApplication>
 #include <QPointer>
 
-#include <optional>
 #include <unistd.h>
 
 namespace Luch {
 
 LaunchReason classifyMacLaunch(bool launchServices, bool defaultLaunch,
-                               bool receivedOpenRequest)
+                               bool openApplicationEvent, bool receivedOpenRequest)
 {
     if (receivedOpenRequest)
         return LaunchReason::OpenRequest;
     if (!launchServices)
         return LaunchReason::Shell;
-    return defaultLaunch ? LaunchReason::Finder : LaunchReason::OpenRequest;
+    return defaultLaunch || openApplicationEvent ? LaunchReason::Finder
+                                                 : LaunchReason::OpenRequest;
 }
 
 namespace {
@@ -28,6 +28,11 @@ namespace {
 // Launch Services launches GUI bundles through launchd. Capture the original
 // parent before startup in case a shell or detached picker forwarder exits.
 bool launchedByServices = false;
+
+bool isOpenApplicationEvent(NSAppleEventDescriptor *event)
+{
+    return event.eventClass == kCoreEventClass && event.eventID == kAEOpenApplication;
+}
 
 class MacOpenRequests final : public OpenRequests
 {
@@ -56,15 +61,15 @@ public:
 
     LaunchReason launchReason() override
     {
-        if (m_waitForLaunch && !m_defaultLaunch.has_value() && !hasPending()) {
+        if (m_waitForLaunch && !m_launchFinished && !hasPending()) {
             QEventLoop waiting;
             m_launchLoop = &waiting;
             connect(this, &OpenRequests::requestBuffered, &waiting, &QEventLoop::quit);
             waiting.exec();
             m_launchLoop = nullptr;
         }
-        return classifyMacLaunch(m_waitForLaunch, m_defaultLaunch.value_or(false),
-                                 hasPending());
+        return classifyMacLaunch(m_waitForLaunch, m_defaultLaunch,
+                                 m_openApplicationEvent, hasPending());
     }
 
 private:
@@ -84,12 +89,17 @@ private:
     {
         NSNumber *flag = notification.userInfo[NSApplicationLaunchIsDefaultLaunchKey];
         m_defaultLaunch = flag.boolValue;
+        m_openApplicationEvent = isOpenApplicationEvent(
+            NSAppleEventManager.sharedAppleEventManager.currentAppleEvent);
+        m_launchFinished = true;
         if (m_launchLoop)
             m_launchLoop->quit();
     }
 
     bool m_waitForLaunch;
-    std::optional<bool> m_defaultLaunch;
+    bool m_launchFinished = false;
+    bool m_defaultLaunch = false;
+    bool m_openApplicationEvent = false;
     QEventLoop *m_launchLoop = nullptr;
     id m_launchObserver = nil;
 };
