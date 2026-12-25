@@ -1,7 +1,9 @@
 #include "platform.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
@@ -9,6 +11,36 @@
 namespace Luch {
 
 namespace {
+
+// Paths of all entries below dir, relative to it: top level first, then
+// nested ones. QDir::System also lists links to /dev/null and dangling
+// links, which users put there to mask an entry.
+QStringList desktopEntryFiles(const QDir &dir)
+{
+    const QStringList pattern{QStringLiteral("*.desktop")};
+    const QDir::Filters filters = QDir::Files | QDir::System;
+    QStringList files = dir.entryList(pattern, filters, QDir::Name);
+
+    QStringList nested;
+    QDirIterator it(dir.path(), pattern, filters,
+                    QDirIterator::Subdirectories
+                        | QDirIterator::FollowSymlinks);
+    while (it.hasNext()) {
+        const QString file = dir.relativeFilePath(it.next());
+        if (file.contains(QLatin1Char('/')))
+            nested << file;
+    }
+    nested.sort();
+    return files + nested;
+}
+
+// XDG desktop file ID without the suffix: "vendor/browser.desktop" is
+// "vendor-browser".
+QString desktopEntryId(const QString &relativeFile)
+{
+    QString id = relativeFile.chopped(8); // strip ".desktop"
+    return id.replace(QLatin1Char('/'), QLatin1Char('-'));
+}
 
 bool parseDesktopEntry(const QString &path, BrowserEntry &entry,
                        const QStringList &mimeMatches, bool &handlesTarget)
@@ -55,6 +87,9 @@ bool parseDesktopEntry(const QString &path, BrowserEntry &entry,
         } else if (key == QLatin1String("Hidden")) {
             hidden = (value.compare(QLatin1String("true"),
                                     Qt::CaseInsensitive) == 0);
+        } else if (key == QLatin1String("DBusActivatable")) {
+            entry.dbusActivatable = (value.compare(QLatin1String("true"),
+                                                   Qt::CaseInsensitive) == 0);
         } else if (key == QLatin1String("TryExec")) {
             tryExec = value;
         }
@@ -93,14 +128,18 @@ QList<BrowserEntry> Platform::scanBrowsers(const QStringList &mimeMatches)
     }
 
     QList<BrowserEntry> browsers;
-    QSet<QString> seenIds;
+    // The first directory that has an ID owns it, even if its entry is not
+    // shown. That is how a user hides or replaces a system entry.
+    QSet<QString> claimedIds;
     for (const QString &dirPath : dirs) {
         const QDir dir(dirPath);
-        const QStringList files = dir.entryList({QStringLiteral("*.desktop")},
-                                                QDir::Files, QDir::Name);
-        for (const QString &file : files) {
-            const QString id = file.chopped(8); // strip ".desktop"
-            if (seenIds.contains(id))
+        for (const QString &file : desktopEntryFiles(dir)) {
+            const QString id = desktopEntryId(file);
+            if (claimedIds.contains(id))
+                continue;
+            claimedIds.insert(id);
+            // Opening a device or pipe could block.
+            if (!QFileInfo(dir.absoluteFilePath(file)).isFile())
                 continue;
 
             BrowserEntry entry;
@@ -114,7 +153,6 @@ QList<BrowserEntry> Platform::scanBrowsers(const QStringList &mimeMatches)
                 continue;
 
             entry.id = id;
-            seenIds.insert(id);
             browsers.append(entry);
         }
     }

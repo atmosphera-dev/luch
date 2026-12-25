@@ -5,10 +5,10 @@
 
 #include "focustoken.h"
 #include "launcherbackend.h"
+#include "launchrequest.h"
 
 #include <QFileInfo>
 #include <QPointer>
-#include <QProcess>
 #include <QTimer>
 
 #include <utility>
@@ -39,40 +39,33 @@ public:
             && info.suffix().compare(QStringLiteral("app"), Qt::CaseInsensitive) == 0;
     }
 
-    void open(const LaunchCommand &command, Done done) override
+    void open(const LaunchRequest &request, const QString &token,
+              Done done) override
     {
-        if (isApplication(command.program)) {
-            openBundle(command, std::move(done));
-            return;
-        }
-
-        QProcess process;
-        process.setProgram(command.program);
-        process.setArguments(command.arguments);
-        process.setStandardInputFile(QProcess::nullDevice());
-        process.setStandardOutputFile(QProcess::nullDevice());
-        process.setStandardErrorFile(QProcess::nullDevice());
-        const bool started = process.startDetached();
-        done(started, started ? QString() : process.errorString());
+        Q_UNUSED(token); // macOS has no activation tokens
+        if (request.application)
+            openBundle(request, std::move(done));
+        else
+            openCommand(request, done);
     }
 
     // The native pasteboard retains Qt's plain text after the picker exits.
     void persistClipboard(const QString &) override {}
 
 private:
-    void openBundle(const LaunchCommand &command, Done done)
+    void openBundle(const LaunchRequest &request, Done done)
     {
         @autoreleasepool {
-            NSURL *url = launchUrl(command.arguments.value(0));
+            NSURL *url = launchUrl(request.selectedUrl);
             if (!url.scheme) {
                 done(false, QStringLiteral("Invalid URL for browser launch"));
                 return;
             }
 
-            NSURL *bundle = [NSURL fileURLWithPath:command.program.toNSString()];
+            NSURL *bundle = [NSURL fileURLWithPath:request.program.toNSString()];
             NSWorkspaceOpenConfiguration *configuration =
                 NSWorkspaceOpenConfiguration.configuration;
-            configuration.activates = command.activate;
+            configuration.activates = request.activate;
             const QPointer<QObject> context(&m_completionContext);
             [NSWorkspace.sharedWorkspace openURLs:@[url]
                 withApplicationAtURL:bundle configuration:configuration
@@ -94,13 +87,24 @@ private:
     QObject m_completionContext;
 };
 
+// macOS needs no token, so every request is answered with an empty one.
 class MacFocusTokenRequester final : public FocusTokenRequester
 {
 public:
-    void requestToken(QWindow *, const QString &) override
+    void requestToken(quint64 serial, QWindow *, const QString &) override
     {
-        QTimer::singleShot(0, this, [this] { Q_EMIT tokenReady({}); });
+        m_pending = serial;
+        QTimer::singleShot(0, this, [this, serial] {
+            if (m_pending != serial)
+                return;
+            m_pending = 0;
+            Q_EMIT tokenReady(serial, {});
+        });
     }
+    void cancel() override { m_pending = 0; }
+
+private:
+    quint64 m_pending = 0; // 0 when nothing is pending
 };
 
 } // namespace

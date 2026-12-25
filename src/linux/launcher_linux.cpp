@@ -1,8 +1,8 @@
 #include "launcherbackend.h"
+#include "launchrequest.h"
 #include "platform.h"
 
 #include <LayerShellQt/Shell>
-#include <QProcess>
 #include <QStandardPaths>
 
 namespace Luch {
@@ -13,50 +13,44 @@ constexpr auto shellIntegration = "QT_WAYLAND_SHELL_INTEGRATION";
 bool hadShellIntegration = false;
 QString priorShellIntegration;
 
-QProcessEnvironment childEnvironment(const QString &token)
-{
-    // Give children the pre-useLayerShell state, not blanket removal.
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    if (hadShellIntegration)
-        env.insert(QString::fromLatin1(shellIntegration), priorShellIntegration);
-    else
-        env.remove(QString::fromLatin1(shellIntegration));
-    if (!token.isEmpty())
-        env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
-    return env;
-}
-
-bool startDetached(const LaunchCommand &command)
-{
-    // The child must not inherit or hold open the picker's terminal.
-    QProcess proc;
-    proc.setProgram(command.program);
-    proc.setArguments(command.arguments);
-    proc.setStandardInputFile(QProcess::nullDevice());
-    proc.setStandardOutputFile(QProcess::nullDevice());
-    proc.setStandardErrorFile(QProcess::nullDevice());
-    proc.setProcessEnvironment(childEnvironment(command.activationToken));
-    return proc.startDetached();
-}
-
 class LinuxLauncherBackend final : public LauncherBackend
 {
 public:
-    void open(const LaunchCommand &command, Done done) override
+    QProcessEnvironment childEnvironment() const override
     {
-        const bool ok = startDetached(command);
-        done(ok, ok ? QString()
-                    : QStringLiteral("Failed to start %1").arg(command.program));
+        // LayerShellQt's useLayerShell() exports QT_WAYLAND_SHELL_INTEGRATION
+        // into our own environment; launched Qt apps would inherit it and die.
+        // Give children the pre-useLayerShell state, not blanket removal.
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        const QString name = QString::fromLatin1(shellIntegration);
+        if (hadShellIntegration)
+            env.insert(name, priorShellIntegration);
+        else
+            env.remove(name);
+        return env;
+    }
+
+    void open(const LaunchRequest &request, const QString &token,
+              Done done) override
+    {
+        LaunchRequest command = request;
+        if (!token.isEmpty())
+            command.environment.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"),
+                                       token);
+        openCommand(command, done);
     }
 
     void persistClipboard(const QString &text) override
     {
         // Wayland selections die with their owner; wl-copy daemonizes and
         // keeps the selection alive after we exit. Best effort only.
-        const QString wlCopy =
+        LaunchRequest command;
+        command.program =
             QStandardPaths::findExecutable(QStringLiteral("wl-copy"));
-        if (!wlCopy.isEmpty())
-            startDetached({wlCopy, {text}, {}});
+        command.arguments = {text};
+        command.environment = childEnvironment();
+        if (!command.program.isEmpty())
+            startDetached(command);
     }
 };
 
@@ -66,7 +60,7 @@ namespace Platform {
 
 void preAppInit()
 {
-    // LayerShellQt exports its shell integration in the picker environment.
+    // Remembered for childEnvironment(), before useLayerShell() exports its own.
     hadShellIntegration = qEnvironmentVariableIsSet(shellIntegration);
     priorShellIntegration = qEnvironmentVariable(shellIntegration);
 

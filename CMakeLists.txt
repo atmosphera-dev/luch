@@ -19,6 +19,8 @@ endif()
 find_package(Qt6 ${LUCH_QT_VERSION} REQUIRED COMPONENTS Core Gui Network Quick Widgets)
 
 qt_add_executable(luch
+    src/core/atomicjson.cpp
+    src/core/atomicjson.h
     src/core/augmentationpipeline.cpp
     src/core/augmentationpipeline.h
     src/core/backdrop.h
@@ -26,14 +28,20 @@ qt_add_executable(luch
     src/core/browserregistry.h
     src/core/config.cpp
     src/core/config.h
+    src/core/delivery.h
     src/core/focustoken.h
     src/core/launcher.cpp
     src/core/launcher.h
+    src/core/launcherbackend.cpp
     src/core/launcherbackend.h
+    src/core/launchrequest.cpp
+    src/core/launchrequest.h
     src/core/main.cpp
     src/core/networksandbox.h
     src/core/openrequests.cpp
     src/core/openrequests.h
+    src/core/pickersession.cpp
+    src/core/pickersession.h
     src/core/pickerwindow.cpp
     src/core/pickerwindow.h
     src/core/platform.h
@@ -41,8 +49,8 @@ qt_add_executable(luch
     src/core/queue.h
     src/core/settings.cpp
     src/core/settings.h
-    src/core/settingsaction.cpp
-    src/core/settingsaction.h
+    src/core/settingtoggle.cpp
+    src/core/settingtoggle.h
     src/core/singleinstance.cpp
     src/core/singleinstance.h
     src/core/target.cpp
@@ -88,13 +96,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/linux/browserregistry_linux.cpp
         src/linux/chromiumsocket.cpp
         src/linux/chromiumsocket.h
+        src/linux/chromiumtransport.cpp
+        src/linux/chromiumtransport.h
         src/linux/dbustransport.cpp
         src/linux/dbustransport.h
         src/linux/launcher_linux.cpp
+        src/linux/launchroute.cpp
+        src/linux/launchroute.h
         src/linux/networksandbox_linux.cpp
+        src/linux/pickerwindow_linux.cpp
         src/linux/platform_linux.cpp
         src/linux/singleinstance_dbus.cpp
         src/linux/transport_linux.cpp
+        src/linux/transport_linux.h
         src/linux/xdgactivation.cpp
         src/linux/xdgactivation.h
     )
@@ -130,7 +144,8 @@ elseif(APPLE)
         src/mac/openrequests_mac.mm
         src/mac/pickerwindow_mac.mm
         src/mac/platform_mac.cpp
-        src/mac/setdefault_mac.mm)
+        src/mac/setdefault_mac.mm
+        src/mac/singleinstance_mac.cpp)
     target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     qt_add_resources(luch "mac-tray" PREFIX "/Luch"
         FILES assets/luch-32.png assets/luch-64.png)
@@ -287,6 +302,9 @@ foreach(luch_icon_size 256 128 64 48 32)
 endforeach()
 endif()
 
-# Verification plugins and native regressions — built, never installed.
-enable_testing()
-add_subdirectory(tests)
+# Verification plugins and regressions: built, never installed.
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS QuickTest Test)
+    add_subdirectory(tests)
+endif()

@@ -10,35 +10,12 @@ namespace Luch {
 
 namespace {
 
-bool makeUrlTarget(const QString &raw, const QUrl &url, Target &target)
+void makeUrlTarget(const QString &raw, Target &target)
 {
     target = Target();
     target.kind = Target::Url;
     target.raw = raw;
     target.urlForm = raw;
-    target.scheme = url.scheme() + QLatin1String("://");
-
-    QString host = url.host();
-    const int port = url.port();
-    if (port != -1) {
-        const int defaultPort =
-            url.scheme() == QLatin1String("https") ? 443 : 80;
-        if (port != defaultPort)
-            host += QLatin1Char(':') + QString::number(port);
-    }
-    target.hostOrDir = host;
-
-    const QString path = url.path();
-    const int lastSlash = path.lastIndexOf(QLatin1Char('/'));
-    target.middle = lastSlash > 0 ? path.left(lastSlash) : QString();
-    target.tail = path.isEmpty()
-                      ? QString()
-                      : QLatin1Char('/') + path.mid(lastSlash + 1);
-    if (!url.query().isEmpty())
-        target.tail += QLatin1Char('?') + url.query();
-    if (url.hasFragment())
-        target.tail += QLatin1Char('#') + url.fragment();
-    return true;
 }
 
 bool makeFileTarget(const QString &raw, const QString &path, Target &target,
@@ -62,24 +39,6 @@ bool makeFileTarget(const QString &raw, const QString &path, Target &target,
     target.raw = raw;
     target.path = QDir::cleanPath(path);
     target.urlForm = QUrl::fromLocalFile(target.path).toString();
-    target.scheme = QStringLiteral("file://");
-
-    const int lastSlash = target.path.lastIndexOf(QLatin1Char('/'));
-    target.tail = QLatin1Char('/') + target.path.mid(lastSlash + 1);
-    const QString dir = target.path.left(lastSlash);
-    if (dir.isEmpty() || dir == QLatin1String("/")) {
-        target.hostOrDir = QString();
-        target.middle = QString();
-    } else {
-        const int secondSlash = dir.indexOf(QLatin1Char('/'), 1);
-        if (secondSlash == -1) {
-            target.hostOrDir = dir;
-            target.middle = QString();
-        } else {
-            target.hostOrDir = dir.left(secondSlash);
-            target.middle = dir.mid(secondSlash);
-        }
-    }
     return true;
 }
 
@@ -95,13 +54,9 @@ QVariantMap Target::toMap() const
 
 QString Target::forwardingArgument() const
 {
-    if (kind == HtmlFile)
-        return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
-    // QUrl accepts line breaks in a link and reads them as these codes.
-    QString link = raw;
-    link.replace(QLatin1Char('\n'), QLatin1String("%0A"));
-    link.replace(QLatin1Char('\r'), QLatin1String("%0D"));
-    return link;
+    return kind == HtmlFile
+        ? QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded)
+        : raw;
 }
 
 bool Target::parse(const QString &argument, Target &target,
@@ -124,7 +79,8 @@ bool Target::parse(const QString &argument, Target &target,
     if (url.isValid()
         && (url.scheme() == QLatin1String("http")
             || url.scheme() == QLatin1String("https"))) {
-        return makeUrlTarget(argument, url, target);
+        makeUrlTarget(argument, target);
+        return true;
     }
 
     const QFileInfo info(argument);

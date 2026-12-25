@@ -1,90 +1,51 @@
 #include "launcher.h"
 
+#include <QClipboard>
+#include <QDebug>
+#include <QDir>
+#include <QGuiApplication>
+#include <QTimer>
+#include <QWindow>
+
+#include <algorithm>
+#include <utility>
+
 #include "focustoken.h"
 #include "launcherbackend.h"
 #include "transport.h"
 
-#include <QGuiApplication>
-#include <QClipboard>
-#include <QPointer>
-#include <QProcess>
-#include <QTimer>
-#include <QWindow>
-
 namespace Luch {
 
-namespace {
-
-QString targetForm(const Target &target, const QString &presentedUrl)
-{
-    if (!presentedUrl.isEmpty())
-        return presentedUrl;
-    return target.kind == Target::HtmlFile && !target.urlForm.isEmpty()
-               ? target.urlForm
-               : target.raw;
-}
-
-QString expandFieldCodes(const QString &token, const Target &target,
-                         const QString &presentedUrl, bool &empty)
-{
-    QString out;
-    out.reserve(token.size());
-    for (int i = 0; i < token.size(); ++i) {
-        const QChar ch = token.at(i);
-        if (ch != QLatin1Char('%') || i + 1 >= token.size()) {
-            out += ch;
-            continue;
-        }
-        const QChar code = token.at(++i);
-        switch (code.unicode()) {
-        case 'u':
-        case 'U':
-            out += targetForm(target, presentedUrl);
-            break;
-        case 'f':
-        case 'F':
-            if (target.kind == Target::HtmlFile)
-                out += target.path;
-            break;
-        case '%':
-            out += QLatin1Char('%');
-            break;
-        case 'd':
-        case 'D':
-        case 'n':
-        case 'N':
-        case 'i':
-        case 'c':
-        case 'k':
-        case 'v':
-        case 'm':
-            break;
-        default:
-            out += QLatin1Char('%');
-            out += code;
-            break;
-        }
-    }
-    empty = out.isEmpty();
-    return out;
-}
-
-} // namespace
-
-Launcher::Launcher(LauncherBackend &backend, QObject *parent)
+Launcher::Launcher(LauncherBackend &backend,
+                   std::unique_ptr<Transport> transport, QObject *parent)
     : QObject(parent)
     , m_backend(backend)
+    , m_transport(std::move(transport))
     , m_activationTimer(new QTimer(this))
 {
     m_activationTimer->setSingleShot(true);
     m_activationTimer->setInterval(200);
     connect(m_activationTimer, &QTimer::timeout, this,
-            [this] { proceedPending(QString()); });
+            &Launcher::abandonActivation);
 }
 
-void Launcher::setTarget(const Target &target)
+Launcher::~Launcher()
+{
+    if (m_awaitingToken && m_activationRequester) {
+        disconnect(m_activationRequester, nullptr, this, nullptr);
+        m_activationRequester->cancel();
+    }
+}
+
+void Launcher::setTarget(const Target &target, quint64 identity)
 {
     m_target = target;
+    m_targetIdentity = identity;
+}
+
+void Launcher::clearTarget()
+{
+    setTarget(Target(), 0);
 }
 
 void Launcher::setPresentedUrl(const QString &url)
@@ -95,135 +56,175 @@ void Launcher::setPresentedUrl(const QString &url)
 void Launcher::setActivationSource(FocusTokenRequester *requester,
                                    QWindow *window)
 {
+    if (m_activationRequester)
+        disconnect(m_activationRequester, nullptr, this, nullptr);
+    if (m_activationWindow)
+        disconnect(m_activationWindow, nullptr, this, nullptr);
+    abandonActivation(); // a token from the old source can no longer arrive
     m_activationRequester = requester;
     m_activationWindow = window;
-    if (!requester)
+    if (!requester || !window)
         return;
     connect(requester, &FocusTokenRequester::tokenReady, this,
-            [this](const QString &token) { proceedPending(token); });
+            &Launcher::proceedPending);
     connect(requester, &FocusTokenRequester::failed, this,
-            [this] { proceedPending(QString()); });
+            [this](quint64 serial) { proceedPending(serial, QString()); });
+    connect(requester, &QObject::destroyed, this, &Launcher::abandonActivation);
+    connect(window, &QObject::destroyed, this, &Launcher::abandonActivation);
 }
 
-void Launcher::setTransport(Transport *transport)
+bool Launcher::isBusy() const
 {
-    m_transport = transport;
+    return m_active || m_settling || !m_waiting.isEmpty();
 }
 
-bool Launcher::launchPending() const
+bool Launcher::hasOutstanding(quint64 identity) const
 {
-    return m_applicationPending || m_pendingActivation || m_openRequests > 0;
-}
-
-bool Launcher::launch(const QString &execLine, const QString &desktopId)
-{
-    if (m_applicationPending)
-        return false;
-    if (m_backend.isApplication(execLine)) {
-        if (launchPending())
-            return false;
-        const QString url = targetForm(m_target, m_presentedUrl);
-        m_applicationPending = true;
-        Q_EMIT applicationLaunchStarted();
-        startLaunch(execLine, {url}, desktopId, {});
+    if (m_active && m_active->targetIdentity == identity)
         return true;
-    }
+    return std::any_of(m_waiting.cbegin(), m_waiting.cend(),
+                       [identity](const auto &request) {
+                           return request->targetIdentity == identity;
+                       });
+}
 
-    const QStringList tokens = QProcess::splitCommand(execLine);
-    if (tokens.isEmpty()) {
-        Q_EMIT launchFailed(QStringLiteral("Empty Exec line"));
+bool Launcher::launch(const QString &execLine, const QString &desktopId,
+                      bool dbusActivatable)
+{
+    if (m_targetIdentity == 0 || hasOutstanding(m_targetIdentity))
+        return false;
+
+    LaunchIntent intent;
+    intent.serial = m_nextSerial++;
+    intent.targetIdentity = m_targetIdentity;
+    intent.target = m_target;
+    intent.presentedUrl = m_presentedUrl;
+    intent.execLine = execLine;
+    intent.desktopId = desktopId;
+    intent.dbusActivatable = dbusActivatable;
+    intent.application = m_backend.isApplication(execLine);
+    intent.activate = m_activationRequester != nullptr;
+    intent.workingDirectory = QDir::currentPath();
+    intent.environment = m_backend.childEnvironment();
+
+    QString error;
+    auto request = buildLaunchRequest(intent, &error);
+    if (!request) {
+        reportFailure(intent.targetIdentity, error);
         return false;
     }
-
-    QString pinnedProfile;
-    for (int i = 0; i < tokens.size(); ++i) {
-        const QString token = tokens.at(i);
-        if ((token == QLatin1String("-P") || token == QLatin1String("--profile"))
-            && i + 1 < tokens.size()) {
-            pinnedProfile = tokens.at(i + 1);
-            break;
-        }
-    }
-
-    QStringList expanded;
-    expanded.reserve(tokens.size());
-    for (const QString &token : tokens) {
-        bool empty = false;
-        const QString arg =
-            expandFieldCodes(token, m_target, m_presentedUrl, empty);
-        if (!empty)
-            expanded.append(arg);
-    }
-
-    if (expanded.isEmpty()) {
-        Q_EMIT launchFailed(QStringLiteral("Exec line has no program"));
-        return false;
-    }
-
-    const QString program = expanded.takeFirst();
-    startLaunch(program, expanded, desktopId, pinnedProfile);
+    m_waiting.enqueue(
+        std::make_shared<const LaunchRequest>(std::move(*request)));
+    startNext();
     return true;
 }
 
-void Launcher::startLaunch(const QString &program, const QStringList &args,
-                           const QString &desktopId, const QString &profile)
+void Launcher::startNext()
 {
+    if (m_active || m_settling || m_waiting.isEmpty())
+        return;
+    m_active = m_waiting.dequeue();
     if (!m_activationRequester || !m_activationWindow) {
-        doLaunch(program, args, QString());
+        dispatchActive(QString(), false);
         return;
     }
-
-    m_pendingProgram = program;
-    m_pendingArgs = args;
-    m_pendingDesktopId = desktopId;
-    m_pendingProfile = profile;
-    m_proceeded = false;
-    m_pendingActivation = true;
+    m_awaitingToken = true;
     m_activationTimer->start();
-    m_activationRequester->requestToken(m_activationWindow);
+    m_activationRequester->requestToken(m_active->serial, m_activationWindow);
 }
 
-void Launcher::proceedPending(const QString &token)
+void Launcher::proceedPending(quint64 serial, const QString &token)
 {
-    if (!m_pendingActivation || m_proceeded)
+    if (!m_awaitingToken || m_active->serial != serial)
         return;
-    m_proceeded = true;
-    m_pendingActivation = false;
+    m_awaitingToken = false;
     m_activationTimer->stop();
+    dispatchActive(token, true);
+}
 
-    if (!m_applicationPending && m_transport && m_transport->openInRunningInstance(
-                           m_pendingDesktopId, m_pendingProfile,
-                           m_pendingProgram, targetForm(m_target, m_presentedUrl),
-                           token)) {
-        Q_EMIT launched();
+// Timeout, or the requester or window went away: launch without a token.
+void Launcher::abandonActivation()
+{
+    if (!m_awaitingToken)
+        return;
+    if (m_activationRequester)
+        m_activationRequester->cancel();
+    proceedPending(m_active->serial, QString());
+}
+
+void Launcher::dispatchActive(const QString &token, bool allowTransports)
+{
+    const auto request = m_active;
+    if (!allowTransports || !m_transport || request->application) {
+        completeDelivery(request->serial, token, false);
         return;
     }
-    doLaunch(m_pendingProgram, m_pendingArgs, token);
+    // m_active stays set until the answer, so anything asked for meanwhile
+    // waits its turn.
+    m_transport->open(*request, token,
+                      [self = QPointer<Launcher>(this),
+                       serial = request->serial, token](bool accepted) {
+                          if (self)
+                              self->completeDelivery(serial, token, accepted);
+                      });
 }
 
-void Launcher::doLaunch(const QString &program, const QStringList &args,
-                        const QString &token)
+void Launcher::completeDelivery(quint64 serial, const QString &token,
+                                bool accepted)
 {
-    ++m_openRequests;
-    m_backend.open({program, args, token, m_activationRequester != nullptr},
-                   [self = QPointer<Launcher>(this)](bool ok, const QString &error) {
+    if (!m_active || m_active->serial != serial)
+        return;
+    if (accepted) {
+        finishLaunch(serial, true, {});
+        return;
+    }
+    const auto request = m_active;
+    m_backend.open(*request, token,
+                   [self = QPointer<Launcher>(this),
+                    serial](bool ok, const QString &error) {
                        if (self)
-                           self->finishLaunch(ok, error);
+                           self->finishLaunch(serial, ok, error);
                    });
 }
 
-void Launcher::finishLaunch(bool ok, const QString &error)
+void Launcher::finishLaunch(quint64 serial, bool ok, const QString &error)
 {
-    --m_openRequests;
-    m_applicationPending = false;
+    if (!m_active || m_active->serial != serial)
+        return;
+    const auto request = std::exchange(m_active, nullptr);
+    m_settling = true;
+    // Queued before reporting: a receiver may delete us.
+    QTimer::singleShot(0, this, &Launcher::settle);
+    const QPointer<Launcher> self(this);
     if (ok)
-        Q_EMIT launched();
+        Q_EMIT launched(request->targetIdentity);
     else
-        Q_EMIT launchFailed(error);
+        reportFailure(request->targetIdentity, error);
+    if (self && (ok || request->application))
+        Q_EMIT focusMayHaveMoved();
+}
+
+void Launcher::settle()
+{
+    m_settling = false;
+    if (m_waiting.isEmpty())
+        Q_EMIT idle();
+    else
+        startNext();
+}
+
+void Launcher::reportFailure(quint64 identity, const QString &message)
+{
+    // Logged too: the target may already be dismissed, with no error line left.
+    qWarning().noquote() << "luch:" << message;
+    Q_EMIT launchFailed(identity, message);
 }
 
 void Launcher::copyToClipboard(const QString &text)
 {
+    // A key press can still reach the hidden picker, which presents no URL.
+    if (text.isEmpty())
+        return;
     QGuiApplication::clipboard()->setText(text);
     Q_EMIT copied();
     m_backend.persistClipboard(text);

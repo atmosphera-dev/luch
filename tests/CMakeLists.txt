@@ -1,6 +1,6 @@
 # Verification plugins — built but never installed. Each exercises one
 # contract: socket-probe proves the offline sandbox; delay-unwrap
-# proves the async contract (picker before slices, late patchSlice).
+# proves the async contract (picker before slices, late payloadUpdated).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 add_library(test-plugin-socket-probe MODULE
     plugins/socket-probe/socketprobeplugin.cpp
@@ -33,17 +33,149 @@ target_include_directories(test-plugin-verdict-detect PRIVATE
     ${CMAKE_SOURCE_DIR}/src/pluginapi)
 target_link_libraries(test-plugin-verdict-detect PRIVATE Qt6::Core)
 
+# Sources that the tests of one concern share.
+set(luch_settings_sources ../src/core/atomicjson.cpp
+    ../src/core/settings.cpp ../src/core/settings.h)
+set(luch_launcher_sources ../src/core/focustoken.h
+    ../src/core/launcher.cpp ../src/core/launcher.h
+    ../src/core/launcherbackend.cpp ../src/core/launchrequest.cpp
+    ../src/core/openrequests.cpp ../src/core/openrequests.h
+    ../src/core/pickersession.cpp ../src/core/pickersession.h
+    ../src/core/queue.cpp ../src/core/queue.h)
+
 add_executable(test-target-queue target-queue.cpp ../src/core/queue.cpp ../src/core/queue.h)
 target_include_directories(test-target-queue PRIVATE ../src/core)
 target_link_libraries(test-target-queue PRIVATE Qt6::Core)
 add_test(NAME target-queue COMMAND test-target-queue)
 
+add_executable(test-settings-persistence settings-persistence.cpp
+    ../src/core/config.cpp ../src/core/config.h ${luch_settings_sources})
+target_include_directories(test-settings-persistence PRIVATE ../src/core)
+target_link_libraries(test-settings-persistence PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME settings-persistence COMMAND test-settings-persistence)
+
+add_executable(test-setting-toggle setting-toggle.cpp
+    ../src/core/settingtoggle.cpp ${luch_settings_sources})
+target_include_directories(test-setting-toggle PRIVATE ../src/core)
+target_link_libraries(test-setting-toggle PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME setting-toggle COMMAND test-setting-toggle)
+
+add_executable(test-lists-dir lists-dir.cpp)
+if(NOT APPLE)
+    target_compile_definitions(test-lists-dir PRIVATE
+        LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
+endif()
+target_link_libraries(test-lists-dir PRIVATE luch-urlclean-engine)
+add_test(NAME lists-dir COMMAND test-lists-dir)
+
+add_executable(test-effective-tld effective-tld.cpp)
+target_link_libraries(test-effective-tld PRIVATE luch-urlclean-engine Qt6::Test)
+add_test(NAME effective-tld COMMAND test-effective-tld)
+
+# Loads the components from ui/ as plain files, so no module build is needed.
+add_executable(test-qml qml-runner.cpp ../src/core/urltools.cpp ../src/core/urltools.h)
+target_include_directories(test-qml PRIVATE ../src/core)
+target_compile_definitions(test-qml PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+target_link_libraries(test-qml PRIVATE
+    Qt6::Quick Qt6::QuickTest luch-urlclean-engine)
+function(luch_add_qml_test name file)
+    add_test(NAME ${name} COMMAND test-qml
+        -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/${file}")
+    set_tests_properties(${name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LUCH_LISTS_DIR=${CMAKE_SOURCE_DIR}/assets/lists")
+endfunction()
+luch_add_qml_test(picker-geometry tst_PickerGeometry.qml)
+luch_add_qml_test(visual-finish tst_VisualFinish.qml)
+luch_add_qml_test(icon-resolver tst_IconResolver.qml)
+luch_add_qml_test(settings-switches tst_SettingsWindow.qml)
+luch_add_qml_test(host-split tst_HostSplit.qml)
+luch_add_qml_test(url-display tst_UrlDisplay.qml)
+luch_add_qml_test(launch-errors tst_LaunchErrors.qml)
+
+# Starts the real binary: only that proves the window is packaged.
+add_executable(test-settings-window settings-window.cpp)
+target_compile_definitions(test-settings-window PRIVATE
+    LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+target_link_libraries(test-settings-window PRIVATE Qt6::Core Qt6::Test)
+add_dependencies(test-settings-window luch)
+add_test(NAME settings-window COMMAND test-settings-window)
+
+add_executable(test-launch-request launch-request.cpp ../src/core/launchrequest.cpp)
+target_include_directories(test-launch-request PRIVATE ../src/core)
+target_link_libraries(test-launch-request PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME launch-request COMMAND test-launch-request)
+
+add_executable(test-launcher-requests launcher-requests.cpp recording-backend.h
+    ${luch_launcher_sources})
+target_include_directories(test-launcher-requests PRIVATE ../src/core)
+target_link_libraries(test-launcher-requests PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME launcher-requests COMMAND test-launcher-requests)
+
+# The platform's own parts behind the shared interfaces.
+add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
+add_executable(test-picker-window picker-window.cpp
+    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
 add_executable(test-target-forwarding target-forwarding.cpp
-    ../src/core/singleinstance.cpp ../src/core/singleinstance.h
-    ../src/core/target.cpp ../src/core/target.h)
-target_include_directories(test-target-forwarding PRIVATE ../src/core)
-target_link_libraries(test-target-forwarding PRIVATE Qt6::Network)
-add_test(NAME target-forwarding COMMAND test-target-forwarding)
+    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
+add_executable(test-plugin-restrictions plugin-restrictions.cpp
+    ../src/core/augmentationpipeline.cpp ../src/core/augmentationpipeline.h
+    ../src/core/worker/inetworker.cpp ../src/core/worker/inetworker.h
+    ../src/core/worker/offlineworker.cpp ../src/core/worker/offlineworker.h
+    ../src/core/worker/workerrunner.h)
+target_link_libraries(test-launcher-commands PRIVATE Qt6::Gui Qt6::Test)
+target_link_libraries(test-picker-window PRIVATE Qt6::Quick Qt6::Test)
+target_link_libraries(test-target-forwarding PRIVATE Qt6::Network Qt6::Test)
+target_link_libraries(test-plugin-restrictions PRIVATE Qt6::Core Qt6::Test)
+if(APPLE)
+    target_sources(test-launcher-commands PRIVATE
+        ../src/mac/launcher_mac.mm ../src/mac/openrequests_mac.mm)
+    target_sources(test-picker-window PRIVATE ../src/mac/pickerwindow_mac.mm)
+    target_sources(test-target-forwarding PRIVATE ../src/mac/singleinstance_mac.cpp)
+    target_sources(test-plugin-restrictions PRIVATE ../src/mac/networksandbox_mac.cpp)
+    foreach(target test-launcher-commands test-picker-window)
+        set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 20)
+        target_link_libraries(${target} PRIVATE "${APPKIT_FRAMEWORK}")
+    endforeach()
+else()
+    target_sources(test-launcher-commands PRIVATE ../src/linux/launcher_linux.cpp)
+    target_sources(test-picker-window PRIVATE ../src/linux/pickerwindow_linux.cpp)
+    target_sources(test-target-forwarding PRIVATE ../src/linux/singleinstance_dbus.cpp)
+    target_sources(test-plugin-restrictions PRIVATE ../src/linux/networksandbox_linux.cpp)
+    foreach(target test-launcher-commands test-picker-window)
+        target_link_libraries(${target} PRIVATE LayerShellQt::Interface)
+    endforeach()
+    target_link_libraries(test-target-forwarding PRIVATE Qt6::DBus)
+    target_compile_definitions(test-target-forwarding PRIVATE LUCH_TEST_DBUS)
+    target_link_libraries(test-plugin-restrictions PRIVATE PkgConfig::SECCOMP)
+endif()
+foreach(target test-launcher-commands test-picker-window
+               test-target-forwarding test-plugin-restrictions)
+    target_include_directories(${target} PRIVATE ../src ../src/core)
+endforeach()
+target_compile_definitions(test-plugin-restrictions PRIVATE
+    VERDICT_LIBRARY="$<TARGET_FILE:test-plugin-verdict-detect>"
+    VERDICT_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/plugins/verdict-detect/verdictdetectplugin.json"
+    DELAY_LIBRARY="$<TARGET_FILE:test-plugin-delay-unwrap>"
+    DELAY_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/plugins/delay-unwrap/delayunwrapplugin.json")
+add_dependencies(test-plugin-restrictions
+    test-plugin-verdict-detect test-plugin-delay-unwrap)
+add_test(NAME launcher-commands COMMAND test-launcher-commands)
+add_test(NAME picker-window COMMAND test-picker-window)
+add_test(NAME plugin-restrictions COMMAND test-plugin-restrictions)
+# One pair of processes per route: without a bus, or on a private session bus.
+add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
+set_tests_properties(target-forwarding-socket PROPERTIES
+    ENVIRONMENT "LUCH_TEST_ROUTE=socket")
+
+set_tests_properties(setting-toggle PROPERTIES
+    ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+set_tests_properties(launch-request launcher-requests launcher-commands picker-window
+    PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
+set_tests_properties(plugin-restrictions PROPERTIES TIMEOUT 60)
+
+add_test(NAME make-icns
+    COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/make-icns.sh" "${CMAKE_SOURCE_DIR}")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     qt_add_executable(test-background-effect
@@ -55,57 +187,96 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         ../src/core ../src/linux ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(test-background-effect PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::WaylandClient)
     add_test(NAME background-effect COMMAND test-background-effect)
+
+    find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+    add_test(NAME target-forwarding-dbus
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test-target-forwarding>)
+
+    add_executable(test-browser-precedence browser-precedence.cpp
+        ../src/core/atomicjson.cpp
+        ../src/core/browserregistry.cpp ../src/core/browserregistry.h
+        ../src/core/config.cpp ../src/core/config.h
+        ../src/linux/browserregistry_linux.cpp)
+    target_include_directories(test-browser-precedence PRIVATE ../src/core)
+    target_link_libraries(test-browser-precedence PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME browser-precedence COMMAND test-browser-precedence)
+
+    # The Qt generator writes into the directory, not the target, so the
+    # activation protocol is generated once and shared by its consumers.
+    add_library(test-activation-protocol STATIC)
+    qt6_generate_wayland_protocol_client_sources(test-activation-protocol
+        FILES ${WAYLAND_PROTOCOLS_PATH}/staging/xdg-activation/xdg-activation-v1.xml)
+    target_include_directories(test-activation-protocol PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(test-activation-protocol PUBLIC Qt6::WaylandClient)
+
+    # The requester against a private compositor end, so only this test needs the
+    # server library and header.
+    pkg_check_modules(WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+    set(activation_server_header
+        "${CMAKE_CURRENT_BINARY_DIR}/xdg-activation-v1-server-protocol.h")
+    add_custom_command(OUTPUT "${activation_server_header}"
+        COMMAND Wayland::Scanner server-header
+                "${WAYLAND_PROTOCOLS_PATH}/staging/xdg-activation/xdg-activation-v1.xml"
+                "${activation_server_header}"
+        DEPENDS "${WAYLAND_PROTOCOLS_PATH}/staging/xdg-activation/xdg-activation-v1.xml"
+        VERBATIM)
+    add_executable(test-xdg-activation xdg-activation.cpp
+        ../src/linux/xdgactivation.cpp ../src/linux/xdgactivation.h ../src/core/focustoken.h "${activation_server_header}")
+    target_include_directories(test-xdg-activation PRIVATE ../src/core ../src/linux)
+    target_link_libraries(test-xdg-activation PRIVATE
+        test-activation-protocol Qt6::GuiPrivate Qt6::Test PkgConfig::WAYLAND_SERVER)
+    add_test(NAME xdg-activation COMMAND test-xdg-activation)
+    set_tests_properties(xdg-activation PROPERTIES
+        ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
+
+    add_executable(test-launch-routing launch-routing.cpp
+        ../src/core/launchrequest.cpp ../src/linux/launchroute.cpp)
+    target_include_directories(test-launch-routing PRIVATE ../src/core ../src/linux)
+    target_link_libraries(test-launch-routing PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME launch-routing COMMAND test-launch-routing)
+
+    # Fake browsers on a private session bus and in scratch profile directories.
+    find_package(Threads REQUIRED)
+    add_executable(test-transport-protocols transport-protocols.cpp recording-backend.h
+        ${luch_launcher_sources}
+        ../src/linux/chromiumsocket.cpp ../src/linux/chromiumsocket.h
+        ../src/linux/chromiumtransport.cpp ../src/linux/chromiumtransport.h
+        ../src/linux/dbustransport.cpp ../src/linux/dbustransport.h
+        ../src/linux/launchroute.cpp
+        ../src/linux/transport_linux.cpp ../src/linux/transport_linux.h
+        ../src/linux/xdgactivation.cpp ../src/linux/xdgactivation.h)
+    target_include_directories(test-transport-protocols PRIVATE ../src/core ../src/linux)
+    target_link_libraries(test-transport-protocols PRIVATE
+        test-activation-protocol Qt6::DBus Qt6::GuiPrivate Qt6::Test Threads::Threads)
+    add_test(NAME transport-protocols COMMAND ${DBUS_RUN_SESSION} --
+        $<TARGET_FILE:test-transport-protocols>)
+    set_tests_properties(transport-protocols PROPERTIES
+        ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+    add_executable(test-no-session-bus no-session-bus.cpp
+        ../src/linux/dbustransport.cpp ../src/linux/dbustransport.h
+        ../src/core/launchrequest.cpp)
+    target_include_directories(test-no-session-bus PRIVATE ../src/core ../src/linux)
+    target_link_libraries(test-no-session-bus PRIVATE Qt6::DBus Qt6::Test)
+    add_test(NAME no-session-bus COMMAND test-no-session-bus)
+    set_tests_properties(no-session-bus PROPERTIES
+        ENVIRONMENT DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/luch-test-bus)
+    set_tests_properties(launch-routing transport-protocols no-session-bus
+        PROPERTIES TIMEOUT 60)
 endif()
-
-add_executable(test-settings-persistence
-    settings-persistence.cpp ../src/core/settings.cpp ../src/core/settings.h)
-target_include_directories(test-settings-persistence PRIVATE ../src/core)
-target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
-add_test(NAME settings-persistence COMMAND test-settings-persistence)
-
-add_executable(test-settings-controls
-    settings-controls.cpp ../src/core/settings.cpp ../src/core/settings.h
-    ../src/core/settingsaction.cpp ../src/core/settingsaction.h)
-target_include_directories(test-settings-controls PRIVATE ../src/core)
-target_link_libraries(test-settings-controls PRIVATE Qt6::Quick)
-add_test(NAME settings-controls COMMAND test-settings-controls "${CMAKE_SOURCE_DIR}/ui")
-set_tests_properties(settings-controls PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
-add_executable(test-lists-dir lists-dir.cpp)
-if(NOT APPLE)
-    target_compile_definitions(test-lists-dir PRIVATE
-        LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
-endif()
-target_link_libraries(test-lists-dir PRIVATE luch-urlclean-engine)
-add_test(NAME lists-dir COMMAND test-lists-dir)
-
-add_executable(test-launcher launcher.cpp
-    ../src/core/launcher.cpp ../src/core/launcher.h ../src/core/focustoken.h)
-target_include_directories(test-launcher PRIVATE ../src/core)
-target_link_libraries(test-launcher PRIVATE Qt6::Gui)
-add_test(NAME launcher COMMAND test-launcher)
-
-add_test(NAME make-icns
-    COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/make-icns.sh" "${CMAKE_SOURCE_DIR}")
 
 if(APPLE)
-    find_program(QML_TEST_RUNNER qmltestrunner
-        HINTS "${Qt6_DIR}/../../../bin" NO_DEFAULT_PATH REQUIRED)
-    add_test(NAME qml
-        COMMAND "${QML_TEST_RUNNER}" -input "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-                -import "${CMAKE_SOURCE_DIR}/ui")
-    set_tests_properties(qml PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
     add_test(NAME mac-bundle-inspect
         COMMAND "${CMAKE_COMMAND}" "-DLUCH=$<TARGET_FILE:luch>"
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/inspect-home"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-inspect.cmake")
 
     add_executable(test-mac-browsers mac-browsers.cpp
-        ../src/core/backdrop.h
+        ../src/core/atomicjson.cpp ../src/core/backdrop.h
         ../src/core/browserregistry.cpp ../src/core/browserregistry.h
         ../src/core/config.cpp ../src/core/config.h
         ../src/core/focustoken.h
+        ../src/core/launcherbackend.cpp ../src/core/launchrequest.cpp
         ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
         ../src/mac/pickerwindow_mac.mm
         ../src/mac/browserregistry_mac.mm

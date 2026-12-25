@@ -13,6 +13,7 @@ struct BrowserEntry {
     QString icon;
     QString source;
     bool hidden = false;
+    bool dbusActivatable = false; // only from the platform's own entry
 };
 
 class Config : public QObject
@@ -28,7 +29,6 @@ public:
 
 private:
     void load();
-    void writeDefaults() const;
 
     QVector<BrowserEntry> m_browsers;
     bool m_focusFollowOnOpen = true;

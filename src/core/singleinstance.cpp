@@ -11,6 +11,15 @@ namespace Luch {
 
 namespace {
 const QString kSocketName = QStringLiteral("luch.sock");
+
+// The socket carries one target per line. A link can hold line breaks of its
+// own, which QUrl reads as these codes.
+QByteArray socketLine(QString argument)
+{
+    argument.replace(QLatin1Char('\n'), QLatin1String("%0A"));
+    argument.replace(QLatin1Char('\r'), QLatin1String("%0D"));
+    return argument.toUtf8() + '\n';
+}
 } // namespace
 
 SingleInstance::SingleInstance(QObject *parent)
@@ -47,7 +56,7 @@ bool SingleInstance::tryClaim(const Target &target)
     QLocalSocket socket;
     socket.connectToServer(path);
     if (socket.waitForConnected(1000)) {
-        socket.write(argument.toUtf8() + '\n');
+        socket.write(socketLine(argument));
         socket.flush();
         socket.waitForBytesWritten(1000);
         socket.disconnectFromServer();

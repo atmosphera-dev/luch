@@ -38,9 +38,4 @@ std::unique_ptr<Transport> createTransport()
     return nullptr;
 }
 
-InstanceClaim tryClaimSingleInstance(SingleInstance *, const QString &)
-{
-    return InstanceClaim::Unavailable;
-}
-
 } // namespace Luch::Platform

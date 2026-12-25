@@ -20,4 +20,9 @@ QString UrlTools::eTLDPlusOne(const QString &host) const
     return m_tld.eTLDPlusOne(host);
 }
 
+QString UrlTools::normalizeDomain(const QString &host) const
+{
+    return Luch::normalizeDomain(host);
+}
+
 } // namespace Luch

@@ -44,10 +44,9 @@ Window {
     readonly property color textFaint: "#b4b4b3"
 
     property int selectedIndex: 0
-    readonly property string currentTarget: queue.currentIdentity
-    property string launchingTarget: ""
+    readonly property string targetIdentity: queue.currentIdentity
     property var launchErrors: ({})
-    readonly property string launchError: launchErrors[currentTarget] ?? ""
+    readonly property string launchError: launchErrors[targetIdentity] ?? ""
     property var variants: []
     property var historyByTarget: ({})
     property int selectedVariant: 0
@@ -70,7 +69,7 @@ Window {
         if (index < 0 || index >= variants.length)
             return
         selectedVariant = index
-        historyByTarget[currentTarget] = { count: variants.length, index: index }
+        historyByTarget[targetIdentity] = { count: variants.length, index: index }
     }
 
     function refreshFromPayload() {
@@ -91,7 +90,7 @@ Window {
                 list.push({ url: url, label: plugin?.title ?? entry.plugin })
             }
         }
-        const previous = historyByTarget[queue.currentIdentity]
+        const previous = historyByTarget[targetIdentity]
         variants = list
         if (list.length > 0)
             selectVariant(!previous || list.length > previous.count
@@ -116,31 +115,22 @@ Window {
         }
     }
 
-    // An empty message clears the target's error.
-    function setLaunchError(identity: string, message: string) {
-        const errors = Object.assign({}, launchErrors)
+    function setLaunchError(identity, message: string) {
+        const next = Object.assign({}, launchErrors)
         if (message === "")
-            delete errors[identity]
+            delete next[String(identity)]
         else
-            errors[identity] = message
-        launchErrors = errors
+            next[String(identity)] = message
+        launchErrors = next
     }
 
     function launchAt(index: int) {
         const exec = browserRegistry.execAt(index)
         if (exec === "") return
-        const identity = currentTarget
-        const pendingTarget = launchingTarget
-        const previousError = launchError
-        launchingTarget = identity
-        setLaunchError(identity, "")
+        setLaunchError(targetIdentity, "")
         launcher.setPresentedUrl(presentedUrl)
-        if (launcher.launch(exec, browserRegistry.idAt(index)))
-            return
-        // Refused, for example while another target is still opening.
-        launchingTarget = pendingTarget
-        if (launchError === "")
-            setLaunchError(identity, previousError)
+        launcher.launch(exec, browserRegistry.idAt(index),
+                        browserRegistry.dbusActivatableAt(index))
     }
 
     Component.onCompleted: {
@@ -157,18 +147,13 @@ Window {
         function onPayloadChanged() { root.refreshFromPayload() }
         function onTargetRemoved(identity) {
             delete root.historyByTarget[String(identity)]
-            root.setLaunchError(String(identity), "")
-            if (root.launchingTarget === String(identity))
-                root.launchingTarget = ""
+            root.setLaunchError(identity, "")
         }
     }
 
     Connections {
         target: launcher
-        function onLaunchFailed(message: string) {
-            if (root.launchingTarget !== "")
-                root.setLaunchError(root.launchingTarget, message)
-        }
+        function onLaunchFailed(identity, message) { root.setLaunchError(identity, message) }
     }
 
     PickerSurface {
@@ -341,7 +326,8 @@ Window {
                 visible: text !== ""
                 width: parent.width
                 topPadding: pickerMetrics.px(8)
-                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource) : "")
+                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource)
+                                                               : root.drawerSettings.errorString)
                 color: "#ff9292"
                 font.family: "Inter"
                 font.pixelSize: pickerMetrics.px(12)

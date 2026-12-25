@@ -1,25 +1,18 @@
 #include "settings.h"
 
+#include "atomicjson.h"
+
 #include <QDebug>
 #include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QSaveFile>
+#include <QLockFile>
 #include <QStandardPaths>
-
-#include <optional>
 
 namespace Luch {
 
 namespace {
 
-const QString kUi = QStringLiteral("ui");
-const QString kShowDissection = QStringLiteral("showDissection");
-const QString kLogPayload = QStringLiteral("logPayload");
-const QString kMaxHops = QStringLiteral("maxHops");
-const QString kPlugins = QStringLiteral("plugins");
 constexpr int kDefaultMaxHops = 10;
+constexpr int kLockWaitMs = 2000;
 
 QString configDir()
 {
@@ -28,42 +21,43 @@ QString configDir()
         + QStringLiteral("/luch");
 }
 
-QJsonObject withUiValue(QJsonObject document, const QString &key, const QJsonValue &value)
+QJsonObject defaultSettings()
 {
-    QJsonObject ui = document.value(kUi).toObject();
-    ui.insert(key, value);
-    document.insert(kUi, ui);
-    return document;
+    return {
+        {QStringLiteral("ui"),
+         QJsonObject{{QStringLiteral("showDissection"), false}}},
+        {QStringLiteral("maxHops"), kDefaultMaxHops},
+        {QStringLiteral("logPayload"), false},
+        {QStringLiteral("plugins"), QJsonObject{}},
+    };
 }
 
-QJsonObject withValue(QJsonObject document, const QString &key, const QJsonValue &value)
+// Editing inside a section of the wrong type would throw its content away.
+JsonRead readSettings(const QString &path)
 {
-    document.insert(key, value);
-    return document;
-}
-
-QJsonObject withDefaults(QJsonObject document)
-{
-    if (!document.value(kUi).toObject().contains(kShowDissection))
-        document = withUiValue(document, kShowDissection, false);
-    if (!document.contains(kMaxHops))
-        document.insert(kMaxHops, kDefaultMaxHops);
-    if (!document.contains(kLogPayload))
-        document.insert(kLogPayload, false);
-    if (!document.contains(kPlugins))
-        document.insert(kPlugins, QJsonObject());
-    return document;
+    const JsonRead stored = readJsonObject(path);
+    if (stored.state != JsonRead::Valid)
+        return stored;
+    for (const QString &key :
+         {QStringLiteral("ui"), QStringLiteral("plugins")}) {
+        if (stored.document.contains(key)
+            && !stored.document.value(key).isObject())
+            return {JsonRead::Failed, {},
+                    QStringLiteral("%1: \"%2\" is not a JSON object")
+                        .arg(path, key)};
+    }
+    return stored;
 }
 
 // Legacy convention (superseded): ~/.config/luch/plugins/<id>.json.
-// Read once if present; entries missing from the plugins map are
-// adopted wholesale ({"enabled": …, "inet": …} + plugin-specific keys).
-QJsonObject withLegacyPluginConfigs(QJsonObject document)
+// Entries missing from the plugins map are adopted wholesale
+// ({"enabled": ..., "inet": ...} + plugin-specific keys).
+void adoptLegacyPlugins(QJsonObject &document)
 {
+    QJsonObject plugins =
+        document.value(QStringLiteral("plugins")).toObject();
+    const qsizetype known = plugins.size();
     const QDir dir(configDir() + QStringLiteral("/plugins"));
-    if (!dir.exists())
-        return document;
-    QJsonObject plugins = document.value(kPlugins).toObject();
     const QStringList sidecars =
         dir.entryList({QStringLiteral("*.json")}, QDir::Files,
                       QDir::Name);
@@ -72,60 +66,50 @@ QJsonObject withLegacyPluginConfigs(QJsonObject document)
             QStringView(QStringLiteral(".json")).size());
         if (plugins.contains(id))
             continue;
-        QFile file(dir.absoluteFilePath(fileName));
-        if (!file.open(QIODevice::ReadOnly))
-            continue;
-        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-        if (doc.isObject())
-            plugins.insert(id, doc.object());
+        const JsonRead legacy =
+            readJsonObject(dir.absoluteFilePath(fileName));
+        if (legacy.state == JsonRead::Valid)
+            plugins.insert(id, legacy.document);
     }
-    document.insert(kPlugins, plugins);
-    return document;
+    if (plugins.size() != known)
+        document.insert(QStringLiteral("plugins"), plugins);
 }
 
-// Everything Luch reads from a settings document, filled in where missing.
-QJsonObject completed(const QJsonObject &document)
+// Runs one change against the file as it is now. The lock keeps another
+// Luch process from storing a change between the read and the write.
+bool storeDelta(const QString &path,
+                const std::function<void(QJsonObject &)> &delta,
+                QJsonObject &committed, QString &error)
 {
-    return withLegacyPluginConfigs(withDefaults(document));
-}
+    if (!QDir().mkpath(configDir())) {
+        error = QStringLiteral("cannot create directory %1").arg(configDir());
+        return false;
+    }
+    QLockFile lock(path + QStringLiteral(".lock"));
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock(kLockWaitMs)) {
+        error = lock.error() == QLockFile::LockFailedError
+            ? QStringLiteral("%1 is in use by another process").arg(path)
+            : QStringLiteral("cannot create %1").arg(lock.fileName());
+        return false;
+    }
 
-struct StoredSettings {
-    std::optional<QJsonObject> document; // unset when there is no usable file
-    QString error; // set when the file exists but cannot be used
-};
-
-StoredSettings readStoredSettings(const QString &path)
-{
-    QFile file(path);
-    if (!file.exists())
-        return {};
-    if (!file.open(QIODevice::ReadOnly))
-        return {{}, file.errorString()};
-    const QByteArray bytes = file.readAll();
-    if (file.error() != QFileDevice::NoError)
-        return {{}, file.errorString()};
-    QJsonParseError parseError;
-    const QJsonDocument stored = QJsonDocument::fromJson(bytes, &parseError);
-    if (parseError.error != QJsonParseError::NoError)
-        return {{}, parseError.errorString()};
-    if (!stored.isObject())
-        return {{}, QStringLiteral("not a JSON object")};
-    return {stored.object(), {}};
-}
-
-// Replaces the file as a whole. Returns an error, or nothing on success.
-QString writeSettings(const QString &path, const QJsonObject &document)
-{
-    const QString dir = QFileInfo(path).absolutePath();
-    if (!QDir().mkpath(dir))
-        return QStringLiteral("cannot create %1").arg(dir);
-    QSaveFile file(path);
-    file.setDirectWriteFallback(false);
-    const QByteArray bytes = QJsonDocument(document).toJson(QJsonDocument::Indented);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()
-        || !file.commit())
-        return file.errorString();
-    return {};
+    const JsonRead stored = readSettings(path);
+    if (stored.state == JsonRead::Failed) {
+        error = stored.error;
+        return false;
+    }
+    QJsonObject document = stored.document;
+    if (stored.state == JsonRead::Missing) {
+        document = defaultSettings();
+        adoptLegacyPlugins(document);
+    }
+    delta(document);
+    if ((stored.state == JsonRead::Missing || document != stored.document)
+        && !writeJsonAtomically(path, document, error))
+        return false;
+    committed = document;
+    return true;
 }
 
 } // namespace
@@ -141,103 +125,112 @@ QString Settings::settingsPath()
     return configDir() + QStringLiteral("/settings.json");
 }
 
-bool Settings::showDissection() const
-{
-    return m_document.value(kUi).toObject().value(kShowDissection).toBool();
-}
-
-bool Settings::logPayload() const
-{
-    return m_document.value(kLogPayload).toBool();
-}
-
-int Settings::maxHops() const
-{
-    return qMax(1, m_document.value(kMaxHops).toInt(kDefaultMaxHops));
-}
-
-QVariantMap Settings::pluginConfigs() const
-{
-    return m_document.value(kPlugins).toObject().toVariantMap();
-}
-
 void Settings::load()
 {
-    const StoredSettings stored = readStoredSettings(settingsPath());
-    if (!stored.error.isEmpty()) {
-        qWarning().noquote() << "luch: using default settings, cannot read"
-                             << settingsPath() + QLatin1Char(':') << stored.error;
+    const JsonRead stored = readSettings(settingsPath());
+    if (stored.state == JsonRead::Failed) {
+        setError(tr("Cannot read settings: %1").arg(stored.error));
+        return;
     }
-    m_document = completed(stored.document.value_or(QJsonObject()));
+    installDocument(stored.document);
 }
 
+void Settings::reload()
+{
+    const JsonRead stored = readSettings(settingsPath());
+    if (stored.state == JsonRead::Failed) {
+        setError(tr("Cannot read settings: %1").arg(stored.error));
+        return;
+    }
+    setError({});
+    publish(stored.document);
+}
+
+void Settings::installDocument(const QJsonObject &document)
+{
+    // A migration that is not stored yet still applies to this process.
+    QJsonObject effective = document;
+    adoptLegacyPlugins(effective);
+
+    m_ui.showDissection = effective.value(QStringLiteral("ui")).toObject()
+                              .value(QStringLiteral("showDissection"))
+                              .toBool();
+    m_logPayload = effective.value(QStringLiteral("logPayload")).toBool();
+    m_maxHops = qMax(1, effective.value(QStringLiteral("maxHops"))
+                            .toInt(kDefaultMaxHops));
+    m_plugins =
+        effective.value(QStringLiteral("plugins")).toObject().toVariantMap();
+}
+
+// The committed file can carry changes other processes made, so any
+// property may differ, not only the one this change was about.
+void Settings::publish(const QJsonObject &document)
+{
+    const bool hadDissection = m_ui.showDissection;
+    const bool hadLogPayload = m_logPayload;
+    const int hadMaxHops = m_maxHops;
+    installDocument(document);
+    const bool dissectionChanged = m_ui.showDissection != hadDissection;
+    const bool logChanged = m_logPayload != hadLogPayload;
+    const bool hopsChanged = m_maxHops != hadMaxHops;
+    if (dissectionChanged)
+        Q_EMIT showDissectionChanged();
+    if (logChanged)
+        Q_EMIT logPayloadChanged();
+    if (hopsChanged)
+        Q_EMIT maxHopsChanged();
+}
+
+void Settings::setError(const QString &error)
+{
+    if (!error.isEmpty())
+        qWarning().noquote() << "luch:" << error;
+    if (m_error == error)
+        return;
+    m_error = error;
+    Q_EMIT errorStringChanged();
+}
+
+bool Settings::commit(const Delta &delta)
+{
+    QJsonObject committed;
+    QString error;
+    if (!storeDelta(settingsPath(), delta, committed, error)) {
+        setError(tr("Settings not saved: %1").arg(error));
+        return false;
+    }
+    setError({});
+    publish(committed);
+    return true;
+}
+
+// The setters do not compare with the value in memory: it may be stale.
 void Settings::setShowDissection(bool on)
 {
-    if (showDissection() == on)
-        return;
-    store([on](const QJsonObject &document) {
-        return withUiValue(document, kShowDissection, on);
+    commit([on](QJsonObject &document) {
+        QJsonObject ui = document.value(QStringLiteral("ui")).toObject();
+        ui.insert(QStringLiteral("showDissection"), on);
+        document.insert(QStringLiteral("ui"), ui);
     });
 }
 
 void Settings::setLogPayload(bool on)
 {
-    if (logPayload() == on)
-        return;
-    store([on](const QJsonObject &document) {
-        return withValue(document, kLogPayload, on);
+    commit([on](QJsonObject &document) {
+        document.insert(QStringLiteral("logPayload"), on);
     });
 }
 
 void Settings::setMaxHops(int hops)
 {
-    const int capped = qMax(1, hops);
-    if (maxHops() == capped)
-        return;
-    store([capped](const QJsonObject &document) {
-        return withValue(document, kMaxHops, capped);
+    commit([hops](QJsonObject &document) {
+        document.insert(QStringLiteral("maxHops"), qMax(1, hops));
     });
 }
 
 bool Settings::save()
 {
-    return store([](const QJsonObject &document) { return document; });
-}
-
-bool Settings::store(const std::function<QJsonObject(QJsonObject)> &change)
-{
-    const QString path = settingsPath();
-    // Change what is stored now: another Luch process may have saved since
-    // this one read the file, or a manual edit may have left it unusable.
-    const StoredSettings stored = readStoredSettings(path);
-    QString error = stored.error;
-    QJsonObject next;
-    if (error.isEmpty()) {
-        next = change(stored.document ? completed(*stored.document) : m_document);
-        error = writeSettings(path, next);
-    }
-    if (!error.isEmpty()) {
-        qWarning().noquote() << "luch: settings not saved to"
-                             << path + QLatin1Char(':') << error;
-        return false;
-    }
-    adopt(next);
-    return true;
-}
-
-// Takes over a saved document and reports every value that differs.
-void Settings::adopt(const QJsonObject &document)
-{
-    const bool details = showDissection();
-    const bool log = logPayload();
-    const int hops = maxHops();
-    m_document = document;
-    if (showDissection() != details)
-        Q_EMIT showDissectionChanged();
-    if (logPayload() != log)
-        Q_EMIT logPayloadChanged();
-    if (maxHops() != hops)
-        Q_EMIT maxHopsChanged();
+    return commit(adoptLegacyPlugins);
 }
 
 } // namespace Luch

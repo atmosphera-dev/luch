@@ -101,74 +101,37 @@ bool checkIconPath(const QString &uiDir)
     return true;
 }
 
+// One empty answer for each request, later, unless it was cancelled.
 bool checkFocusToken()
 {
-    auto requester = Luch::Platform::createFocusTokenRequester();
-    bool answered = false;
+    const auto requester = Luch::Platform::createFocusTokenRequester();
+    QList<quint64> answered;
     QObject::connect(requester.get(), &Luch::FocusTokenRequester::tokenReady,
-                     [&answered](const QString &token) { answered = token.isEmpty(); });
-    requester->requestToken(nullptr);
-    if (answered)
+                     [&answered](quint64 serial, const QString &token) {
+                         answered.append(token.isEmpty() ? serial : 0);
+                     });
+    requester->requestToken(1, nullptr);
+    if (!answered.isEmpty())
         return false;
     QCoreApplication::processEvents(QEventLoop::AllEvents);
-    return answered;
-}
-
-bool checkDeactivation()
-{
-    QQuickWindow window;
-    Luch::PickerWindow picker(&window);
-    if (window.type() != Qt::Window || !window.flags().testFlag(Qt::FramelessWindowHint)
-        || !window.flags().testFlag(Qt::NoDropShadowWindowHint))
-        return false;
-    bool keepOpen = true;
-    picker.setKeepOpenOnDeactivate([&keepOpen] { return keepOpen; });
-    Luch::Platform::showPickerWindow(&window);
-
-    QEvent activate(QEvent::WindowActivate);
-    QEvent deactivate(QEvent::WindowDeactivate);
-    QCoreApplication::sendEvent(&window, &activate);
-    QCoreApplication::sendEvent(&window, &deactivate);
-    if (!window.isVisible())
-        return false;
-    keepOpen = false;
-    QCoreApplication::sendEvent(&window, &deactivate);
-    return !window.isVisible();
-}
-
-// The browser can take focus before or after the open request completes.
-bool checkFocusAfterLaunch(bool browserFocusedFirst)
-{
-    QQuickWindow window;
-    Luch::PickerWindow picker(&window);
-    bool launching = false;
-    picker.setKeepOpenOnDeactivate([&launching] { return launching; });
-    Luch::Platform::showPickerWindow(&window);
-    const auto send = [&window](QEvent::Type type) {
-        QEvent event(type);
-        QCoreApplication::sendEvent(&window, &event);
-    };
-    send(QEvent::WindowActivate);
-
-    launching = true;
-    if (browserFocusedFirst)
-        send(QEvent::WindowDeactivate);
-    launching = false;
-    picker.restore();
-    if (!browserFocusedFirst)
-        send(QEvent::WindowDeactivate);
-    if (!window.isVisible()) {
-        qCritical() << "A launch closed the picker, browser focused first:" << browserFocusedFirst;
-        return false;
-    }
-
-    send(QEvent::WindowActivate);
-    send(QEvent::WindowDeactivate); // a click outside
-    if (window.isVisible()) {
-        qCritical() << "The restored picker ignores a click outside";
+    requester->requestToken(2, nullptr);
+    requester->cancel();
+    requester->requestToken(3, nullptr);
+    requester->requestToken(4, nullptr);
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    if (answered != QList<quint64>{1, 4}) {
+        qCritical() << "Unexpected focus token answers" << answered;
         return false;
     }
     return true;
+}
+
+bool checkPickerWindow()
+{
+    QQuickWindow window;
+    const Luch::PickerWindow picker(&window);
+    return window.type() == Qt::Window && window.flags().testFlag(Qt::FramelessWindowHint)
+        && window.flags().testFlag(Qt::NoDropShadowWindowHint);
 }
 
 } // namespace
@@ -181,6 +144,5 @@ int main(int argc, char *argv[])
         return 1;
     QGuiApplication app(argc, argv);
     return checkDiscovery(configHome) && checkIconPath(QString::fromLocal8Bit(argv[1]))
-        && checkFocusToken() && checkDeactivation()
-        && checkFocusAfterLaunch(true) && checkFocusAfterLaunch(false) ? 0 : 1;
+        && checkFocusToken() && checkPickerWindow() ? 0 : 1;
 }

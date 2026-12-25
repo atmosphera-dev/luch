@@ -8,22 +8,18 @@
 
 namespace Luch {
 
-// Unified settings, owned by the minimal settings daemon:
-// ~/.config/luch/settings.json
+// Unified settings: ~/.config/luch/settings.json
 //   {"ui": {"showDissection": false},
 //    "maxHops": 10,
 //    "logPayload": false,
 //    "plugins": {"<id>": {"enabled": true, "inet": false}}}
 //
 // config.json stays purely user-authored (browsers / rules / focus).
-// Pickers are short-lived and read settings at startup — they never
-// write. Migration: per-plugin ~/.config/luch/plugins/<id>.json files
-// (the superseded url-cleaning convention) are read once if present
-// and merged into the plugins map.
-//
-// A change takes effect only once it is on disk; otherwise the old value
-// stays. A settings file that exists but cannot be read or parsed is never
-// overwritten, and unknown keys are kept.
+// The daemon, the settings window and every picker may write at any time, so
+// a change is applied to the file as it is now, never to a remembered copy.
+// Migration: per-plugin ~/.config/luch/plugins/<id>.json files (the
+// superseded url-cleaning convention) are merged into the plugins map where
+// it has no entry of its own.
 class Settings : public QObject
 {
     Q_OBJECT
@@ -34,40 +30,59 @@ class Settings : public QObject
                NOTIFY logPayloadChanged)
     Q_PROPERTY(int maxHops READ maxHops WRITE setMaxHops NOTIFY
                maxHopsChanged)
+    // Why settings could not be read or stored, or "".
+    Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
 
 public:
     explicit Settings(QObject *parent = nullptr);
 
     static QString settingsPath();
 
-    bool showDissection() const;
+    QString errorString() const { return m_error; }
+
+    // A rejected change leaves the value as it was and sets errorString.
+    bool showDissection() const { return m_ui.showDissection; }
     void setShowDissection(bool on);
 
-    bool logPayload() const;
+    bool logPayload() const { return m_logPayload; }
     void setLogPayload(bool on);
 
-    int maxHops() const;
+    int maxHops() const { return m_maxHops; }
     void setMaxHops(int hops);
 
     // {"<id>": {"enabled": …, "inet": …, …plugin-specific keys}}
-    QVariantMap pluginConfigs() const;
+    QVariantMap pluginConfigs() const { return m_plugins; }
 
-    // Materializes settings.json (also persists the one-time migration
-    // of legacy per-plugin files). The daemon calls this at startup;
-    // toggles save implicitly. Returns false when nothing was written.
+    // Stores a missing settings.json or a pending migration, and leaves a
+    // complete file alone. The daemon calls this at startup.
     Q_INVOKABLE bool save();
+
+    // Takes over changes made to the file elsewhere. If it cannot be read, the
+    // values stay as they are and errorString says why.
+    void reload();
 
 Q_SIGNALS:
     void showDissectionChanged();
     void logPayloadChanged();
     void maxHopsChanged();
+    void errorStringChanged();
 
 private:
-    void load();
-    bool store(const std::function<QJsonObject(QJsonObject)> &change);
-    void adopt(const QJsonObject &document);
+    using Delta = std::function<void(QJsonObject &)>;
 
-    QJsonObject m_document;
+    void load();
+    bool commit(const Delta &delta);
+    void publish(const QJsonObject &document);
+    void installDocument(const QJsonObject &document);
+    void setError(const QString &error);
+
+    QString m_error;
+    struct Ui {
+        bool showDissection = false;
+    } m_ui;
+    int m_maxHops = 10;
+    bool m_logPayload = false;
+    QVariantMap m_plugins;
 };
 
 } // namespace Luch

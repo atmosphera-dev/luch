@@ -67,6 +67,11 @@ QString BrowserRegistry::idAt(int row) const
                                               : QString();
 }
 
+bool BrowserRegistry::dbusActivatableAt(int row) const
+{
+    return row >= 0 && row < m_items.size() && m_items.at(row).dbusActivatable;
+}
+
 int BrowserRegistry::indexForShortcutHint(const QString &hint) const
 {
     if (hint.size() != 1)
@@ -128,12 +133,13 @@ void BrowserRegistry::rebuild()
             hiddenIds.insert(entry.id);
     }
 
-    QSet<QString> seenIds;
+    QSet<QString> shownIds;
     for (const BrowserEntry &entry : Platform::scanBrowsers(m_mimeMatches)) {
         if (hiddenIds.contains(entry.id))
             continue;
-        seenIds.insert(entry.id);
-        m_items.append({entry.id, entry.name, entry.icon, entry.exec, {}});
+        shownIds.insert(entry.id);
+        m_items.append({entry.id, entry.name, entry.icon, entry.exec, {},
+                        entry.dbusActivatable});
     }
 
     for (const BrowserEntry &entry : m_config->browsers()) {
@@ -141,9 +147,9 @@ void BrowserRegistry::rebuild()
             continue;
         if (entry.hidden)
             continue;
-        if (seenIds.contains(entry.id))
+        if (shownIds.contains(entry.id))
             continue;
-        seenIds.insert(entry.id);
+        shownIds.insert(entry.id);
         m_items.append({entry.id, entry.name, entry.icon, entry.exec, {}});
     }
 

@@ -2,13 +2,12 @@
 
 #include "backgroundeffect.h"
 #include "openrequests.h"
+#include "transport_linux.h"
 #include "xdgactivation.h"
 
-#include <LayerShellQt/Window>
 #include <QDebug>
 #include <QIcon>
 #include <QProcess>
-#include <QQuickWindow>
 #include <QStandardPaths>
 
 namespace Luch::Platform {
@@ -59,21 +58,6 @@ std::unique_ptr<OpenRequests> createOpenRequests(QCoreApplication &)
     return std::make_unique<OpenRequests>();
 }
 
-void configurePickerWindow(QQuickWindow *window)
-{
-    auto *layer = LayerShellQt::Window::get(window);
-    layer->setLayer(LayerShellQt::Window::LayerOverlay);
-    layer->setAnchors({});
-    layer->setKeyboardInteractivity(
-        LayerShellQt::Window::KeyboardInteractivityExclusive);
-    layer->setScope(QStringLiteral("luch-picker"));
-}
-
-void showPickerWindow(QQuickWindow *window)
-{
-    window->show();
-}
-
 bool browserLaunchDeactivatesPicker()
 {
     return false;
@@ -100,6 +84,11 @@ std::unique_ptr<Backdrop> createBackdrop()
 std::unique_ptr<FocusTokenRequester> createFocusTokenRequester()
 {
     return std::make_unique<XdgActivationTokenRequester>();
+}
+
+std::unique_ptr<Transport> createTransport()
+{
+    return std::make_unique<LinuxTransport>();
 }
 
 } // namespace Luch::Platform

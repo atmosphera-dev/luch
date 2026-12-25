@@ -1,152 +1,272 @@
-#include "platform.h"
 #include "singleinstance.h"
 #include "target.h"
-#include "test-config-home.h"
 
 #include <QCoreApplication>
-#include <QDeadlineTimer>
-#include <QDebug>
-#include <QUrl>
-
-namespace {
-
-// Stands in for the native route, which is D-Bus on Linux.
-auto nativeAnswer = Luch::Platform::InstanceClaim::Unavailable;
-QStringList nativeArguments;
-
-} // namespace
-
-Luch::Platform::InstanceClaim
-Luch::Platform::tryClaimSingleInstance(SingleInstance *, const QString &target)
-{
-    nativeArguments.append(target);
-    return nativeAnswer;
-}
-
-namespace {
-
-bool isolateRuntimeDir(const QTemporaryDir &home)
-{
-    if (testConfigHome(home).isEmpty())
-        return false;
-#ifndef Q_OS_MACOS
-    qputenv("XDG_RUNTIME_DIR", QFile::encodeName(home.path()));
+#ifdef LUCH_TEST_DBUS
+#    include <QDBusConnection>
+#    include <QDBusConnectionInterface>
 #endif
-    const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-    return runtime.startsWith(home.path()) && QDir().mkpath(runtime);
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QUrl>
+#include <QtTest>
+
+#include <cstdio>
+
+using namespace Luch;
+
+namespace {
+
+bool usesSocketRoute()
+{
+    return qEnvironmentVariable("LUCH_TEST_ROUTE") == QLatin1String("socket");
 }
 
-// Parses each file by its relative name, as a shell in `dir` would pass it.
-QList<Luch::Target> fileTargets(const QDir &dir, const QStringList &names)
+void printLine(const QByteArray &line)
 {
-    QList<Luch::Target> targets;
-    QDir::setCurrent(dir.path());
-    for (const QString &name : names) {
-        QFile file(name);
-        Luch::Target target;
-        QString error;
-        if (!file.open(QIODevice::WriteOnly) || file.write("<!doctype html>") < 0
-            || !Luch::Target::parse(name, target, &error)) {
-            qCritical() << "Cannot prepare" << name << error;
-            return {};
-        }
-        targets.append(target);
-    }
-    return targets;
+    std::printf("%s\n", line.constData());
+    std::fflush(stdout);
 }
 
-bool checkArguments(const QStringList &arguments, const QList<Luch::Target> &files,
-                    const QStringList &links, const char *route)
+bool busNameTaken()
 {
-    if (arguments.size() != files.size() + links.size()) {
-        qCritical() << route << "delivered" << arguments;
-        return false;
-    }
-    for (qsizetype i = 0; i < arguments.size(); ++i) {
-        const QString &argument = arguments.at(i);
-        Luch::Target received;
+#ifdef LUCH_TEST_DBUS
+    auto *const bus = QDBusConnection::sessionBus().interface();
+    return bus && bus->isServiceRegistered(QStringLiteral("app.luch")).value();
+#else
+    return false;
+#endif
+}
+
+bool ownsRequestedRoute()
+{
+    return usesSocketRoute()
+        ? QFile::exists(QStandardPaths::writableLocation(
+                            QStandardPaths::RuntimeLocation)
+                        + QStringLiteral("/luch.sock"))
+        : busNameTaken();
+}
+
+// The process that is already running. Prints what each forwarded argument
+// means to it, and stays until the test stops it so every reply gets out.
+int runOwner(QCoreApplication &app)
+{
+    SingleInstance single;
+    QObject::connect(&single, &SingleInstance::targetArrived, &app,
+                     [](const QString &argument) {
+        Target received;
         QString error;
-        bool same = Luch::Target::parse(argument, received, &error);
-        if (i < files.size()) {
-            same = same && received.path == files.at(i).path
-                && argument == QUrl::fromLocalFile(received.path).toString(QUrl::FullyEncoded);
-        } else {
-            const QString &link = links.at(i - files.size());
-            same = same && QUrl(argument) == QUrl(link)
-                && (link.contains(QLatin1Char('\n')) || argument == link);
-        }
-        if (!same || argument.contains(QLatin1Char('\n')) || argument.contains(QLatin1Char('\r'))) {
-            qCritical() << route << "changed a target:" << argument << error;
-            return false;
-        }
-    }
-    return true;
+        const bool accepted = Target::parse(argument, received, &error);
+        printLine(QJsonDocument(QJsonObject{
+            {QStringLiteral("accepted"), accepted},
+            {QStringLiteral("argument"), argument},
+            {QStringLiteral("path"), received.path}}).toJson(QJsonDocument::Compact));
+    });
+    Target own;
+    QString error;
+    if (!Target::parse(QStringLiteral("https://owner.example/"), own, &error)
+        || !single.tryClaim(own) || !ownsRequestedRoute())
+        return 1;
+    printLine("READY");
+    return app.exec();
+}
+
+// The process the user starts second. Exits with 0 once it handed off. Its
+// argument comes percent-encoded: macOS would respell "\u00e9" on the way here.
+int runSender(const QString &encoded)
+{
+    const QString argument = QUrl::fromPercentEncoding(encoded.toLatin1());
+    Target target;
+    QString error;
+    if (!Target::parse(argument, target, &error))
+        return 2;
+    return SingleInstance().tryClaim(target) ? 3 : 0;
 }
 
 } // namespace
+
+class TargetForwardingTest : public QObject
+{
+    Q_OBJECT
+
+    static void writePage(const QString &path)
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("<!doctype html><html></html>") > 0);
+    }
+
+    // Where the peers find each other's socket.
+    static QString runtimeDirectory(const QDir &root)
+    {
+#ifdef Q_OS_MACOS
+        return root.filePath(QStringLiteral("Library/Application Support"));
+#else
+        return root.filePath(QStringLiteral("runtime"));
+#endif
+    }
+
+    static QProcessEnvironment peerEnvironment(const QDir &root)
+    {
+        auto env = QProcessEnvironment::systemEnvironment();
+#ifdef Q_OS_MACOS
+        env.insert(QStringLiteral("HOME"), root.path());
+        env.insert(QStringLiteral("CFFIXED_USER_HOME"), root.path());
+#else
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), runtimeDirectory(root));
+#endif
+        if (usesSocketRoute())
+            env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"),
+                       QStringLiteral("unix:path=") + root.filePath(QStringLiteral("no-bus")));
+        return env;
+    }
+
+    // What an owner in root/owner makes of arguments that were given to one
+    // second process each, in root/sender.
+    static void forward(const QDir &root, const QStringList &arguments,
+                        QList<QJsonObject> &received)
+    {
+        for (const QString &directory :
+             {runtimeDirectory(root), root.filePath(QStringLiteral("owner")),
+              root.filePath(QStringLiteral("sender"))})
+            QVERIFY(root.mkpath(directory));
+        QVERIFY(QFile::setPermissions(runtimeDirectory(root),
+                                      QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        // The bus may still be releasing the name of the previous owner.
+        if (!usesSocketRoute())
+            QTRY_VERIFY(!busNameTaken());
+        const QString program = QCoreApplication::applicationFilePath();
+        QProcess owner;
+        owner.setProcessEnvironment(peerEnvironment(root));
+        owner.setWorkingDirectory(root.filePath(QStringLiteral("owner")));
+        owner.start(program, {QStringLiteral("--owner")});
+        QTRY_VERIFY(owner.canReadLine() || owner.state() == QProcess::NotRunning);
+        QCOMPARE(owner.readLine(), QByteArray("READY\n"));
+
+        for (const QString &argument : arguments) {
+            QProcess sender;
+            sender.setProcessEnvironment(peerEnvironment(root));
+            sender.setWorkingDirectory(root.filePath(QStringLiteral("sender")));
+            sender.start(program, {QStringLiteral("--send"),
+                                   QString::fromLatin1(QUrl::toPercentEncoding(argument))});
+            QTRY_COMPARE(sender.state(), QProcess::NotRunning);
+            QCOMPARE(sender.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(sender.exitCode(), 0);
+        }
+        for (qsizetype i = 0; i < arguments.size(); ++i) {
+            QTRY_VERIFY(owner.canReadLine());
+            received << QJsonDocument::fromJson(owner.readLine()).object();
+        }
+        QVERIFY(!owner.canReadLine());
+        owner.kill();
+        QVERIFY(owner.waitForFinished());
+    }
+
+    static QString shortTemplate() // socket paths hold about 100 characters
+    {
+        return QDir::tempPath() + QStringLiteral("/fw-XXXXXX");
+    }
+
+private Q_SLOTS:
+    void forwardedFileIsTheSendersFile_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("ownerHasSameName");
+        const QStringList names{
+            QStringLiteral("page.html"), QStringLiteral("100%.html"),
+            QStringLiteral("%41.html"), QStringLiteral("a#b.html"),
+            QStringLiteral("a?b.html"), QStringLiteral("a b.html"),
+            QStringLiteral("a\nb.html")};
+        for (const QString &name : names) {
+            const QByteArray label = QUrl::toPercentEncoding(name);
+            QTest::newRow((label + " in both directories").constData()) << name << true;
+            QTest::newRow((label + " only at the sender").constData()) << name << false;
+        }
+    }
+
+    void forwardedFileIsTheSendersFile()
+    {
+        QFETCH(QString, name);
+        QFETCH(bool, ownerHasSameName);
+        const QTemporaryDir directory(shortTemplate());
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        QVERIFY(root.mkpath(QStringLiteral("owner")));
+        QVERIFY(root.mkpath(QStringLiteral("sender")));
+        const QString path = root.filePath(QStringLiteral("sender/") + name);
+        writePage(path);
+        if (ownerHasSameName)
+            writePage(root.filePath(QStringLiteral("owner/") + name));
+
+        QList<QJsonObject> received;
+        forward(root, {name}, received);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(received.first().value(QStringLiteral("accepted")).toBool());
+        QCOMPARE(received.first().value(QStringLiteral("path")).toString(), path);
+    }
+
+    // Several senders in turn: each link arrives once, whole and in order.
+    void forwardedUrlsKeepTheirTextAndOrder()
+    {
+        const QTemporaryDir directory(shortTemplate());
+        QVERIFY(directory.isValid());
+        const QStringList urls{
+            QStringLiteral("HTTPS://User@Example.test:443/a%2fb/%zz?q=%23+x#Keep"),
+            QStringLiteral("https://example.test/caf\u00e9 menu "),
+            QStringLiteral("https://example.test/line\nbreak?a=1\r\n&b=2")};
+        QStringList expected = urls;
+        // A line on the socket cannot hold the breaks themselves.
+        if (usesSocketRoute())
+            expected[2] = QStringLiteral("https://example.test/line%0Abreak?a=1%0D%0A&b=2");
+        QCOMPARE(QUrl(expected.at(2)), QUrl(urls.at(2)));
+        QList<QJsonObject> received;
+        forward(QDir(directory.path()), urls, received);
+        if (QTest::currentTestFailed())
+            return;
+        for (qsizetype i = 0; i < urls.size(); ++i) {
+            QVERIFY(received.at(i).value(QStringLiteral("accepted")).toBool());
+            QCOMPARE(received.at(i).value(QStringLiteral("argument")).toString(),
+                     expected.at(i));
+        }
+    }
+
+    void fileArgumentIsAnEncodedAbsoluteUri()
+    {
+        const QTemporaryDir directory(shortTemplate());
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("a b%#\n.html"));
+        writePage(path);
+        Target target;
+        QString error;
+        QVERIFY2(Target::parse(path, target, &error), qPrintable(error));
+        const QString uri = target.forwardingArgument();
+        QVERIFY(uri.startsWith(QLatin1String("file:///")));
+        QVERIFY(uri.endsWith(QLatin1String("/a%20b%25%23%0A.html")));
+
+        Target again;
+        QVERIFY2(Target::parse(uri, again, &error), qPrintable(error));
+        QCOMPARE(again.path, target.path);
+        QCOMPARE(again.forwardingArgument(), uri);
+    }
+};
 
 int main(int argc, char **argv)
 {
-    // Socket paths are limited to about 100 characters.
-    const QTemporaryDir home(QDir::tempPath() + QStringLiteral("/fw-XXXXXX"));
-    if (!home.isValid() || !isolateRuntimeDir(home)) {
-        qCritical() << "Cannot isolate the socket directory";
-        return 1;
-    }
-    const QCoreApplication app(argc, argv);
-
-    const QDir dir(QFileInfo(home.path()).canonicalFilePath());
-    dir.mkdir(QStringLiteral("sender"));
-    dir.mkdir(QStringLiteral("owner"));
-    const auto files = fileTargets(dir.filePath(QStringLiteral("sender")),
-        {QStringLiteral("plain.html"), QStringLiteral("line\nbreak.html"),
-         QStringLiteral("100%25 done%.html"), QStringLiteral("part #2.html"),
-         QStringLiteral("a space?\r\n#%.html")});
-    if (files.isEmpty())
-        return 1;
-    const QStringList links{
-        QStringLiteral("https://example.test/a%2Fb?q=%23&r=1+2#keep"),
-        QStringLiteral("https://example.test/caf\u00e9 menu "),
-        QStringLiteral("https://example.test/line\nbreak?a=1\r\n&b=2")};
-    QList<Luch::Target> targets = files;
-    for (const QString &link : links) {
-        Luch::Target target;
-        QString error;
-        if (!Luch::Target::parse(link, target, &error)) {
-            qCritical() << error;
-            return 1;
-        }
-        targets.append(target);
-    }
-
-    // The owner runs in another directory than the senders.
-    QDir::setCurrent(dir.filePath(QStringLiteral("owner")));
-    Luch::SingleInstance owner;
-    QStringList received;
-    QObject::connect(&owner, &Luch::SingleInstance::targetArrived,
-                     [&received](const QString &argument) { received.append(argument); });
-    if (!owner.tryClaim(targets.constFirst())) {
-        qCritical() << "The first instance did not claim the socket";
-        return 1;
-    }
-    for (const Luch::Target &target : targets) {
-        Luch::SingleInstance sender;
-        if (sender.tryClaim(target)) {
-            qCritical() << "A later instance did not forward its target";
-            return 1;
-        }
-    }
-    for (QDeadlineTimer limit(5000); received.size() < targets.size() && !limit.hasExpired();)
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    if (!checkArguments(received, files, links, "Socket"))
-        return 1;
-
-    nativeAnswer = Luch::Platform::InstanceClaim::Forwarded;
-    nativeArguments.clear();
-    for (const Luch::Target &target : targets) {
-        Luch::SingleInstance sender;
-        if (sender.tryClaim(target))
-            return 1;
-    }
-    return checkArguments(nativeArguments, files, links, "Native route") ? 0 : 1;
+    QCoreApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    if (args.value(1) == QLatin1String("--owner"))
+        return runOwner(app);
+    if (args.value(1) == QLatin1String("--send"))
+        return runSender(args.value(2));
+    TargetForwardingTest test;
+    return QTest::qExec(&test, argc, argv);
 }
+
+#include "target-forwarding.moc"

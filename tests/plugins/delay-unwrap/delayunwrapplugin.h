@@ -7,8 +7,8 @@
 
 // Verification plugin (never installed): declares inet and sleeps in
 // augment() to simulate a slow online lookup. Runs queued on the inet
-// worker, so the picker must appear before its slice lands via
-// patchSlice — the artificial-delay gate for the async contract.
+// worker, so the picker must appear before payloadUpdated delivers its
+// slice: the artificial-delay gate for the async contract.
 class DelayUnwrapPlugin : public QObject, public LuchTargetAugmenter
 {
     Q_OBJECT

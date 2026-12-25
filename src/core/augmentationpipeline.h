@@ -18,8 +18,8 @@ class WorkerRunner;
 // Discovers, loads and runs target-augmenter plugins (.so + sidecar
 // manifest). Discovery order (first id wins — userland always wins):
 //   $LUCH_PLUGINS_DIR → ~/.local/share/luch/plugins → installed dir.
-// Per-plugin user config: ~/.config/luch/plugins/<id>.json
-// ({"enabled": …} + plugin-specific keys); absent file = enabled.
+// Per-plugin user config: the plugins map of settings.json, see
+// setPluginConfigs(); no entry = enabled if offline, disabled if online.
 //
 // Execution model — sequential chain over the system-owned phase
 // ladder Unwrap → Clean → Detect. Each stage receives chain state
@@ -34,11 +34,11 @@ class WorkerRunner;
 // Workers: inet:false stages run on the offline worker (seccomp
 // network sandbox, sequential blocking dispatch — µs-fast stages make
 // serialization free); inet:true stages run queued on the inet worker
-// (event loop) — a slow plugin never blocks the caller, its slice
-// lands later via the payloadUpdated signal (to the owning queue entry) and the
-// chain continues from there. A chain that reaches an inet stage
-// returns its partial payload; the remainder is delivered patch-wise.
-// Late results for finished chains are dropped.
+// (event loop) — a slow plugin never blocks the caller, and the chain
+// continues when its slice lands. A chain that reaches an inet stage
+// returns its partial payload; every later step sends a complete new
+// one by payloadUpdated, addressed to the owning queue entry.
+// Late results for discarded targets are dropped.
 class AugmentationPipeline : public QObject
 {
     Q_OBJECT
@@ -63,9 +63,11 @@ public:
     void setMaxHops(int hops) { m_maxHops = qMax(1, hops); }
 
     // Plugin configuration source — the unified settings.json plugins
-    // map ({"<id>": {"enabled": …, "inet": …, …}}), set once before
-    // discoverAndLoad(). The superseded per-plugin config files are
-    // migrated into it by the settings layer.
+    // map ({"<id>": {"enabled": …, "inet": …, …}}), set before
+    // discoverAndLoad(). Set again later, it can only restrict: a loaded
+    // plugin that is no longer allowed is skipped, nothing more is loaded.
+    // The superseded per-plugin config files are migrated into it by the
+    // settings layer.
     void setPluginConfigs(const QVariantMap &configs)
     {
         m_pluginConfigs = configs;
@@ -118,6 +120,7 @@ private:
     static bool phaseFromString(const QString &name, Phase &phase);
     static QString phaseToString(Phase phase);
 
+    bool stillAllowed(const LoadedPlugin &p) const;
     void runChain(const QSharedPointer<ChainState> &state);
     void runOfflineHop(const QSharedPointer<ChainState> &state,
                        const LoadedPlugin &p);

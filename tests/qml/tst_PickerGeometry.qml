@@ -20,11 +20,13 @@ TestCase {
     }
     property ListModel browserRegistry: ListModel {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
-        function execAt(index) { return "capture %u" }
-        function idAt(index) { return "capture" }
+        function execAt(row) { return "capture %u" }
+        function idAt(row) { return "capture" }
+        function dbusActivatableAt(row) { return false }
     }
     property QtObject settings: QtObject {
         property bool showDissection: false
+        property string errorString: ""
         // Set to a bool to act like settings that cannot be saved.
         property var stuckAt: undefined
         onShowDissectionChanged: showDissection = stuckAt ?? showDissection
@@ -33,14 +35,21 @@ TestCase {
         property bool blurAvailable: true
         property var appliedRects: []
         function setBlurRects(rects) { appliedRects = rects }
+        function setSilhouette(points) {}
     }
     property QtObject launcher: QtObject {
-        property bool accepts: true
-        signal launchFailed(string message)
-        function setPresentedUrl(url) {}
-        function launch(exec, id) { return accepts }
+        property string presented: ""
+        property string launched: ""
+        property string copied: ""
+        signal launchFailed(var identity, string message)
+        function setPresentedUrl(url) { presented = url }
+        function launch(exec, id, dbusActivatable) { launched = presented }
+        function copyToClipboard(text) { copied = text }
     }
-    property QtObject urlTools: QtObject { function eTLDPlusOne(host) { return host } }
+    property QtObject urlTools: QtObject {
+        function eTLDPlusOne(host) { return host }
+        function normalizeDomain(host) { return host }
+    }
     property var pluginRoster: []
 
     Component { id: pickerComponent; UI.Main {} }
@@ -232,42 +241,6 @@ TestCase {
         queue.payloadChanged()
     }
 
-    function test_launch_error_stays_with_its_target() {
-        try {
-            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
-            verify(picker)
-            const alert = findChild(picker.contentItem, "picker-alert")
-            verify(alert)
-            picker.launchAt(0)
-            select("2")
-            launcher.launchFailed("A failed")
-            compare(alert.text, "", "A's error shows on B")
-            select("1")
-            compare(alert.text, "A failed")
-            verify(alert.visible)
-
-            // A refused launch of B leaves A's launch and error alone.
-            picker.launchAt(0)
-            compare(alert.text, "", "A new launch clears the error")
-            select("2")
-            launcher.accepts = false
-            picker.launchAt(0)
-            launcher.launchFailed("A failed again")
-            compare(alert.text, "")
-            select("1")
-            picker.launchAt(0)
-            compare(alert.text, "A failed again")
-
-            queue.targetRemoved("1")
-            compare(alert.text, "")
-            launcher.launchFailed("Too late")
-            compare(alert.text, "")
-        } finally {
-            launcher.accepts = true
-            select("1")
-        }
-    }
-
     function test_red_verdict_opens_each_target_until_dismissed() {
         const original = queue.currentPayload
         const originalIdentity = queue.currentIdentity
@@ -331,6 +304,48 @@ TestCase {
             settings.showDissection = false
             queue.currentPayload = original
             select("1")
+        }
+    }
+
+    function test_alert_line_shows_settings_errors_after_more_urgent_ones() {
+        const original = queue.currentPayload
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const alert = findChild(picker.contentItem, "picker-alert")
+            verify(alert)
+            compare(alert.visible, false)
+            settings.errorString = "Settings not saved"
+            compare(alert.text, "Settings not saved")
+            tryCompare(alert, "visible", true)
+
+            queue.currentPayload = { original: original.original,
+                                     detected: [{ verdict: "phishing", source: "list" }] }
+            queue.payloadChanged()
+            compare(alert.text, "Flagged by list")
+            launcher.launchFailed(1, "Launch failed")
+            compare(alert.text, "Launch failed")
+        } finally {
+            settings.errorString = ""
+            queue.currentPayload = original
+        }
+    }
+
+    function test_launch_and_copy_get_the_url_as_written() {
+        const original = queue.currentPayload
+        const url = "https://User:pw@EXAMPLE.test:443/a%2Fb/%E2%82%AC?q=x%26y+z&bad=%zz#%20"
+        queue.currentPayload = { original: { url: url }, trace: [] }
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const footer = findChild(picker.contentItem, "picker-footer")
+            verify(footer.parts.tail.startsWith("/\u20ac?"))
+            picker.launchAt(0)
+            compare(launcher.launched, url)
+            footer.copyRequested()
+            compare(launcher.copied, url)
+        } finally {
+            queue.currentPayload = original
         }
     }
 }
