@@ -1,10 +1,9 @@
 # Luch (Луч)
 
-Link router for Linux/Wayland — the system handler for `http`/`https`
-URLs. When any app asks the system to open a link, Luch pops up a fast,
-centered picker above everything (wlr-layer-shell overlay) listing your
-installed browsers and profiles; pick one, the URL opens there, the
-popup is gone.
+Link router for Linux/Wayland and macOS: the system handler for
+`http`/`https` URLs. When any app asks the system to open a link, Luch
+pops up a fast, centered picker above everything listing your installed
+browsers and profiles; pick one, the URL opens there, the popup is gone.
 
 Named after the Soviet Luch Satellite Data Relay Network: it intercepts
 a signal (a link click) and relays it to the right destination.
@@ -17,8 +16,10 @@ v1 is the picker popup. There is no rules engine yet — the config
 format reserves `rules[]` so v2 (domain/regex routing, tracker
 stripping, remember-per-site) bolts on without migration.
 
-Wayland-only (niri, mangowc, KDE, any compositor with
-`zwlr_layer_shell_v1`).
+On Linux, Luch needs Wayland (niri, mangowc, KDE, any compositor with
+`zwlr_layer_shell_v1`). On macOS, it needs Apple Silicon and macOS 14.4 or
+later; see [macOS](#macos). The other sections describe Linux where the two
+differ.
 
 ## Build
 
@@ -53,6 +54,77 @@ xdg-mime default luch.desktop x-scheme-handler/https
 ```
 
 Luch is never registered at install time — only when you ask.
+
+## macOS
+
+### Build and package
+
+You need Xcode, CMake, Ninja and Qt for macOS; tested with Xcode 27.2 and
+Qt 6.12.1. Packaging also needs the `sbom` directory that comes with the
+official Qt builds, because its license records go into the app.
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DCMAKE_PREFIX_PATH="$HOME/Qt/6.12.1/macos"
+cmake --build build
+ctest --test-dir build --output-on-failure
+sh tools/package-macos.sh build dist
+```
+
+The last command writes `Luch-<version>-macos-arm64.zip` and its SHA-256 file
+to `dist`. The app in it contains Qt and both bundled plugins.
+
+### Install and first run
+
+1. Unzip the file and move `Luch.app` to the Applications folder.
+2. Open Luch. The app is signed ad hoc and not notarized, so macOS blocks a
+   downloaded copy the first time.
+3. If you trust the copy, open System Settings > Privacy & Security, scroll
+   down and click Open Anyway, then confirm with Open. Apple describes this in
+   [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+
+Opened without a link, Luch shows its settings window.
+
+### Make it the default browser
+
+Open System Settings > Desktop & Dock and choose Luch under "Default web
+browser". Or run:
+
+```sh
+/Applications/Luch.app/Contents/MacOS/Luch --set-default
+```
+
+macOS may ask you to confirm; the command waits up to five minutes for each
+answer. It prints the resulting handlers and fails unless Luch handles both
+`http` and `https`. Luch never does this on its own.
+
+### Use
+
+The options under [Usage](#usage) work with
+`/Applications/Luch.app/Contents/MacOS/Luch` in place of `luch`. To keep the
+settings icon in the menu bar, run it with `--daemon`. If macOS delivers a link
+to the running menu bar or settings process, that process starts a picker for
+it.
+
+The picker lists the apps that macOS reports for web links, or for HTML files.
+In `config.json`, the `exec` of a manual entry is either the full path of an
+`.app` or a command line, for example for a Firefox profile:
+`/Applications/Firefox.app/Contents/MacOS/firefox -P work %u`.
+`focus.followOnOpen` decides whether the chosen app comes to the front.
+
+| # | Files | Location |
+|---|---|---|
+| 1 | `config.json`, `settings.json` | `~/Library/Preferences/luch/` |
+| 2 | Your own plugins | `~/Library/Application Support/luch/plugins/` |
+
+### Limits
+
+- The signature is ad hoc: no Developer ID and no notarization.
+- There is no network sandbox for plugins. Offline plugins run on their own
+  worker, but macOS does not stop them from using the network. The bundled
+  plugins make no requests.
+- Apple Silicon only.
 
 ## Usage
 
@@ -225,7 +297,8 @@ A plugin ships as a pair: `<id>.so` plus a sidecar manifest `<id>.json`
 
 Two shared worker threads run every plugin stage off the UI thread:
 
-- **Offline worker** — a `QThread` with a per-thread seccomp filter:
+- **Offline worker** - on Linux, a `QThread` with a per-thread seccomp
+  filter (macOS has [no such sandbox](#limits)):
   `socket()` is allowed for `AF_UNIX` (D-Bus, local IPC) and fails for
   `AF_INET`/`AF_INET6` — an offline plugin provably cannot make an
   outside request at the syscall level. All `inet: false` plugins run

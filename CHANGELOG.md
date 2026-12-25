@@ -1,5 +1,35 @@
 # Changelog
 
+## [Unreleased]
+
+### Feature
+
+Luch builds as a native Apple Silicon app for macOS 14.4 and later, with the
+same picker, queue, URL history and bundled plugins as on Linux. It lists and
+opens the installed browsers, blurs what is behind the picker, receives links
+and HTML files from other apps, and can become the default browser with
+`--set-default` or in System Settings. `tools/package-macos.sh` makes a zip
+with Qt and all license notices. The app is signed ad hoc, not notarized, and
+has no network sandbox for plugins. Linux behavior and install paths are
+unchanged.
+
+- feat: build a macOS app bundle (`958e58e`)
+- feat: discover and launch macOS browsers (`0749dc9`)
+- feat: show the picker on macOS (`715eca3`)
+- feat: receive links on macOS (`6b99616`)
+- build: package the macOS app (`932558c`)
+
+### Fix
+
+`luch --settings` opens again: its window was missing from the build.
+
+- fix: package the settings window (`142776b`)
+
+### Refactor
+
+- refactor: split shared and Linux sources (`4c40d64`)
+- refactor: resolve icons through one seam (`ef508b0`)
+
 ## [0.3.0] - 2026-12-17
 
 ### Feature
