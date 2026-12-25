@@ -117,7 +117,9 @@ class SocketHandoffTest : public QObject
 {
     Q_OBJECT
 
-    QTemporaryDir m_home{QDir::tempPath() + QStringLiteral("/sh-XXXXXX")};
+    // No longer name: a socket path has room for 103 characters on macOS, and the
+    // default temporary directory there takes 48.
+    QTemporaryDir m_home{QDir::tempPath() + QStringLiteral("/XXXXXX")};
     QString m_socket;
 
 private Q_SLOTS:
