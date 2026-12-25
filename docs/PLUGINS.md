@@ -168,9 +168,11 @@ Plugin settings are in `~/.config/luch/settings.json` (honors
   online. Its whole entry is passed to `init()`, so it can hold keys of its own.
 - `maxHops` is at least 1.
 - The tray and the settings window have no per-plugin switches; edit the file.
-- Plugins are loaded when a picker starts. Turning one off, or taking it offline
-  with `"inet": false`, also stops it for the next link an open picker receives.
-  Any other change to `plugins` applies to the next picker.
+- Plugins are loaded and given their keys when a picker starts. For each further
+  link, an open picker checks `enabled` and `inet` again for the plugins it has
+  loaded: one that is now off or offline is skipped, and runs again once it is
+  allowed. Loading another plugin, or passing on changed keys of its own, needs a
+  new picker.
 - If the file is broken, no entry applies: offline plugins are on and online
   plugins are off until it is fixed. See the
   [README](../README.md#plugins-and-settings).
