@@ -4,16 +4,13 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QSurfaceFormat>
-#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMenu>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
-#include <QSystemTrayIcon>
 #include <QUrl>
 
 #include <cstring>
@@ -31,10 +28,10 @@
 #include "platform.h"
 #include "queue.h"
 #include "settings.h"
-#include "settingtoggle.h"
 #include "singleinstance.h"
 #include "target.h"
 #include "transport.h"
+#include "tray.h"
 #include "urltools.h"
 
 namespace {
@@ -72,42 +69,8 @@ int runDaemon(int argc, char *argv[])
     auto requests = Luch::Platform::createOpenRequests(app);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
-
-    Luch::Settings settings;
-    // Store a missing file or a pending migration. On failure the tray stays
-    // up, so a repaired file can be changed without a restart.
-    settings.save();
-    relayOpenRequests(*requests, settings);
-
-    QSystemTrayIcon tray(Luch::Platform::trayIcon());
-    tray.setToolTip(QStringLiteral("luch — link router settings"));
-
-    QMenu menu;
-    Luch::bindSettingToggle(
-        menu.addAction(QObject::tr("Always show bottom panel")), &settings,
-        &Luch::Settings::showDissection, &Luch::Settings::setShowDissection,
-        &Luch::Settings::showDissectionChanged);
-    Luch::bindSettingToggle(
-        menu.addAction(QObject::tr("Log payload")), &settings,
-        &Luch::Settings::logPayload, &Luch::Settings::setLogPayload,
-        &Luch::Settings::logPayloadChanged);
-
-    menu.addSeparator();
-    QAction *const quitAction = menu.addAction(QObject::tr("Quit"));
-    QObject::connect(quitAction, &QAction::triggered, &app,
-                     &QCoreApplication::quit);
-
-    tray.setContextMenu(&menu);
-    tray.show();
-    // After show(): a hidden icon drops its messages.
-    Luch::bindSettingsError(
-        &settings, &tray, tray.toolTip(),
-        [&tray](const QString &text) { tray.setToolTip(text); },
-        [&tray](const QString &error) {
-            tray.showMessage(QObject::tr("Luch settings"), error,
-                             QSystemTrayIcon::Warning);
-        });
-    return app.exec();
+    relayOpenRequests(*requests, app);
+    return Luch::runTray();
 }
 
 // `luch --settings`: the settings UI directly — the escape hatch for

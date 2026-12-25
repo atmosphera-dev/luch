@@ -60,6 +60,12 @@ target_include_directories(test-setting-toggle PRIVATE ../src/core)
 target_link_libraries(test-setting-toggle PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME setting-toggle COMMAND test-setting-toggle)
 
+add_executable(test-tray-menu tray-menu.cpp ../src/core/traymenu.cpp
+    ../src/core/settingtoggle.cpp ${luch_settings_sources})
+target_include_directories(test-tray-menu PRIVATE ../src/core)
+target_link_libraries(test-tray-menu PRIVATE Qt6::Widgets Qt6::Test)
+add_test(NAME tray-menu COMMAND test-tray-menu)
+
 add_executable(test-lists-dir lists-dir.cpp)
 if(NOT APPLE)
     target_compile_definitions(test-lists-dir PRIVATE
@@ -168,7 +174,7 @@ add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
 set_tests_properties(target-forwarding-socket PROPERTIES
     ENVIRONMENT "LUCH_TEST_ROUTE=socket")
 
-set_tests_properties(setting-toggle PROPERTIES
+set_tests_properties(setting-toggle tray-menu PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 set_tests_properties(launch-request launcher-requests launcher-commands picker-window
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)

@@ -56,6 +56,10 @@ qt_add_executable(luch
     src/core/target.cpp
     src/core/target.h
     src/core/transport.h
+    src/core/tray.cpp
+    src/core/tray.h
+    src/core/traymenu.cpp
+    src/core/traymenu.h
     src/core/urltools.cpp
     src/core/urltools.h
     src/core/worker/inetworker.cpp
