@@ -9,6 +9,7 @@
 #include <QSemaphore>
 #include <QtTest>
 
+#include <atomic>
 #include <thread>
 
 using namespace Luch;
@@ -29,6 +30,29 @@ Target longLink()
     target.raw = target.urlForm =
         QStringLiteral("https://example.test/") + QString(8 * 1024 * 1024, QLatin1Char('x'));
     return target;
+}
+
+Target link(const QString &url = QStringLiteral("https://example.test/"))
+{
+    Target target;
+    target.raw = target.urlForm = url;
+    return target;
+}
+
+const QByteArray kAnswer = QByteArrayLiteral("received\n");
+
+// An owner that takes one link and answers as told. Returns what it read.
+QByteArray serveOne(QLocalServer &server, const QByteArray &answer)
+{
+    QByteArray received;
+    if (!server.waitForNewConnection(30000))
+        return received;
+    QLocalSocket *const client = server.nextPendingConnection();
+    while (!received.endsWith('\n') && client->waitForReadyRead(30000))
+        received += client->readAll();
+    client->write(answer);
+    client->waitForBytesWritten();
+    return received;
 }
 
 } // namespace
@@ -57,7 +81,7 @@ private Q_SLOTS:
     {
         QLocalServer hung; // accepts connections and never reads
         QVERIFY2(hung.listen(m_socket), qPrintable(hung.errorString()));
-        QVERIFY(SingleInstance().tryClaim(longLink()));
+        QVERIFY(SingleInstance().tryClaim(longLink(), 1000));
         // The other one may recover, so its socket is not taken away.
         QVERIFY(hung.isListening());
         QVERIFY(QFile::exists(m_socket));
@@ -75,10 +99,8 @@ private Q_SLOTS:
         QSemaphore claiming;
         bool keptHere = true;
         std::thread second([&] {
-            Target link;
-            link.raw = link.urlForm = QStringLiteral("https://example.test/");
             claiming.release();
-            keptHere = SingleInstance().tryClaim(link);
+            keptHere = SingleInstance().tryClaim(link());
         });
         claiming.acquire();
         QTest::qWait(300); // time to do it wrong
@@ -86,6 +108,7 @@ private Q_SLOTS:
         QFile::remove(m_socket);
         const bool listening = owner.listen(m_socket);
         other.unlock();
+        serveOne(owner, kAnswer);
         second.join();
         QVERIFY2(listening, qPrintable(owner.errorString()));
         QVERIFY(!keptHere);
@@ -97,10 +120,8 @@ private Q_SLOTS:
         QSemaphore claimed, leave;
         bool keptHere = false;
         std::thread owner([&] {
-            Target link;
-            link.raw = link.urlForm = QStringLiteral("https://example.test/");
             SingleInstance single;
-            keptHere = single.tryClaim(link);
+            keptHere = single.tryClaim(link());
             claimed.release();
             leave.acquire();
         });
@@ -120,24 +141,129 @@ private Q_SLOTS:
 
     void aLongLinkArrivesWhole()
     {
-        const Target link = longLink();
+        const Target target = longLink();
         QByteArray received;
         QSemaphore listening;
         std::thread owner([&] {
             QLocalServer server;
             const bool ready = server.listen(m_socket);
             listening.release();
-            if (!ready || !server.waitForNewConnection(30000))
-                return;
-            QLocalSocket *const client = server.nextPendingConnection();
-            while (!received.endsWith('\n') && client->waitForReadyRead(30000))
-                received += client->readAll();
+            if (ready)
+                received = serveOne(server, kAnswer);
         });
         listening.acquire();
-        const bool keptHere = SingleInstance().tryClaim(link);
+        const bool keptHere = SingleInstance().tryClaim(target);
         owner.join();
         QVERIFY(!keptHere);
-        QVERIFY(received == link.raw.toUtf8() + '\n');
+        QVERIFY(received == target.raw.toUtf8() + '\n');
+    }
+
+    // The line fits into the socket, so sending it proves nothing.
+    void aHungOwnerDoesNotKeepTheLink()
+    {
+        QLocalServer hung;
+        QVERIFY2(hung.listen(m_socket), qPrintable(hung.errorString()));
+        QVERIFY(SingleInstance().tryClaim(link(), 1000));
+        QVERIFY(QFile::exists(m_socket));
+    }
+
+    void anOwnerThatExitsWithoutAnAnswerLeavesTheLink_data()
+    {
+        QTest::addColumn<bool>("reads");
+        QTest::newRow("before reading it") << false;
+        QTest::newRow("after reading it") << true;
+    }
+
+    // The sender becomes the next owner, so more links find it.
+    void anOwnerThatExitsWithoutAnAnswerLeavesTheLink()
+    {
+        QFETCH(bool, reads);
+        QSemaphore listening;
+        std::thread owner([&] {
+            QLocalServer server;
+            server.listen(m_socket);
+            listening.release();
+            if (reads)
+                serveOne(server, {});
+            else
+                server.waitForNewConnection(30000);
+        });
+        listening.acquire();
+        SingleInstance next;
+        const bool keptHere = next.tryClaim(link(), 30000);
+        owner.join();
+        QVERIFY(keptHere);
+        QLocalSocket another;
+        another.connectToServer(m_socket);
+        QVERIFY(another.waitForConnected());
+    }
+
+    void severalLinksAreAnsweredOneByOne()
+    {
+        SingleInstance owner;
+        QVERIFY(owner.tryClaim(link()));
+        QLocalSocket client;
+        QStringList arrived;
+        connect(&owner, &SingleInstance::targetArrived, this, [&](const QString &url) {
+            arrived << url;
+            // Not told before the link has a place here.
+            client.waitForReadyRead(0);
+            QCOMPARE(client.bytesAvailable(), 0);
+        });
+        client.connectToServer(m_socket);
+        QVERIFY(client.waitForConnected());
+        client.write("https://one.test/\nhttps://two.test/\nhttps://thr");
+        QTRY_COMPARE(client.bytesAvailable(), 2 * kAnswer.size());
+        QCOMPARE(client.readAll(), kAnswer + kAnswer);
+        client.write("ee.test/\n");
+        QTRY_COMPARE(client.bytesAvailable(), kAnswer.size());
+        QCOMPARE(client.readAll(), kAnswer);
+        QCOMPARE(arrived, QStringList({QStringLiteral("https://one.test/"),
+                                       QStringLiteral("https://two.test/"),
+                                       QStringLiteral("https://three.test/")}));
+    }
+
+    void aLinkIsHandedOverOnce()
+    {
+        SingleInstance owner;
+        QVERIFY(owner.tryClaim(link()));
+        QSignalSpy arrived(&owner, &SingleInstance::targetArrived);
+        std::atomic_int keptHere = -1;
+        std::thread sender([&] {
+            keptHere = SingleInstance().tryClaim(link(QStringLiteral("https://sent.test/")), 30000);
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(keptHere != -1, 40000);
+        sender.join();
+        QCOMPARE(keptHere, 0);
+        QCOMPARE(arrived.size(), 1);
+        QCOMPARE(arrived.at(0).at(0).toString(), QStringLiteral("https://sent.test/"));
+    }
+
+    void anOwnerThatIsLeavingDoesNotAnswer_data()
+    {
+        QTest::addColumn<bool>("accepted");
+        QTest::newRow("connection still waiting") << false;
+        QTest::newRow("connection open") << true;
+    }
+
+    void anOwnerThatIsLeavingDoesNotAnswer()
+    {
+        QFETCH(bool, accepted);
+        SingleInstance owner;
+        QVERIFY(owner.tryClaim(link()));
+        QSignalSpy arrived(&owner, &SingleInstance::targetArrived);
+        QLocalSocket client;
+        client.connectToServer(m_socket);
+        QVERIFY(client.waitForConnected());
+        if (accepted)
+            QCoreApplication::processEvents();
+        client.write("https://late.test/\n");
+        QVERIFY(client.waitForBytesWritten());
+        owner.leave();
+        QVERIFY(!QFile::exists(m_socket));
+        QTRY_COMPARE(client.state(), QLocalSocket::UnconnectedState);
+        QCOMPARE(client.readAll(), QByteArray());
+        QCOMPARE(arrived.size(), 0);
     }
 };
 

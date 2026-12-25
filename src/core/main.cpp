@@ -410,6 +410,9 @@ int main(int argc, char *argv[])
                      &Luch::PickerWindow::hide);
     QObject::connect(&picker, &Luch::PickerWindow::dismissed, &session,
                      &Luch::PickerSession::dismiss);
+    // Before the exit: a link that still arrives would be lost here.
+    QObject::connect(&session, &Luch::PickerSession::finished, &single,
+                     &Luch::SingleInstance::leave);
     QObject::connect(&session, &Luch::PickerSession::finished, &app,
                      &QCoreApplication::exit);
     if (Luch::Platform::browserLaunchDeactivatesPicker()) {
