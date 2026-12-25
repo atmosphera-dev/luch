@@ -15,6 +15,11 @@ public:
     explicit PickerWindow(QQuickWindow *window, QObject *parent = nullptr);
     void setKeepOpenOnDeactivate(std::function<bool()> predicate);
 
+    // Shows the picker again after a browser launch. The browser may take
+    // focus before or after this, so the picker closes on losing focus only
+    // once it has become active again.
+    void restore();
+
 Q_SIGNALS:
     void dismissed(int exitCode);
 

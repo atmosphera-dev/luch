@@ -420,7 +420,7 @@ int main(int argc, char *argv[])
                      [&] { launchingTarget = queue.currentId(); });
     const auto reactivatePicker = [&] {
         if (restorePickerAfterLaunch && !done && queue.count() > 0)
-            Luch::Platform::showPickerWindow(window);
+            picker.restore();
     };
     QObject::connect(&launcher, &Luch::Launcher::launched, &app,
                      [&] {

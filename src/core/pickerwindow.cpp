@@ -25,6 +25,12 @@ void PickerWindow::setKeepOpenOnDeactivate(std::function<bool()> predicate)
     m_keepOpenOnDeactivate = std::move(predicate);
 }
 
+void PickerWindow::restore()
+{
+    m_wasActive = false;
+    Platform::showPickerWindow(m_window);
+}
+
 bool PickerWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_window) {

@@ -136,6 +136,41 @@ bool checkDeactivation()
     return !window.isVisible();
 }
 
+// The browser can take focus before or after the open request completes.
+bool checkFocusAfterLaunch(bool browserFocusedFirst)
+{
+    QQuickWindow window;
+    Luch::PickerWindow picker(&window);
+    bool launching = false;
+    picker.setKeepOpenOnDeactivate([&launching] { return launching; });
+    Luch::Platform::showPickerWindow(&window);
+    const auto send = [&window](QEvent::Type type) {
+        QEvent event(type);
+        QCoreApplication::sendEvent(&window, &event);
+    };
+    send(QEvent::WindowActivate);
+
+    launching = true;
+    if (browserFocusedFirst)
+        send(QEvent::WindowDeactivate);
+    launching = false;
+    picker.restore();
+    if (!browserFocusedFirst)
+        send(QEvent::WindowDeactivate);
+    if (!window.isVisible()) {
+        qCritical() << "A launch closed the picker, browser focused first:" << browserFocusedFirst;
+        return false;
+    }
+
+    send(QEvent::WindowActivate);
+    send(QEvent::WindowDeactivate); // a click outside
+    if (window.isVisible()) {
+        qCritical() << "The restored picker ignores a click outside";
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -146,5 +181,6 @@ int main(int argc, char *argv[])
         return 1;
     QGuiApplication app(argc, argv);
     return checkDiscovery(configHome) && checkIconPath(QString::fromLocal8Bit(argv[1]))
-        && checkFocusToken() && checkDeactivation() ? 0 : 1;
+        && checkFocusToken() && checkDeactivation()
+        && checkFocusAfterLaunch(true) && checkFocusAfterLaunch(false) ? 0 : 1;
 }
