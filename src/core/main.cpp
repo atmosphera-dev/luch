@@ -96,8 +96,9 @@ int runSettings(int argc, char *argv[])
     Luch::Settings settings;
 
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("settings"),
-                                             &settings);
+    engine.setInitialProperties({
+        {QStringLiteral("preferences"), QVariant::fromValue(&settings)},
+    });
     engine.load(QUrl(QStringLiteral("qrc:/Luch/ui/SettingsWindow.qml")));
     if (engine.rootObjects().isEmpty()) {
         qCritical() << "luch: settings UI failed to load";

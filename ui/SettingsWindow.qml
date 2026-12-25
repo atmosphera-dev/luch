@@ -5,6 +5,7 @@ import QtQuick
 Window {
     id: settingsWindow
 
+    required property var preferences
     readonly property int contentPad: 18
     readonly property int rowHeight: 30
 
@@ -36,7 +37,7 @@ Window {
             Rectangle {
                 id: dissectionSwitch
 
-                property bool on: settings.showDissection
+                property bool on: settingsWindow.preferences.showDissection
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
@@ -64,14 +65,14 @@ Window {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked:
-                        settings.showDissection = !settings.showDissection
+                        settingsWindow.preferences.showDissection = !settingsWindow.preferences.showDissection
                 }
 
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: qsTr("Always show bottom panel")
                 Accessible.checked: dissectionSwitch.on
                 Accessible.onPressAction:
-                    settings.showDissection = !settings.showDissection
+                    settingsWindow.preferences.showDissection = !settingsWindow.preferences.showDissection
             }
         }
 
@@ -92,7 +93,7 @@ Window {
             Rectangle {
                 id: logSwitch
 
-                property bool on: settings.logPayload
+                property bool on: settingsWindow.preferences.logPayload
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
@@ -119,14 +120,14 @@ Window {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: settings.logPayload = !settings.logPayload
+                    onClicked: settingsWindow.preferences.logPayload = !settingsWindow.preferences.logPayload
                 }
 
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: qsTr("Log payload")
                 Accessible.checked: logSwitch.on
                 Accessible.onPressAction:
-                    settings.logPayload = !settings.logPayload
+                    settingsWindow.preferences.logPayload = !settingsWindow.preferences.logPayload
             }
         }
     }
