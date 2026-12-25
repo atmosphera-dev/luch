@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QByteArray>
+#include <QHash>
 #include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
@@ -45,11 +47,14 @@ QString expandFieldCodes(const QString &token, const Target &target,
 std::optional<LaunchRequest> buildLaunchRequest(const LaunchIntent &intent,
                                                 QString *errorMessage = nullptr);
 
-// Where a program must live for its file name to say what it is. /usr/local is
-// left out: that is where people keep their own wrappers.
+// The directories browser packages install their programs to. root stands in
+// for "/" in tests.
+QStringList packagedProgramDirectories(const QString &root = QString());
+
+// Where a program must live for its file name to say what it is: directly in one
+// of these directories. Anywhere else it may be somebody's own wrapper.
 struct TrustedLayout {
-    QStringList programRoots = {QStringLiteral("/usr"), QStringLiteral("/opt")};
-    QStringList excludedRoots = {QStringLiteral("/usr/local")};
+    QStringList programDirectories = packagedProgramDirectories();
     QString systemConfig = QStringLiteral("/etc");
 };
 
@@ -78,6 +83,8 @@ QString userConfigHome(const QProcessEnvironment &environment);
 QString chromiumDataDirectory(const LaunchRequest &request,
                               const QString &defaultDirectory);
 bool mozillaEnvironmentOverrides(const QProcessEnvironment &environment);
+using IniSections = QHash<QString, QHash<QString, QString>>;
+std::optional<IniSections> parseMozillaIni(const QByteArray &content);
 QString mozillaNamedProfile(const QString &application, const QString &name,
                             const QProcessEnvironment &environment);
 QString mozillaProfileDirectory(const QString &application,

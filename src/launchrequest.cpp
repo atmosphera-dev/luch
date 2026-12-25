@@ -5,7 +5,6 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QSettings>
 
 #include <algorithm>
 
@@ -47,11 +46,6 @@ bool isMozillaApplication(const QString &name)
     return name == QLatin1String("firefox")
         || name == QLatin1String("librewolf")
         || name == QLatin1String("thunderbird");
-}
-
-bool isUnder(const QString &path, const QString &root)
-{
-    return path.startsWith(root + QLatin1Char('/'));
 }
 
 } // namespace
@@ -160,15 +154,25 @@ QString resolveProgram(const QString &program, const QString &searchPath)
     return {};
 }
 
+QStringList packagedProgramDirectories(const QString &root)
+{
+    QStringList directories{root + QStringLiteral("/usr/bin")};
+    for (const char *library : {"/usr/lib/", "/usr/lib64/"}) {
+        for (const char *name : {"chromium", "chromium-browser", "firefox",
+                                 "librewolf", "thunderbird"})
+            directories << root + QLatin1String(library) + QLatin1String(name);
+    }
+    for (const char *directory :
+         {"/opt/google/chrome", "/opt/google/chrome-beta",
+          "/opt/google/chrome-unstable", "/opt/brave.com/brave",
+          "/opt/brave-bin"})
+        directories << root + QLatin1String(directory);
+    return directories;
+}
+
 bool isTrustedProgram(const QString &canonicalPath, const TrustedLayout &layout)
 {
-    const auto containsProgram = [&canonicalPath](const QString &root) {
-        return isUnder(canonicalPath, root);
-    };
-    return std::any_of(layout.programRoots.cbegin(), layout.programRoots.cend(),
-                       containsProgram)
-        && std::none_of(layout.excludedRoots.cbegin(),
-                        layout.excludedRoots.cend(), containsProgram);
+    return layout.programDirectories.contains(QFileInfo(canonicalPath).path());
 }
 
 bool hasActiveContent(const QString &configFile)
@@ -288,6 +292,48 @@ bool mozillaEnvironmentOverrides(const QProcessEnvironment &environment)
     return false;
 }
 
+// Reads what Firefox's nsINIParser reads: everything after "=" is the value,
+// with its quotes, backslashes and spaces, and a line that is not an entry is
+// skipped. Where Firefox would guess at a broken section line, or the text is
+// not plain UTF-8, the file is not understood.
+std::optional<IniSections> parseMozillaIni(const QByteArray &content)
+{
+    if (content.contains('\0') || !content.isValidUtf8())
+        return std::nullopt;
+    const auto isBlank = [](QChar ch) {
+        return ch == QLatin1Char(' ') || ch == QLatin1Char('\t');
+    };
+    const QStringList lines =
+        QString::fromUtf8(content)
+            .replace(QLatin1Char('\r'), QLatin1Char('\n'))
+            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    IniSections sections;
+    QString section;
+    for (const QString &line : lines) {
+        if (line.startsWith(QLatin1Char('#'))
+            || line.startsWith(QLatin1Char(';')))
+            continue;
+        const QString entry = line.mid(
+            std::find_if_not(line.cbegin(), line.cend(), isBlank)
+            - line.cbegin());
+        if (entry.startsWith(QLatin1Char('['))) {
+            const qsizetype end = entry.indexOf(QLatin1Char(']'));
+            if (end < 2
+                || !std::all_of(entry.cbegin() + end + 1, entry.cend(),
+                                isBlank))
+                return std::nullopt;
+            section = entry.mid(1, end - 1);
+            if (section.contains(QLatin1Char('[')))
+                return std::nullopt;
+            continue;
+        }
+        const qsizetype equals = entry.indexOf(QLatin1Char('='));
+        if (!section.isEmpty() && equals > 0)
+            sections[section].insert(entry.left(equals), entry.mid(equals + 1));
+    }
+    return sections;
+}
+
 QString mozillaNamedProfile(const QString &application, const QString &name,
                             const QProcessEnvironment &environment)
 {
@@ -315,29 +361,32 @@ QString mozillaNamedProfile(const QString &application, const QString &name,
         return {};
 
     const QDir root(roots.first());
-    QSettings profiles(root.filePath(QStringLiteral("profiles.ini")),
-                       QSettings::IniFormat);
+    QFile file(root.filePath(QStringLiteral("profiles.ini")));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const auto sections = parseMozillaIni(file.readAll());
+    if (!sections || file.error() != QFileDevice::NoError)
+        return {};
     QStringList directories;
-    for (const QString &group : profiles.childGroups()) {
-        if (!group.startsWith(QLatin1String("Profile")))
+    // Firefox counts up from Profile0 and stops at the first one without
+    // IsRelative, so it never sees what comes after a gap.
+    for (int i = 0;; ++i) {
+        const auto profile =
+            sections->value(QStringLiteral("Profile%1").arg(i));
+        if (!profile.contains(QStringLiteral("IsRelative")))
+            break;
+        if (profile.value(QStringLiteral("Name")) != name)
             continue;
-        profiles.beginGroup(group);
-        if (profiles.value(QStringLiteral("Name")).toString() == name) {
-            const QString path =
-                profiles.value(QStringLiteral("Path")).toString();
-            const bool relative =
-                profiles.value(QStringLiteral("IsRelative")).toInt() == 1;
-            const bool usable =
-                !path.isEmpty() && relative != QDir::isAbsolutePath(path);
-            directories << (!usable ? QString()
-                            : relative ? root.filePath(path)
-                                       : path);
-        }
-        profiles.endGroup();
+        const QString path = profile.value(QStringLiteral("Path"));
+        const bool relative =
+            profile.value(QStringLiteral("IsRelative")) == QLatin1String("1");
+        const bool usable =
+            !path.isEmpty() && relative != QDir::isAbsolutePath(path);
+        directories << (!usable ? QString()
+                        : relative ? root.filePath(path)
+                                   : path);
     }
-    return profiles.status() == QSettings::NoError && directories.size() == 1
-        ? directories.first()
-        : QString();
+    return directories.size() == 1 ? directories.first() : QString();
 }
 
 QString mozillaProfileDirectory(const QString &application,

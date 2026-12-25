@@ -71,8 +71,7 @@ private Q_SLOTS:
         m_dir.emplace();
         QVERIFY(m_dir->isValid());
         m_root = QDir(m_dir->path()).canonicalPath();
-        m_layout.programRoots = {path("usr"), path("opt")};
-        m_layout.excludedRoots = {path("usr/local")};
+        m_layout.programDirectories = packagedProgramDirectories(m_root);
         m_layout.systemConfig = path("etc");
         for (const char *name : {"chromium", "chromium-browser", "google-chrome-stable",
                                  "google-chrome-beta", "google-chrome-unstable", "brave",
@@ -137,6 +136,67 @@ private Q_SLOTS:
                  LaunchRoute::Command);
         QCOMPARE(route(request("librewolf --profile %r/profile %u")).kind,
                  LaunchRoute::Mozilla);
+    }
+
+    void onlyPackagedProgramsAreTrusted_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("arguments");
+        QTest::addColumn<bool>("command");
+        const QString plain = QStringLiteral(" %u");
+        const QString profile = QStringLiteral(" --profile %r/work %u");
+        QTest::newRow("usr bin") << "usr/bin/chromium" << plain << false;
+        QTest::newRow("usr lib") << "usr/lib/chromium/chromium" << plain << false;
+        QTest::newRow("usr lib64") << "usr/lib64/firefox/firefox" << profile << false;
+        QTest::newRow("chrome") << "opt/google/chrome/google-chrome" << plain << false;
+        QTest::newRow("brave") << "opt/brave.com/brave/brave-browser" << plain << false;
+        QTest::newRow("brave-bin") << "opt/brave-bin/brave" << plain << false;
+        QTest::newRow("own opt chromium") << "opt/work/chromium" << plain << true;
+        QTest::newRow("own opt firefox") << "opt/work/firefox" << profile << true;
+        QTest::newRow("directly in opt") << "opt/brave" << plain << true;
+        QTest::newRow("below usr bin") << "usr/bin/work/chromium" << plain << true;
+        QTest::newRow("below usr lib") << "usr/lib/chromium/work/chromium" << plain << true;
+        QTest::newRow("below chrome") << "opt/google/chrome/work/google-chrome" << plain
+                                      << true;
+        QTest::newRow("similar directory") << "usr/lib/chromium-work/chromium" << plain
+                                           << true;
+        QTest::newRow("usr local chromium") << "usr/local/bin/chromium" << plain << true;
+        QTest::newRow("usr local firefox") << "usr/local/bin/firefox" << profile << true;
+    }
+
+    void onlyPackagedProgramsAreTrusted()
+    {
+        QFETCH(QString, file);
+        QFETCH(QString, arguments);
+        QFETCH(bool, command);
+        QVERIFY(QDir().mkpath(path("work")));
+        if (!QFile::exists(path(file)))
+            program(file);
+        QCOMPARE(route(request("%r/" + file + arguments)).kind == LaunchRoute::Command,
+                 command);
+
+        // Where a link ends decides, not where it is.
+        const QString name = QFileInfo(file).fileName();
+        link(file, "links/" + name);
+        QCOMPARE(route(request("%r/links/" + name + arguments)).kind
+                     == LaunchRoute::Command,
+                 command);
+    }
+
+    void packagedDirectoriesAreExact()
+    {
+        const QStringList expected{
+            "/usr/bin",
+            "/usr/lib/chromium", "/usr/lib/chromium-browser", "/usr/lib/firefox",
+            "/usr/lib/librewolf", "/usr/lib/thunderbird",
+            "/usr/lib64/chromium", "/usr/lib64/chromium-browser", "/usr/lib64/firefox",
+            "/usr/lib64/librewolf", "/usr/lib64/thunderbird",
+            "/opt/google/chrome", "/opt/google/chrome-beta", "/opt/google/chrome-unstable",
+            "/opt/brave.com/brave", "/opt/brave-bin"};
+        QCOMPARE(TrustedLayout().programDirectories, expected);
+        QVERIFY(isTrustedProgram("/usr/bin/chromium", TrustedLayout()));
+        QVERIFY(!isTrustedProgram("/opt/work/chromium", TrustedLayout()));
+        QVERIFY(!isTrustedProgram(QString(), TrustedLayout()));
     }
 
     void relativeSearchPathIsNotResolved()
@@ -321,6 +381,90 @@ private Q_SLOTS:
         write("home/.thunderbird/profiles.ini",
               "[Profile0]\nName=Work\nIsRelative=1\nPath=/absolute\n");
         QCOMPARE(mozillaNamedProfile("thunderbird", "Work", environment), QString());
+    }
+
+    void profileNumbersAreReadInOrder()
+    {
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("HOME"), path("home"));
+        write("home/.mozilla/firefox/profiles.ini",
+              "[Profile1]\nName=Second\nIsRelative=1\nPath=second\n"
+              "[Profile3]\nName=AfterGap\nIsRelative=1\nPath=third\n"
+              "[Profile0]\nName=First\nIsRelative=1\nPath=first\n");
+        QCOMPARE(mozillaNamedProfile("firefox", "First", environment),
+                 path("home/.mozilla/firefox/first"));
+        QCOMPARE(mozillaNamedProfile("firefox", "Second", environment),
+                 path("home/.mozilla/firefox/second"));
+        // Firefox stops at the missing Profile2.
+        QCOMPARE(mozillaNamedProfile("firefox", "AfterGap", environment), QString());
+    }
+
+    void profilePathIsTakenLiterally()
+    {
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("HOME"), path("home"));
+        const QByteArray special("a, \"b\" \\d \xc3\xa9");
+        const QByteArray entry("[Profile0]\nName=Work, \"x\"\nIsRelative=1\nPath="
+                               + special + "\n");
+        const QString profile =
+            path("home/.mozilla/firefox/" + QString::fromUtf8(special));
+        write("home/.mozilla/firefox/profiles.ini", entry);
+        QCOMPARE(mozillaNamedProfile("firefox", "Work, \"x\"", environment), profile);
+
+        // A broken section line anywhere leaves the whole file unused.
+        write("home/.mozilla/firefox/profiles.ini", entry + "[Profile1\n");
+        QCOMPARE(mozillaNamedProfile("firefox", "Work, \"x\"", environment), QString());
+
+        // Something that cannot be read as a file.
+        QVERIFY(QFile::remove(path("home/.mozilla/firefox/profiles.ini")));
+        QVERIFY(QDir().mkpath(path("home/.mozilla/firefox/profiles.ini")));
+        QCOMPARE(mozillaNamedProfile("firefox", "Work, \"x\"", environment), QString());
+    }
+
+    void iniValuesAreLiteral()
+    {
+        const auto sections = parseMozillaIni(
+            "\xef\xbb\xbf# comment\r\n; comment\r\n\r\n"
+            "before=any section\n"
+            "[General] \t\r"
+            "Path=/a, \"b\" \\d=\xc3\xa9; #x \n"
+            " \tIndented = kept \n"
+            "Empty=\n"
+            "no value\n"
+            "=no key\n"
+            "[Other]\nKey=1\n"
+            "[General]\nEmpty=now set");
+        QVERIFY(sections.has_value());
+        QHash<QString, QString> general;
+        general.insert("Path", QString::fromUtf8("/a, \"b\" \\d=\xc3\xa9; #x "));
+        general.insert("Indented ", " kept ");
+        general.insert("Empty", "now set");
+        QHash<QString, QString> other;
+        other.insert("Key", "1");
+        QCOMPARE(sections->size(), 2);
+        QCOMPARE(sections->value("General"), general);
+        QCOMPARE(sections->value("Other"), other);
+        QVERIFY(parseMozillaIni("").has_value());
+    }
+
+    void unclearIniIsNotUnderstood_data()
+    {
+        QTest::addColumn<QByteArray>("line");
+        QTest::newRow("unclosed section") << QByteArray("[Profile1");
+        QTest::newRow("text after section") << QByteArray("[Profile1] x");
+        QTest::newRow("empty section") << QByteArray("[]");
+        QTest::newRow("bracket in section") << QByteArray("[Pro[file1]");
+        QTest::newRow("second closing bracket") << QByteArray("[Profile1]]");
+        QTest::newRow("not UTF-8") << QByteArray("Path=\xff");
+        QTest::newRow("NUL") << QByteArray("Path=a\0b", 8);
+    }
+
+    void unclearIniIsNotUnderstood()
+    {
+        QFETCH(QByteArray, line);
+        const QByteArray good("[Profile0]\nName=Work\n");
+        QVERIFY(parseMozillaIni(good).has_value());
+        QVERIFY(!parseMozillaIni(good + line + '\n').has_value());
     }
 
     void mozillaEnvironment()

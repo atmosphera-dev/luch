@@ -216,8 +216,7 @@ class TransportProtocolsTest : public QObject
     TrustedLayout layout() const
     {
         TrustedLayout layout;
-        layout.programRoots = {path("usr")};
-        layout.excludedRoots.clear();
+        layout.programDirectories = packagedProgramDirectories(m_root);
         layout.systemConfig = path("etc");
         return layout;
     }

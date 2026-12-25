@@ -195,9 +195,9 @@ command would do:
 | Firefox, LibreWolf, Thunderbird | The command names a profile with `--profile <absolute path>`, or with `-P <name>` and only one profile has that name; the only other options are `--private-window`, `--new-window` and `--new-tab` |
 | Other apps | The desktop entry says `DBusActivatable=true` and the command is just the program and the URL |
 
-The first two rows also need the browser's own program, installed under `/usr`
-or `/opt` but not `/usr/local`. Each link goes only to the browser and profile
-you picked, with all of its options.
+The first two rows also need the browser's own program, in the directory where
+its package installs it. Each link goes only to the browser and profile you
+picked, with all of its options.
 
 In every other case Luch runs the command as written: wrapper scripts, `env`,
 Flatpak, Snap, Firefox without a named profile, or a browser that is not
