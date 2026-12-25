@@ -168,8 +168,9 @@ add_test(NAME launcher-requests COMMAND test-launcher-requests)
 add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
 add_executable(test-picker-window picker-window.cpp
     ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
-add_executable(test-picker-focus picker-focus.cpp ../src/core/focusloss.h
-    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+add_executable(test-picker-focus picker-focus.cpp recording-backend.h
+    ../src/core/focusloss.h
+    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h ${luch_launcher_sources})
 target_include_directories(test-picker-focus PRIVATE ../src/core)
 target_link_libraries(test-picker-focus PRIVATE Qt6::Quick Qt6::Test)
 add_test(NAME picker-focus COMMAND test-picker-focus)

@@ -93,6 +93,7 @@ struct Picker
     PickerSession session{&queue, &launcher};
     QStringList log;
     QStringList restored; // the current target each time
+    int focusWanted = 0;
 
     explicit Picker(const QStringList &urls)
     {
@@ -111,6 +112,8 @@ struct Picker
         QObject::connect(&session, &PickerSession::restoreRequested, &launcher, [this] {
             restored << queue.currentRaw();
         });
+        QObject::connect(&session, &PickerSession::focusWanted, &launcher,
+                         [this] { ++focusWanted; });
         QObject::connect(&session, &PickerSession::finished, &launcher, [this](int code) {
             log << QStringLiteral("finished %1").arg(code);
         });
@@ -658,20 +661,30 @@ private Q_SLOTS:
     }
 
     // What to do when something other than the user takes the focus.
-    void oneLinkIsGivenUpWhenAnotherAppTakesTheFocus()
-    {
-        Picker picker({"a"});
-        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss);
-    }
-
-    void waitingLinksAreKeptWhenAnotherAppTakesTheFocus()
+    void linksAreKeptWhenAnotherAppTakesTheFocus()
     {
         Picker picker({"a", "b"});
         QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
         QVERIFY(picker.queue.removeCurrent()); // dismissed, not opened
-        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Dismiss);
+        QCOMPARE(picker.queue.count(), 1);
+        QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
         picker.forward(QStringLiteral("c"));
         QCOMPARE(picker.session.focusLossAnswer(), FocusLoss::Ignore);
+    }
+
+    void aLinkWantsTheFocusOnlyForAPickerThatIsAlreadyShown()
+    {
+        Picker picker({"a", "b"});
+        QCOMPARE(picker.focusWanted, 0); // both came before the picker
+        picker.forward(QStringLiteral("c"));
+        QCOMPARE(picker.focusWanted, 1);
+        QVERIFY(picker.launch());
+        picker.session.dismiss();
+        picker.forward(QStringLiteral("d")); // shows the picker again
+        QCOMPARE(picker.log, (QStringList{"show a", "hide", "show d"}));
+        QCOMPARE(picker.focusWanted, 1);
+        picker.forward(QStringLiteral("e"));
+        QCOMPARE(picker.focusWanted, 2);
     }
 
     void focusIsTakenBackForLinksLeftAfterALaunch()

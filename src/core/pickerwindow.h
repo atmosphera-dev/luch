@@ -28,6 +28,8 @@ public:
     void hide();
     // Gives a shown picker the focus again.
     void restore();
+    // The same, but leaves a picker alone that has the focus.
+    void takeFocus();
 
 Q_SIGNALS:
     // The user or the compositor put the picker away; it is already hidden.

@@ -16,6 +16,7 @@ PickerSession::PickerSession(TargetQueue *queue, Launcher *launcher,
     // The queue ends every change of its current target with payloadChanged, so
     // the picker is shown only once the new target is fully published.
     connect(queue, &TargetQueue::payloadChanged, this, &PickerSession::update);
+    connect(queue, &TargetQueue::targetJoined, this, &PickerSession::onTargetJoined);
     connect(launcher, &Launcher::launched, this, &PickerSession::onLaunched);
     connect(launcher, &Launcher::copied, this, &PickerSession::onCopied);
     connect(launcher, &Launcher::focusMayHaveMoved, this,
@@ -41,9 +42,14 @@ FocusLoss PickerSession::focusLossAnswer() const
 {
     if (m_launcher->hasOutstanding())
         return FocusLoss::Ignore; // its result asks to restore the picker
-    if (m_openedAny && m_queue->count() > 0)
-        return FocusLoss::TakeBack;
-    return m_queue->count() > 1 ? FocusLoss::Ignore : FocusLoss::Dismiss;
+    return m_openedAny && m_queue->count() > 0 ? FocusLoss::TakeBack
+                                               : FocusLoss::Ignore;
+}
+
+void PickerSession::onTargetJoined()
+{
+    if (m_shown)
+        Q_EMIT focusWanted();
 }
 
 void PickerSession::onLaunched(quint64 identity)

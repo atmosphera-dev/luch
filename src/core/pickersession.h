@@ -32,9 +32,12 @@ Q_SIGNALS:
     void hideRequested();
     // The picker is still wanted, but a launch may have cost it the focus.
     void restoreRequested();
+    // A link joined the shown picker, which may be without the focus.
+    void focusWanted();
     void finished(int exitCode);
 
 private:
+    void onTargetJoined();
     void onLaunched(quint64 identity);
     void onCopied();
     void onFocusMayHaveMoved();

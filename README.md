@@ -41,6 +41,25 @@ The other sections describe Linux where the two differ.
 There is no rules engine yet: `rules[]` in the config is reserved and ignored.
 No phishing detector is bundled.
 
+## Download
+
+Each [release](https://github.com/atmosphera-dev/luch/releases) has these files:
+
+| File | For |
+| --- | --- |
+| `Luch-<version>-macos-arm64.zip` | Macs with Apple Silicon, macOS 14.4 or later; see [Install and first run](#install-and-first-run) |
+| `luch-<version>-1-x86_64.pkg.tar.zst` and `qt6-xdgiconqml-<version>-1-x86_64.pkg.tar.zst` | Up-to-date Arch Linux on x86_64 |
+
+On Arch, install both packages together:
+
+```sh
+sudo pacman -U luch-*.pkg.tar.zst qt6-xdgiconqml-*.pkg.tar.zst
+```
+
+They are built against the Qt that Arch ships on the day of the release. After
+a later Qt update, use the `luch` package from the AUR, which builds on your
+system. On other Linux distributions, build from source.
+
 ## Build and install
 
 | Dependency | Needed for |
