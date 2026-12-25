@@ -186,9 +186,10 @@ bool scriptAddsOptions(const QString &program)
     if (file.read(2) != "#!")
         return false;
     // Both families take their options with one dash or two. Single letters are
-    // left to the shell's own commands, except Firefox's -P.
+    // left to the shell's own commands, except Firefox's -P, which it reads in
+    // either case.
     static const QRegularExpression option(QStringLiteral(
-        "(^|\\W)(--?[A-Za-z][\\w-]+|-P)(\\W|$)"
+        "(^|\\W)(--?[A-Za-z][\\w-]+|-[Pp])(\\W|$)"
         "|CHROME_USER_DATA_DIR|CHROME_CONFIG_HOME|MOZ_|XRE_"));
     return option.match(QString::fromUtf8(file.readAll())).hasMatch();
 }

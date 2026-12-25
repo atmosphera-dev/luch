@@ -196,6 +196,8 @@ private Q_SLOTS:
             << chromium << QByteArray("#!/bin/sh\nexec c --incognito \"$@\"\n") << true;
         QTest::newRow("profile name")
             << firefox << QByteArray("#!/bin/sh\nexec f -P work \"$@\"\n") << true;
+        QTest::newRow("profile name, lower case")
+            << firefox << QByteArray("#!/bin/sh\nexec f -p work \"$@\"\n") << true;
         QTest::newRow("profile directory")
             << firefox << QByteArray("#!/bin/sh\nexec f --profile /w \"$@\"\n") << true;
         QTest::newRow("guest mode")
