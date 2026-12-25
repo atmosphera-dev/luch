@@ -129,6 +129,9 @@ unless Luch handles both `http` and `https`. Luch never does this on its own.
 
 ### Use
 
+Luch has no Dock icon and is not in the Cmd+Tab list. For the settings, open
+Luch from Finder or Spotlight, or run it with `--settings`.
+
 The options under [Usage](#usage) work with
 `/Applications/Luch.app/Contents/MacOS/Luch` in place of `luch`. `--daemon` does
 the same as opening Luch; if the icon is there already, it says so and exits.
