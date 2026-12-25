@@ -93,6 +93,17 @@ QVariantMap Target::toMap() const
             {QStringLiteral("raw"), raw}};
 }
 
+QString Target::forwardingArgument() const
+{
+    if (kind == HtmlFile)
+        return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
+    // QUrl accepts line breaks in a link and reads them as these codes.
+    QString link = raw;
+    link.replace(QLatin1Char('\n'), QLatin1String("%0A"));
+    link.replace(QLatin1Char('\r'), QLatin1String("%0D"));
+    return link;
+}
+
 bool Target::parse(const QString &argument, Target &target,
                    QString *errorMessage)
 {

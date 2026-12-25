@@ -1,6 +1,7 @@
 #include "singleinstance.h"
 
 #include "platform.h"
+#include "target.h"
 
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -23,9 +24,10 @@ SingleInstance::~SingleInstance()
         m_server->close();
 }
 
-bool SingleInstance::tryClaim(const QString &target)
+bool SingleInstance::tryClaim(const Target &target)
 {
-    switch (Platform::tryClaimSingleInstance(this, target)) {
+    const QString argument = target.forwardingArgument();
+    switch (Platform::tryClaimSingleInstance(this, argument)) {
     case Platform::InstanceClaim::Claimed:
         return true;
     case Platform::InstanceClaim::Forwarded:
@@ -45,7 +47,7 @@ bool SingleInstance::tryClaim(const QString &target)
     QLocalSocket socket;
     socket.connectToServer(path);
     if (socket.waitForConnected(1000)) {
-        socket.write(target.toUtf8() + '\n');
+        socket.write(argument.toUtf8() + '\n');
         socket.flush();
         socket.waitForBytesWritten(1000);
         socket.disconnectFromServer();
@@ -79,7 +81,7 @@ bool SingleInstance::registerSocket()
             connect(client, &QLocalSocket::readyRead, this, [this, client] {
                 while (client->canReadLine()) {
                     const QString line =
-                        QString::fromUtf8(client->readLine()).trimmed();
+                        QString::fromUtf8(client->readLine().chopped(1));
                     if (!line.isEmpty())
                         Q_EMIT targetArrived(line);
                 }

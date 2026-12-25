@@ -24,10 +24,12 @@ unchanged.
 `luch --settings` opens again: its window was missing from the build.
 A failed save no longer damages `settings.json` or shows a value that was not
 stored, a file that cannot be read or parsed is left alone, and unknown keys
-are kept.
+are kept. An HTML file opened while the picker is already open is found from
+any directory, also when its name contains a line break.
 
 - fix: package the settings window (`142776b`)
 - fix: keep the old settings when a save fails
+- fix: forward files by absolute URL
 
 ### Refactor
 

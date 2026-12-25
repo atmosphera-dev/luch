@@ -30,6 +30,10 @@ struct Target {
     // "url": urlForm, "raw": raw arg}.
     QVariantMap toMap() const;
 
+    // What another Luch process needs to open this target: an encoded absolute
+    // URL for a file, the original text for a web link. Never has a line break.
+    QString forwardingArgument() const;
+
     static bool parse(const QString &argument, Target &target,
                       QString *errorMessage);
 };

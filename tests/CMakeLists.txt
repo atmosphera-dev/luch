@@ -38,6 +38,13 @@ target_include_directories(test-target-queue PRIVATE ../src/core)
 target_link_libraries(test-target-queue PRIVATE Qt6::Core)
 add_test(NAME target-queue COMMAND test-target-queue)
 
+add_executable(test-target-forwarding target-forwarding.cpp
+    ../src/core/singleinstance.cpp ../src/core/singleinstance.h
+    ../src/core/target.cpp ../src/core/target.h)
+target_include_directories(test-target-forwarding PRIVATE ../src/core)
+target_link_libraries(test-target-forwarding PRIVATE Qt6::Network)
+add_test(NAME target-forwarding COMMAND test-target-forwarding)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     qt_add_executable(test-background-effect
         background-effect.cpp ../src/core/backdrop.h

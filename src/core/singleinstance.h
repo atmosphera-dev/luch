@@ -7,6 +7,8 @@ class QLocalServer;
 
 namespace Luch {
 
+struct Target;
+
 class SingleInstance : public QObject
 {
     Q_OBJECT
@@ -17,7 +19,7 @@ public:
 
     // Returns true if we claimed the channel (owner path). Otherwise
     // forwards target to the running owner and returns false.
-    bool tryClaim(const QString &target);
+    bool tryClaim(const Target &target);
 
 Q_SIGNALS:
     void targetArrived(const QString &target);

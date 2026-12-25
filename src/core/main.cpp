@@ -267,7 +267,7 @@ int main(int argc, char *argv[])
     for (;;) {
         QString parseError;
         if (Luch::Target::parse(raw, target, &parseError)) {
-            if (single.tryClaim(target.raw))
+            if (single.tryClaim(target))
                 break;
             exitWithoutPicker = 0;
         } else {
