@@ -301,10 +301,12 @@ Window {
             }
 
             Text {
+                objectName: "picker-alert"
                 visible: text !== ""
                 width: parent.width
                 topPadding: pickerMetrics.px(8)
-                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource) : "")
+                text: root.launchError || (root.redVerdict ? qsTr("Flagged by %1").arg(root.verdictSource)
+                                                               : root.drawerSettings.errorString)
                 color: "#ff9292"
                 font.family: "Inter"
                 font.pixelSize: pickerMetrics.px(12)

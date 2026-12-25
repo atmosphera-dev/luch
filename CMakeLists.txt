@@ -37,6 +37,8 @@ if(TARGET xdgiconqml::xdgiconqml AND NOT TARGET xdgiconqmlplugin)
 endif()
 
 qt_add_executable(luch
+    src/atomicjson.cpp
+    src/atomicjson.h
     src/augmentationpipeline.cpp
     src/augmentationpipeline.h
     src/backgroundeffect.cpp
@@ -58,6 +60,8 @@ qt_add_executable(luch
     src/queue.h
     src/settings.cpp
     src/settings.h
+    src/settingtoggle.cpp
+    src/settingtoggle.h
     src/singleinstance.cpp
     src/singleinstance.h
     src/target.cpp

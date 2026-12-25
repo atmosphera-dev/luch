@@ -21,7 +21,10 @@ TestCase {
     property ListModel browserRegistry: ListModel {
         ListElement { name: "Capture"; iconName: ""; shortcutHint: "C" }
     }
-    property QtObject settings: QtObject { property bool showDissection: false }
+    property QtObject settings: QtObject {
+        property bool showDissection: false
+        property string errorString: ""
+    }
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
         property var appliedRects: []
@@ -241,6 +244,30 @@ TestCase {
             queue.currentPayload = original
             queue.currentChanged()
             queue.payloadChanged()
+        }
+    }
+
+    function test_alert_line_shows_settings_errors_after_more_urgent_ones() {
+        const original = queue.currentPayload
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const alert = findChild(picker.contentItem, "picker-alert")
+            verify(alert)
+            compare(alert.visible, false)
+            settings.errorString = "Settings not saved"
+            compare(alert.text, "Settings not saved")
+            tryCompare(alert, "visible", true)
+
+            queue.currentPayload = { original: original.original,
+                                     detected: [{ verdict: "phishing", source: "list" }] }
+            queue.payloadChanged()
+            compare(alert.text, "Flagged by list")
+            launcher.launchFailed("Launch failed")
+            compare(alert.text, "Launch failed")
+        } finally {
+            settings.errorString = ""
+            queue.currentPayload = original
         }
     }
 }

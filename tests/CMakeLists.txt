@@ -44,10 +44,21 @@ target_include_directories(test-background-effect PRIVATE ../src ${CMAKE_CURRENT
 target_link_libraries(test-background-effect PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::WaylandClient)
 add_test(NAME background-effect COMMAND test-background-effect)
 
-add_executable(test-settings-persistence settings-persistence.cpp ../src/settings.cpp ../src/settings.h)
+add_executable(test-settings-persistence settings-persistence.cpp
+    ../src/atomicjson.cpp ../src/config.cpp ../src/config.h
+    ../src/settings.cpp ../src/settings.h)
 target_include_directories(test-settings-persistence PRIVATE ../src)
-target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
+target_link_libraries(test-settings-persistence PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME settings-persistence COMMAND test-settings-persistence)
+
+add_executable(test-setting-toggle setting-toggle.cpp
+    ../src/atomicjson.cpp ../src/settings.cpp ../src/settings.h
+    ../src/settingtoggle.cpp)
+target_include_directories(test-setting-toggle PRIVATE ../src)
+target_link_libraries(test-setting-toggle PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME setting-toggle COMMAND test-setting-toggle)
+set_tests_properties(setting-toggle PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # Loads the components from ui/ as plain files, so no module build is needed.
 add_executable(test-qml qml-runner.cpp)

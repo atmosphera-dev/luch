@@ -29,6 +29,7 @@
 #include "pickerwindow.h"
 #include "queue.h"
 #include "settings.h"
+#include "settingtoggle.h"
 #include "singleinstance.h"
 #include "target.h"
 #include "urltools.h"
@@ -45,9 +46,8 @@ void logPayload(const QVariantMap &payload)
                    .toJson(QJsonDocument::Compact));
 }
 
-// `luch --daemon`: the minimal resident settings daemon — its whole
-// job is settings + tray; pickers stay short-lived and read settings
-// at startup.
+// `luch --daemon`: the minimal resident settings daemon. Its whole job is
+// settings + tray; pickers stay short-lived.
 int runDaemon(int argc, char *argv[])
 {
     // QApplication (not QGuiApplication): QSystemTrayIcon + QMenu are
@@ -57,24 +57,22 @@ int runDaemon(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
 
     Luch::Settings settings;
-    settings.save(); // daemon-owned: materialize (incl. one-time migration)
+    // Store a missing file or a pending migration. On failure the tray stays
+    // up, so a repaired file can be changed without a restart.
+    settings.save();
 
     QSystemTrayIcon tray(QIcon::fromTheme(QStringLiteral("luch")));
     tray.setToolTip(QStringLiteral("luch — link router settings"));
 
     QMenu menu;
-    QAction *const dissectionAction =
-        menu.addAction(QObject::tr("Always show bottom panel"));
-    dissectionAction->setCheckable(true);
-    dissectionAction->setChecked(settings.showDissection());
-    QObject::connect(dissectionAction, &QAction::toggled, &settings,
-                     &Luch::Settings::setShowDissection);
-
-    QAction *const logAction = menu.addAction(QObject::tr("Log payload"));
-    logAction->setCheckable(true);
-    logAction->setChecked(settings.logPayload());
-    QObject::connect(logAction, &QAction::toggled, &settings,
-                     &Luch::Settings::setLogPayload);
+    Luch::bindSettingToggle(
+        menu.addAction(QObject::tr("Always show bottom panel")), &settings,
+        &Luch::Settings::showDissection, &Luch::Settings::setShowDissection,
+        &Luch::Settings::showDissectionChanged);
+    Luch::bindSettingToggle(
+        menu.addAction(QObject::tr("Log payload")), &settings,
+        &Luch::Settings::logPayload, &Luch::Settings::setLogPayload,
+        &Luch::Settings::logPayloadChanged);
 
     menu.addSeparator();
     QAction *const quitAction = menu.addAction(QObject::tr("Quit"));
@@ -275,8 +273,6 @@ const QString priorShellIntegration =
         return 0; // handed off to the running instance
 
     Luch::Config config;
-    // Pickers read the unified settings at startup (daemon-owned;
-    // they never write).
     Luch::Settings settings;
     Luch::AugmentationPipeline pipeline;
     pipeline.setPluginConfigs(settings.pluginConfigs());

@@ -12,6 +12,7 @@ Window {
 
     width: 320
     height: contentPad * 2 + rowHeight * 2 + 12
+            + (errorText.visible ? errorText.implicitHeight + 12 : 0)
     visible: true
     title: qsTr("luch — settings")
     color: "#1e293b"
@@ -132,6 +133,20 @@ Window {
                 Accessible.onPressAction:
                     settingsWindow.settings.logPayload = !settingsWindow.settings.logPayload
             }
+        }
+
+        Text {
+            id: errorText
+            objectName: "settingsError"
+
+            width: parent.width
+            visible: text !== ""
+            text: settingsWindow.settings.errorString
+            color: "#ff9292"
+            font.family: "Jura"
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.Alert
         }
     }
 }
