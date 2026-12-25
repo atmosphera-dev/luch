@@ -1,6 +1,6 @@
 # Verification plugins — built but never installed. Each exercises one
 # contract: socket-probe proves the offline sandbox; delay-unwrap
-# proves the async contract (picker before slices, late patchSlice).
+# proves the async contract (picker before slices, late payloadUpdated).
 add_library(test-plugin-socket-probe MODULE
     plugins/socket-probe/socketprobeplugin.cpp
     plugins/socket-probe/socketprobeplugin.h

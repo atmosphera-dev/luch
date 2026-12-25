@@ -15,11 +15,13 @@
 //    the network worker and is disabled by default (privacy-first;
 //    user opts in). There is no "priority": position is decided by the
 //    phase ladder, never by the plugin.
-//  - User config = optional ~/.config/luch/plugins/<id>.json
-//    ({"enabled": …} + plugin-specific keys); absent file = enabled,
-//    empty settings. Passed once via init() after load. Per-plugin
-//    config may only DOWNGRADE capabilities (e.g. force a declared
-//    online plugin offline); nothing lets a plugin escalate online.
+//  - User config = optional plugins.<id> object in
+//    ~/.config/luch/settings.json ({"enabled", "inet"} + plugin-specific
+//    keys); without one an offline plugin is enabled with empty settings
+//    and an online one is disabled. Passed once via init() after load.
+//    Per-plugin config may only DOWNGRADE capabilities (e.g. force a
+//    declared online plugin offline); nothing lets a plugin escalate
+//    online.
 //  - augment() receives the chain state as a map:
 //      {"kind": "url"|"htmlfile",
 //       "url":  <current working URL (starts as the original)>,
@@ -33,7 +35,8 @@
 //    plugin-owned. Slice presence carries no meaning: consumers check
 //    "url" and nothing else. The reserved set may grow additively;
 //    never redefine "url".
-//  - Must be fast + synchronous + never throw; invalid slice is dropped.
+//  - Must be fast + synchronous + never throw; a "url" that is not a
+//    nonempty string is dropped, the rest of the slice is kept.
 //  - ABI note: pre-1.0 the vtable may still change (e.g. init() was
 //    added after augment()); the IID bumps on any breaking change.
 class LuchTargetAugmenter {
