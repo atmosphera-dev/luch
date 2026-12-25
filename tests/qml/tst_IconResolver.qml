@@ -4,6 +4,11 @@ import "../../ui" as UI
 
 TestCase {
     name: "IconResolver"
+    width: 100
+    height: 100
+    // Items report themselves as hidden unless their window is shown.
+    visible: true
+    when: windowShown
 
     Component {
         id: iconComponent
