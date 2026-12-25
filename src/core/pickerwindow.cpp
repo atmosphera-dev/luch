@@ -15,9 +15,13 @@ PickerWindow::PickerWindow(QQuickWindow *window, QObject *parent)
 {
     Q_ASSERT(window);
     Platform::configurePickerWindow(window);
+    m_watch = Platform::watchDesktop(
+        [this](DesktopEvent event) { onDesktopEvent(event); });
     window->installEventFilter(this);
     connect(window, &QQuickWindow::closing, this, &PickerWindow::dismiss);
 }
+
+PickerWindow::~PickerWindow() = default;
 
 void PickerWindow::setFocusLossAnswer(std::function<FocusLoss()> answer)
 {
@@ -30,6 +34,7 @@ void PickerWindow::show()
         return;
     m_shown = true;
     m_wasActive = false;
+    m_takingBack = false;
     Platform::showPickerWindow(m_window);
 }
 
@@ -47,8 +52,10 @@ void PickerWindow::hide()
 
 void PickerWindow::restore()
 {
-    if (m_shown)
-        Platform::showPickerWindow(m_window);
+    if (!m_shown)
+        return;
+    m_takingBack = !m_wasActive;
+    Platform::showPickerWindow(m_window);
 }
 
 void PickerWindow::dismiss()
@@ -59,12 +66,23 @@ void PickerWindow::dismiss()
     Q_EMIT dismissed();
 }
 
-// A click outside, on the Dock, or Cmd+Tab never reaches the picker, but the
-// system counts it. A browser that comes to the front leaves the count alone.
+void PickerWindow::onDesktopEvent(DesktopEvent event)
+{
+    if (event != DesktopEvent::OtherAppActivated) {
+        m_userLeaving = event == DesktopEvent::UserLeaving;
+        return;
+    }
+    // The picker had the focus back for so short that its window never became
+    // active, so there is no WindowDeactivate either.
+    if (m_shown && !m_wasActive && std::exchange(m_takingBack, false))
+        onFocusLost();
+}
+
+// The input that takes the focus away is reported before the loss. An app that
+// comes to the front by itself has none.
 bool PickerWindow::userTookFocus() const
 {
-    const auto inputs = Platform::userInputCount();
-    return !inputs || inputs != m_seenInputs;
+    return !m_watch || m_userLeaving;
 }
 
 void PickerWindow::onFocusLost()
@@ -92,11 +110,8 @@ bool PickerWindow::eventFilter(QObject *watched, QEvent *event)
         switch (event->type()) {
         case QEvent::WindowActivate:
             m_wasActive = true;
-            m_seenInputs = Platform::userInputCount();
-            break;
-        case QEvent::KeyPress:
-        case QEvent::MouseButtonPress:
-            m_seenInputs = Platform::userInputCount();
+            m_takingBack = false;
+            m_userLeaving = false; // earlier input did not cause the next loss
             break;
         case QEvent::WindowDeactivate:
             if (std::exchange(m_wasActive, false))

@@ -81,7 +81,7 @@ private Q_SLOTS:
 
     void userInputIsUnknownWithoutADesktop()
     {
-        QVERIFY(!Platform::userInputCount().has_value());
+        QVERIFY(!Platform::watchDesktop([](DesktopEvent) {}));
     }
 
     void restoringAHiddenPickerDoesNothing()

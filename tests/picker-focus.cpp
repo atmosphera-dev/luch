@@ -8,10 +8,11 @@
 using namespace Luch;
 
 namespace {
-// Stands in for the platform: the user's input so far, and how often the picker
-// was brought to the front.
+// Stands in for the platform: reports events of the desktop, and counts how often
+// the picker was brought to the front.
 struct RecordingPlatform {
-    std::optional<quint64> inputs = 7;
+    bool canWatch = true;
+    std::function<void(DesktopEvent)> report;
     int shows = 0;
 } platform;
 } // namespace
@@ -24,9 +25,10 @@ void Platform::showPickerWindow(QQuickWindow *window)
     window->show();
 }
 
-std::optional<quint64> Platform::userInputCount()
+std::unique_ptr<DesktopWatch> Platform::watchDesktop(std::function<void(DesktopEvent)> report)
 {
-    return platform.inputs;
+    platform.report = std::move(report);
+    return platform.canWatch ? std::make_unique<DesktopWatch>() : nullptr;
 }
 
 // Who caused the focus loss decides whether the picker goes away.
@@ -88,7 +90,8 @@ private Q_SLOTS:
             QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
             picker.show();
             send(window, QEvent::WindowActivate);
-            ++*platform.inputs;
+            platform.report(DesktopEvent::PickerInput);
+            platform.report(DesktopEvent::UserLeaving);
             send(window, QEvent::WindowDeactivate);
             QCOMPARE(dismissed.size(), 1);
             QVERIFY(!window.isVisible());
@@ -106,9 +109,10 @@ private Q_SLOTS:
         send(window, QEvent::WindowActivate);
         send(window, QEvent::WindowDeactivate);
         QCOMPARE(dismissed.size(), 0);
-        ++*platform.inputs;
+        platform.report(DesktopEvent::UserLeaving); // at work in the other app
+        QCOMPARE(dismissed.size(), 0);
         send(window, QEvent::WindowActivate);
-        ++*platform.inputs;
+        platform.report(DesktopEvent::UserLeaving);
         send(window, QEvent::WindowDeactivate);
         QCOMPARE(dismissed.size(), 1);
         QVERIFY(!window.isVisible());
@@ -118,7 +122,7 @@ private Q_SLOTS:
     void anUnknownCauseDismisses()
     {
         QQuickWindow window;
-        platform.inputs.reset();
+        platform.canWatch = false;
         PickerWindow picker(&window);
         picker.setFocusLossAnswer([] { return FocusLoss::TakeBack; });
         QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
@@ -128,7 +132,7 @@ private Q_SLOTS:
         QCOMPARE(dismissed.size(), 1);
     }
 
-    // The key or click that picked the browser is not what took the focus.
+    // The key or click that picked the browser, also in a shortcut with Command.
     void inputThePickerReceivedIsNotALoss()
     {
         QQuickWindow window;
@@ -137,17 +141,28 @@ private Q_SLOTS:
         QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
         picker.show();
         send(window, QEvent::WindowActivate);
-        ++*platform.inputs;
-        QKeyEvent key(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
-        QCoreApplication::sendEvent(&window, &key);
+        platform.report(DesktopEvent::PickerInput);
         send(window, QEvent::WindowDeactivate);
         QCOMPARE(dismissed.size(), 0);
 
         send(window, QEvent::WindowActivate);
-        ++*platform.inputs;
-        QMouseEvent click(QEvent::MouseButtonPress, QPointF(1, 1), QPointF(1, 1),
-                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(&window, &click);
+        platform.report(DesktopEvent::UserLeaving);
+        platform.report(DesktopEvent::PickerInput);
+        send(window, QEvent::WindowDeactivate);
+        QCOMPARE(dismissed.size(), 0);
+        QVERIFY(window.isVisible());
+    }
+
+    // What the user did in the other app says nothing about the next loss.
+    void inputBeforeThePickerBecameActiveIsForgotten()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.setFocusLossAnswer([] { return FocusLoss::TakeBack; });
+        QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
+        picker.show();
+        platform.report(DesktopEvent::UserLeaving);
+        send(window, QEvent::WindowActivate);
         send(window, QEvent::WindowDeactivate);
         QCOMPARE(dismissed.size(), 0);
         QVERIFY(window.isVisible());
@@ -168,6 +183,65 @@ private Q_SLOTS:
         QCoreApplication::processEvents();
         QCOMPARE(platform.shows, 3);
         QCOMPARE(dismissed.size(), 0);
+        QVERIFY(window.isVisible());
+    }
+
+    // The browser takes the focus back before the picker's window has it.
+    void aBrowserThatOvertakesThePickerLosesTheFocusAgain()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.setFocusLossAnswer([] { return FocusLoss::TakeBack; });
+        picker.show();
+        send(window, QEvent::WindowActivate);
+        platform.report(DesktopEvent::OtherAppActivated); // its loss follows
+        QCoreApplication::processEvents();
+        QCOMPARE(platform.shows, 1);
+        send(window, QEvent::WindowDeactivate);
+        QCoreApplication::processEvents();
+        QCOMPARE(platform.shows, 2);
+        platform.report(DesktopEvent::OtherAppActivated);
+        QCoreApplication::processEvents();
+        QCOMPARE(platform.shows, 3);
+        send(window, QEvent::WindowActivate);
+        platform.report(DesktopEvent::OtherAppActivated);
+        QCoreApplication::processEvents();
+        QCOMPARE(platform.shows, 3);
+        QVERIFY(window.isVisible());
+    }
+
+    void theUserCanOvertakeThePickerToo()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.setFocusLossAnswer([] { return FocusLoss::TakeBack; });
+        QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
+        picker.show();
+        QCoreApplication::processEvents(); // the window's own activation
+        send(window, QEvent::WindowActivate);
+        send(window, QEvent::WindowDeactivate);
+        QCoreApplication::processEvents();
+        platform.report(DesktopEvent::UserLeaving);
+        platform.report(DesktopEvent::OtherAppActivated);
+        QCOMPARE(dismissed.size(), 1);
+        QVERIFY(!window.isVisible());
+    }
+
+    // It stays open without the focus: what other apps do is not a loss.
+    void aPickerThatDoesNotWantTheFocusIgnoresOtherApps()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.setFocusLossAnswer([] { return FocusLoss::Ignore; });
+        QSignalSpy dismissed(&picker, &PickerWindow::dismissed);
+        picker.show();
+        send(window, QEvent::WindowActivate);
+        send(window, QEvent::WindowDeactivate);
+        platform.report(DesktopEvent::UserLeaving);
+        platform.report(DesktopEvent::OtherAppActivated);
+        QCoreApplication::processEvents();
+        QCOMPARE(dismissed.size(), 0);
+        QCOMPARE(platform.shows, 1);
         QVERIFY(window.isVisible());
     }
 

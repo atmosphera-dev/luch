@@ -322,6 +322,14 @@ if(APPLE)
         Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     add_test(NAME mac-picker-position COMMAND test-mac-picker-position)
 
+    add_executable(test-mac-user-input mac-user-input.cpp
+        ../src/mac/pickerwindow_mac.mm)
+    set_target_properties(test-mac-user-input PROPERTIES OBJCXX_STANDARD 20)
+    target_include_directories(test-mac-user-input PRIVATE ../src/core ../src/mac)
+    target_link_libraries(test-mac-user-input PRIVATE
+        Qt6::Quick Qt6::Test "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    add_test(NAME mac-user-input COMMAND test-mac-user-input)
+
     add_executable(test-mac-tray-icon mac-tray-icon.cpp
         ../src/mac/bundleiconprovider.mm ../src/mac/platform_mac.cpp)
     qt_add_resources(test-mac-tray-icon "mac-tray-test" PREFIX "/Luch"

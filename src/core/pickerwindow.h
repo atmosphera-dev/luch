@@ -1,11 +1,12 @@
 #pragma once
 
 #include "focusloss.h"
+#include "desktopwatch.h"
 
 #include <QObject>
 
 #include <functional>
-#include <optional>
+#include <memory>
 
 class QQuickWindow;
 
@@ -17,6 +18,7 @@ class PickerWindow : public QObject
 
 public:
     explicit PickerWindow(QQuickWindow *window, QObject *parent = nullptr);
+    ~PickerWindow() override;
 
     // Asked when the picker loses the focus and the user did not cause it. The
     // user always dismisses the picker, and so does any loss without an answer.
@@ -36,15 +38,18 @@ protected:
 
 private:
     void dismiss();
+    void onDesktopEvent(DesktopEvent event);
     void onFocusLost();
     bool userTookFocus() const;
 
     QQuickWindow *m_window = nullptr;
     std::function<FocusLoss()> m_focusLossAnswer;
-    // The user's input up to the last one the picker received while active.
-    std::optional<quint64> m_seenInputs;
+    std::unique_ptr<DesktopWatch> m_watch;
+    // The last input since the picker became active was the user turning away.
+    bool m_userLeaving = false;
     bool m_shown = false;
     bool m_wasActive = false;
+    bool m_takingBack = false; // asked for the focus, not active yet
 };
 
 } // namespace Luch
