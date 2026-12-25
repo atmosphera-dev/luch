@@ -28,6 +28,8 @@ void TargetQueue::append(quint64 identity, const Target &target,
     if (first) {
         Q_EMIT currentChanged();
         Q_EMIT payloadChanged();
+    } else {
+        Q_EMIT targetJoined();
     }
 }
 

@@ -388,6 +388,8 @@ int main(int argc, char *argv[])
         picker.setFocusLossAnswer([&session] { return session.focusLossAnswer(); });
         QObject::connect(&session, &Luch::PickerSession::restoreRequested,
                          &picker, &Luch::PickerWindow::restore);
+        QObject::connect(&session, &Luch::PickerSession::focusWanted,
+                         &picker, &Luch::PickerWindow::takeFocus);
     }
     // Accepted launches outlive the picker window; PickerSession ends us.
     app.setQuitOnLastWindowClosed(false);

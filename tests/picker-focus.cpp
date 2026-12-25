@@ -1,5 +1,10 @@
+#include "launcher.h"
+#include "pickersession.h"
 #include "pickerwindow.h"
 #include "platform.h"
+#include "queue.h"
+#include "recording-backend.h"
+#include "transport.h"
 
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -31,6 +36,33 @@ std::unique_ptr<DesktopWatch> Platform::watchDesktop(std::function<void(DesktopE
     return platform.canWatch ? std::make_unique<DesktopWatch>() : nullptr;
 }
 
+namespace {
+// The window with the links it shows, wired as main.cpp wires them on macOS.
+struct PickerWithLinks {
+    TargetQueue queue;
+    RecordingBackend backend;
+    Launcher launcher{backend};
+    PickerSession session{&queue, &launcher};
+    QQuickWindow window;
+    PickerWindow picker{&window};
+
+    explicit PickerWithLinks(int links)
+    {
+        QObject::connect(&session, &PickerSession::showRequested, &picker, &PickerWindow::show);
+        QObject::connect(&session, &PickerSession::hideRequested, &picker, &PickerWindow::hide);
+        QObject::connect(&picker, &PickerWindow::dismissed, &session, &PickerSession::dismiss);
+        QObject::connect(&session, &PickerSession::focusWanted, &picker,
+                         &PickerWindow::takeFocus);
+        picker.setFocusLossAnswer([this] { return session.focusLossAnswer(); });
+        while (links-- > 0)
+            addLink();
+        session.start();
+    }
+
+    void addLink() { queue.append(queue.reserveIdentity(), {}, {}); }
+};
+} // namespace
+
 // Who caused the focus loss decides whether the picker goes away.
 class PickerFocusTest : public QObject
 {
@@ -48,18 +80,14 @@ private Q_SLOTS:
     void losingFocusWithoutUserInputFollowsTheAnswer_data()
     {
         QTest::addColumn<FocusLoss>("answer");
-        QTest::addColumn<bool>("staysOpen");
         QTest::addColumn<int>("focusRequests");
-        QTest::newRow("dismiss") << FocusLoss::Dismiss << false << 0;
-        QTest::newRow("links wait or a launch is outstanding")
-            << FocusLoss::Ignore << true << 0;
-        QTest::newRow("links are left") << FocusLoss::TakeBack << true << 1;
+        QTest::newRow("links wait or a launch is outstanding") << FocusLoss::Ignore << 0;
+        QTest::newRow("links are left") << FocusLoss::TakeBack << 1;
     }
 
     void losingFocusWithoutUserInputFollowsTheAnswer()
     {
         QFETCH(FocusLoss, answer);
-        QFETCH(bool, staysOpen);
         QFETCH(int, focusRequests);
         QQuickWindow window;
         PickerWindow picker(&window);
@@ -71,19 +99,69 @@ private Q_SLOTS:
             send(window, QEvent::WindowActivate);
             send(window, QEvent::WindowDeactivate);
             QCoreApplication::processEvents();
-            QCOMPARE(window.isVisible(), staysOpen);
-            QCOMPARE(dismissed.size(), staysOpen ? 0 : 1);
+            QVERIFY(window.isVisible());
+            QCOMPARE(dismissed.size(), 0);
             QCOMPARE(platform.shows, 1 + focusRequests * loss);
-            if (!staysOpen)
-                break;
         }
+    }
+
+    void aSingleLinkSurvivesAnotherApp()
+    {
+        PickerWithLinks open(1);
+        send(open.window, QEvent::WindowActivate);
+        platform.report(DesktopEvent::OtherAppActivated);
+        send(open.window, QEvent::WindowDeactivate);
+        QVERIFY(open.window.isVisible());
+        QCOMPARE(open.queue.count(), 1);
+        QCOMPARE(platform.shows, 1); // and leaves the focus to the other app
+    }
+
+    void aLinkThatArrivesTakesTheFocusOnlyIfThePickerLostIt()
+    {
+        PickerWithLinks open(1);
+        send(open.window, QEvent::WindowActivate);
+        open.addLink();
+        QCOMPARE(platform.shows, 1);
+        send(open.window, QEvent::WindowDeactivate);
+        open.addLink();
+        QCOMPARE(platform.shows, 2);
+        send(open.window, QEvent::WindowActivate);
+        open.addLink();
+        QCOMPARE(platform.shows, 2);
+
+        platform.report(DesktopEvent::UserLeaving);
+        send(open.window, QEvent::WindowDeactivate);
+        QVERIFY(!open.window.isVisible());
+        QCOMPARE(open.queue.count(), 0);
+    }
+
+    // The click on that link in the other app is over when it arrives.
+    void inputBeforeALinkArrivedDoesNotDismiss()
+    {
+        PickerWithLinks open(1);
+        send(open.window, QEvent::WindowActivate);
+        send(open.window, QEvent::WindowDeactivate);
+        platform.report(DesktopEvent::UserLeaving);
+        open.addLink();
+        QCOMPARE(platform.shows, 2);
+        platform.report(DesktopEvent::OtherAppActivated);
+        QVERIFY(open.window.isVisible());
+        QCOMPARE(open.queue.count(), 2);
+    }
+
+    void aHiddenPickerDoesNotTakeTheFocus()
+    {
+        QQuickWindow window;
+        PickerWindow picker(&window);
+        picker.takeFocus();
+        QCOMPARE(platform.shows, 0);
+        QVERIFY(!window.isVisible());
     }
 
     // A click outside, a click on the Dock, Cmd+Tab.
     void theUserAlwaysDismisses()
     {
-        for (const FocusLoss answer :
-             {FocusLoss::Dismiss, FocusLoss::Ignore, FocusLoss::TakeBack}) {
+        for (const FocusLoss answer : {FocusLoss::Ignore, FocusLoss::TakeBack}) {
             QQuickWindow window;
             PickerWindow picker(&window);
             picker.setFocusLossAnswer([answer] { return answer; });

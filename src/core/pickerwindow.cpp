@@ -58,6 +58,14 @@ void PickerWindow::restore()
     Platform::showPickerWindow(m_window);
 }
 
+void PickerWindow::takeFocus()
+{
+    if (m_wasActive)
+        return;
+    m_userLeaving = false; // earlier input does not cause the next loss
+    restore();
+}
+
 void PickerWindow::dismiss()
 {
     if (!m_shown)
@@ -87,13 +95,11 @@ bool PickerWindow::userTookFocus() const
 
 void PickerWindow::onFocusLost()
 {
-    const FocusLoss answer = userTookFocus() || !m_focusLossAnswer
-        ? FocusLoss::Dismiss
-        : m_focusLossAnswer();
-    switch (answer) {
-    case FocusLoss::Dismiss:
+    if (userTookFocus() || !m_focusLossAnswer) {
         dismiss();
-        break;
+        return;
+    }
+    switch (m_focusLossAnswer()) {
     case FocusLoss::Ignore:
         break;
     case FocusLoss::TakeBack:

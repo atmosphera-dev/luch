@@ -48,6 +48,7 @@ public:
 
 Q_SIGNALS:
     void countChanged();
+    void targetJoined(); // a target was added behind others
     void cursorChanged();
     void currentChanged();
     void payloadChanged();

@@ -13,6 +13,8 @@ void recordSignals(Luch::TargetQueue &queue, QStringList &log)
     });
     QObject::connect(&queue, &TargetQueue::countChanged,
                      [&log] { log << QStringLiteral("count"); });
+    QObject::connect(&queue, &TargetQueue::targetJoined,
+                     [&log] { log << QStringLiteral("joined"); });
     QObject::connect(&queue, &TargetQueue::cursorChanged,
                      [&log] { log << QStringLiteral("cursor"); });
     QObject::connect(&queue, &TargetQueue::currentChanged,
@@ -47,7 +49,8 @@ bool checkRemoveByIdentity()
                          {"count", "current", "payload"});
     for (int i = 0; i < 3; ++i)
         queue.append(queue.reserveIdentity(), {}, {});
-    passed &= checkState("more appends", queue, 1, 0, log, {"count", "count", "count"});
+    passed &= checkState("more appends", queue, 1, 0, log,
+                         {"count", "joined", "count", "joined", "count", "joined"});
     queue.moveCursor(2);
     log.clear();
     passed &= queue.removeByIdentity(1);
