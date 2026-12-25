@@ -59,7 +59,7 @@ void XdgActivationTokenRequester::registryHandleRemove(void *data,
 }
 
 XdgActivationTokenRequester::XdgActivationTokenRequester(QObject *parent)
-    : QObject(parent)
+    : FocusTokenRequester(parent)
     , d(new Private)
 {
     auto *waylandApp = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();

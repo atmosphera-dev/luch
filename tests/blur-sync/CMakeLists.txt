@@ -1,6 +1,6 @@
 # Standalone blur-sync integration probe — configured on its own
 # (cmake -S tests/blur-sync -B build-blur-sync), NOT part of the root
-# build. It compiles the PRODUCTION src/backgroundeffect.cpp from the
+# build. It compiles the PRODUCTION src/linux/backgroundeffect.cpp from the
 # enclosing source tree so baseline and patched trees are compared with
 # an identical fixture. See ~/Documents/luch/plans/blur-frame-synchronization.
 cmake_minimum_required(VERSION 3.21)
@@ -28,8 +28,9 @@ get_filename_component(LUCH_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
 qt_add_executable(blur-sync-probe
     main.cpp
-    ${LUCH_ROOT}/src/backgroundeffect.cpp
-    ${LUCH_ROOT}/src/backgroundeffect.h
+    ${LUCH_ROOT}/src/core/backdrop.h
+    ${LUCH_ROOT}/src/linux/backgroundeffect.cpp
+    ${LUCH_ROOT}/src/linux/backgroundeffect.h
 )
 
 qt6_generate_wayland_protocol_client_sources(blur-sync-probe
@@ -37,7 +38,7 @@ qt6_generate_wayland_protocol_client_sources(blur-sync-probe
 )
 
 target_include_directories(blur-sync-probe PRIVATE
-    ${LUCH_ROOT}/src ${CMAKE_CURRENT_BINARY_DIR})
+    ${LUCH_ROOT}/src/core ${LUCH_ROOT}/src/linux ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(blur-sync-probe PRIVATE
     Qt6::Core
     Qt6::Gui

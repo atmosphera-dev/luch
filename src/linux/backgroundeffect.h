@@ -1,10 +1,11 @@
 #pragma once
 
 #include <QList>
-#include <QObject>
 #include <QPointer>
 #include <QRect>
 #include <QVariantList>
+
+#include "backdrop.h"
 
 class QWindow;
 
@@ -13,16 +14,15 @@ class QWindow;
 // from the registry; when the compositor doesn't speak the protocol
 // (or reports no blur capability) everything degrades silently to the
 // graphite fallback — no error, no configuration.
-class BackgroundEffect : public QObject
+class BackgroundEffect : public Luch::Backdrop
 {
     Q_OBJECT
-    Q_PROPERTY(bool blurAvailable READ blurAvailable NOTIFY blurAvailableChanged)
 
 public:
     explicit BackgroundEffect(QObject *parent = nullptr);
     ~BackgroundEffect() override;
 
-    bool blurAvailable() const;
+    bool blurAvailable() const override;
     static bool computeBlurAvailable(bool managerReady, bool blurCapable,
                                      bool hasCompositor);
 
@@ -31,7 +31,7 @@ public:
     // synchronization once the manager, blur capability, compositor
     // global, and native surface are all ready — whenever those
     // prerequisites complete.
-    void setWindow(QWindow *window);
+    void setWindow(QWindow *window) override;
 
     // Stages the desired blur region: [{x, y, width, height}] in
     // surface-local coordinates — the translucent areas of the picker
@@ -41,12 +41,9 @@ public:
     // That surface's frame callback schedules one confirmation send, and
     // native surface replacement replays the current region. Staging the same
     // normalized region again is a no-op. An empty list clears the effect.
-    Q_INVOKABLE void setBlurRects(const QVariantList &rects);
+    void setBlurRects(const QVariantList &rects) override;
     static QList<QRect> normalizeBlurRects(const QVariantList &rects);
     quint64 stagedRevision() const;
-
-signals:
-    void blurAvailableChanged();
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;

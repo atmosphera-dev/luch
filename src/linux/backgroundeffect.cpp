@@ -72,7 +72,7 @@ struct BackgroundEffect::Private
 };
 
 BackgroundEffect::BackgroundEffect(QObject *parent)
-    : QObject(parent)
+    : Backdrop(parent)
     , d(new Private)
 {
     auto *waylandApp =

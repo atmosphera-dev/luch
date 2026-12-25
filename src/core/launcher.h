@@ -1,35 +1,34 @@
 #pragma once
 
 #include <QObject>
-#include <QProcessEnvironment>
 #include <QStringList>
 
 #include "target.h"
 
 class QTimer;
 class QWindow;
-class XdgActivationTokenRequester;
 
 namespace Luch {
 
-class DbusTransport;
+class FocusTokenRequester;
+class LauncherBackend;
+class Transport;
 
 class Launcher : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit Launcher(QObject *parent = nullptr);
+    explicit Launcher(LauncherBackend &backend, QObject *parent = nullptr);
 
     void setTarget(const Target &target);
     // The presented URL (variant selection) replaces the raw target in
     // %u/%U expansion and transports — launch is always "what you
     // see". Empty = fall back to the raw target form.
     Q_INVOKABLE void setPresentedUrl(const QString &url);
-    void setShellIntegrationRestore(bool wasSet, const QString &value);
-    void setActivationSource(XdgActivationTokenRequester *requester,
+    void setActivationSource(FocusTokenRequester *requester,
                              QWindow *window);
-    void setDbusTransport(DbusTransport *transport);
+    void setTransport(Transport *transport);
 
     Q_INVOKABLE bool launch(const QString &execLine,
                             const QString &desktopId = QString());
@@ -44,16 +43,14 @@ private:
     void proceedPending(const QString &token);
     void doLaunch(const QString &program, const QStringList &args,
                   const QString &token);
-    bool tryTransports(const QString &token);
-    QProcessEnvironment childEnvironment(const QString &token) const;
+    void finishLaunch(bool ok, const QString &error);
 
+    LauncherBackend &m_backend;
     Target m_target;
     QString m_presentedUrl;
-    bool m_shellIntegrationWasSet = false;
-    QString m_shellIntegrationValue;
-    XdgActivationTokenRequester *m_activationRequester = nullptr;
+    FocusTokenRequester *m_activationRequester = nullptr;
     QWindow *m_activationWindow = nullptr;
-    DbusTransport *m_dbusTransport = nullptr;
+    Transport *m_transport = nullptr;
     QTimer *m_activationTimer = nullptr;
     QString m_pendingProgram;
     QStringList m_pendingArgs;

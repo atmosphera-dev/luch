@@ -20,8 +20,6 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    void configureLayerShell();
-
     QQuickWindow *m_window = nullptr;
     bool m_wasActive = false;
 };

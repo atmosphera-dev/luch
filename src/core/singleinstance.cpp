@@ -1,7 +1,7 @@
 #include "singleinstance.h"
 
-#include <QDBusConnection>
-#include <QDBusMessage>
+#include "platform.h"
+
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QStandardPaths>
@@ -9,8 +9,6 @@
 namespace Luch {
 
 namespace {
-const QString kBusName = QStringLiteral("app.luch");
-const QString kObjectPath = QStringLiteral("/app/luch");
 const QString kSocketName = QStringLiteral("luch.sock");
 } // namespace
 
@@ -27,22 +25,13 @@ SingleInstance::~SingleInstance()
 
 bool SingleInstance::tryClaim(const QString &target)
 {
-    if (registerDbus()) {
-        m_useDbus = true;
+    switch (Platform::tryClaimSingleInstance(this, target)) {
+    case Platform::InstanceClaim::Claimed:
         return true;
-    }
-
-    // Name taken (or bus failure) — try forwarding to the owner.
-    if (QDBusConnection::sessionBus().isConnected()) {
-        QDBusMessage call = QDBusMessage::createMethodCall(
-            kBusName, kObjectPath,
-            QStringLiteral("org.freedesktop.Application"),
-            QStringLiteral("Open"));
-        call << QStringList{target} << QVariantMap{};
-        const QDBusMessage reply =
-            QDBusConnection::sessionBus().call(call, QDBus::Block);
-        if (reply.type() != QDBusMessage::ErrorMessage)
-            return false;
+    case Platform::InstanceClaim::Forwarded:
+        return false;
+    case Platform::InstanceClaim::Unavailable:
+        break;
     }
 
     // No session bus owner claim — fall back to a local socket.
@@ -69,19 +58,6 @@ bool SingleInstance::tryClaim(const QString &target)
         return true;
 
     // Nothing worked; run standalone rather than drop the target.
-    return true;
-}
-
-bool SingleInstance::registerDbus()
-{
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerService(kBusName))
-        return false;
-    if (!bus.registerObject(kObjectPath, this,
-                            QDBusConnection::ExportAllSlots)) {
-        bus.unregisterService(kBusName);
-        return false;
-    }
     return true;
 }
 
@@ -113,14 +89,6 @@ bool SingleInstance::registerSocket()
         }
     });
     return true;
-}
-
-void SingleInstance::Open(const QStringList &uris,
-                          const QVariantMap &platformData)
-{
-    Q_UNUSED(platformData);
-    for (const QString &uri : uris)
-        Q_EMIT targetArrived(uri);
 }
 
 } // namespace Luch

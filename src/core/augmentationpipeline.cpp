@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 #include <QThread>
 
+#include "platform.h"
 #include "worker/inetworker.h"
 #include "worker/offlineworker.h"
 #include "worker/workerrunner.h"
@@ -133,7 +134,7 @@ QStringList AugmentationPipeline::pluginDirs() const
     dirs << QStandardPaths::writableLocation(
                 QStandardPaths::GenericDataLocation)
                 + QStringLiteral("/luch/plugins");
-    dirs << QStringLiteral(LUCH_INSTALLED_PLUGINS_DIR);
+    dirs << Platform::installedPluginDirs();
     return dirs;
 }
 

@@ -1,4 +1,3 @@
-#include <LayerShellQt/Shell>
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -10,29 +9,29 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
-#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
-#include <QStandardPaths>
 #include <QSystemTrayIcon>
 #include <QUrl>
 
 #include <cstring>
 
 #include "augmentationpipeline.h"
+#include "backdrop.h"
 #include "browserregistry.h"
 #include "config.h"
-#include "dbustransport.h"
-#include "backgroundeffect.h"
+#include "focustoken.h"
 #include "launcher.h"
+#include "launcherbackend.h"
 #include "pickerwindow.h"
+#include "platform.h"
 #include "queue.h"
 #include "settings.h"
 #include "singleinstance.h"
 #include "target.h"
+#include "transport.h"
 #include "urltools.h"
-#include "xdgactivation.h"
 
 namespace {
 
@@ -59,7 +58,7 @@ int runDaemon(int argc, char *argv[])
     Luch::Settings settings;
     settings.save(); // daemon-owned: materialize (incl. one-time migration)
 
-    QSystemTrayIcon tray(QIcon::fromTheme(QStringLiteral("luch")));
+    QSystemTrayIcon tray(Luch::Platform::trayIcon());
     tray.setToolTip(QStringLiteral("luch — link router settings"));
 
     QMenu menu;
@@ -107,41 +106,6 @@ int runSettings(int argc, char *argv[])
     return app.exec();
 }
 
-int setDefaultHandler()
-{
-    const QString xdgMime =
-        QStandardPaths::findExecutable(QStringLiteral("xdg-mime"));
-    if (xdgMime.isEmpty()) {
-        qCritical().noquote() << QStringLiteral("luch: xdg-mime not found");
-        return 1;
-    }
-
-    const QStringList schemes = {QStringLiteral("x-scheme-handler/http"),
-                                 QStringLiteral("x-scheme-handler/https")};
-    QStringList args = {QStringLiteral("default"),
-                        QStringLiteral("luch.desktop")};
-    args += schemes;
-    const int rc = QProcess::execute(xdgMime, args);
-    if (rc != 0) {
-        qCritical().noquote()
-            << QStringLiteral("luch: xdg-mime default failed (%1)").arg(rc);
-        return rc;
-    }
-
-    for (const QString &scheme : schemes) {
-        QProcess query;
-        query.start(xdgMime, {QStringLiteral("query"),
-                              QStringLiteral("default"), scheme});
-        query.waitForFinished();
-        printf("  %s -> %s", qPrintable(scheme),
-               qPrintable(QString::fromUtf8(query.readAllStandardOutput()
-                                                .trimmed())));
-        printf("\n");
-    }
-    printf("luch is now the default handler for http and https.\n");
-    return 0;
-}
-
 // `luch --inspect <url>`: QtCore-only early-out (like --set-default) —
 // parse the target, run the augmentation pipeline, print
 // {"roster":[…],"payload":{…}} as indented JSON. No Wayland, no QML.
@@ -183,7 +147,7 @@ int main(int argc, char *argv[])
 {
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--set-default") == 0)
-            return setDefaultHandler();
+            return Luch::Platform::setDefaultHandler();
         if (qstrcmp(argv[i], "--daemon") == 0)
             return runDaemon(argc, argv);
         if (qstrcmp(argv[i], "--settings") == 0)
@@ -199,22 +163,7 @@ int main(int argc, char *argv[])
         }
     }
 
-// Capture the pre-LayerShellQt state of QT_WAYLAND_SHELL_INTEGRATION:
-// useLayerShell() below exports it into our environment, and launched
-// apps must see the original value (or none), not the layer-shell one.
-const bool hadShellIntegration =
-    qEnvironmentVariableIsSet("QT_WAYLAND_SHELL_INTEGRATION");
-const QString priorShellIntegration =
-    qEnvironmentVariable("QT_WAYLAND_SHELL_INTEGRATION");
-
-#if defined(__GNUC__)
-#    pragma GCC diagnostic push
-#    pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-    LayerShellQt::Shell::useLayerShell();
-#if defined(__GNUC__)
-#    pragma GCC diagnostic pop
-#endif
+    Luch::Platform::preAppInit();
 
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
@@ -304,10 +253,9 @@ const QString priorShellIntegration =
             : QStringList{QStringLiteral("x-scheme-handler/http")};
 
     Luch::BrowserRegistry registry(&config, mimeMatches);
-    Luch::Launcher launcher;
+    auto launcherBackend = Luch::Platform::createLauncherBackend();
+    Luch::Launcher launcher(*launcherBackend);
     launcher.setTarget(target);
-    launcher.setShellIntegrationRestore(hadShellIntegration,
-                                        priorShellIntegration);
 
     // Forwarded targets enter the queue; refused ones are logged and
     // dropped — they must not kill the owner. Forwarded targets run the
@@ -336,9 +284,9 @@ const QString priorShellIntegration =
                                              &urlTools);
     engine.rootContext()->setContextProperty(QStringLiteral("settings"),
                                              &settings);
-    BackgroundEffect backgroundEffect;
+    auto backgroundEffect = Luch::Platform::createBackdrop();
     engine.rootContext()->setContextProperty(QStringLiteral("backgroundEffect"),
-                                             &backgroundEffect);
+                                              backgroundEffect.get());
     // Qt Quick's distance-field renderer defaults to LCD coverage on
     // desktop GL. That coverage assumes an opaque backdrop. The first
     // QQuickWindow constructs the scene-graph context and reads this option;
@@ -362,15 +310,15 @@ const QString priorShellIntegration =
         return 1;
     }
 
-    XdgActivationTokenRequester activationRequester;
-    Luch::DbusTransport dbusTransport;
+    auto activationRequester = Luch::Platform::createFocusTokenRequester();
+    auto transport = Luch::Platform::createTransport();
     if (config.focusFollowOnOpen())
-        launcher.setActivationSource(&activationRequester, window);
-    launcher.setDbusTransport(&dbusTransport);
+        launcher.setActivationSource(activationRequester.get(), window);
+    launcher.setTransport(transport.get());
 
     // Submit the desired region at scene-graph synchronization, once
     // protocol and surface readiness have both been established.
-    backgroundEffect.setWindow(window);
+    backgroundEffect->setWindow(window);
 
     // Queue cursor → per-item target/launcher/registry repopulation.
     QObject::connect(&queue, &Luch::TargetQueue::currentChanged, &app,

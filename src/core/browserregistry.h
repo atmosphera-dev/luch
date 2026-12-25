@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QSet>
 #include <QVector>
 
 #include "config.h"
@@ -48,10 +47,6 @@ private:
 
     void rebuild();
     void assignShortcuts();
-    void scanDesktopEntries(QSet<QString> &seenIds);
-    static bool parseDesktopEntry(const QString &path, Item &item,
-                                  const QStringList &mimeMatches,
-                                  bool &handlesTarget);
 
     Config *m_config = nullptr;
     QStringList m_mimeMatches;

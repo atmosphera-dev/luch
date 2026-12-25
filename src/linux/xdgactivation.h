@@ -1,12 +1,11 @@
 #pragma once
 
-#include <QObject>
-#include <QString>
+#include "focustoken.h"
 
 class QWindow;
 struct wl_registry;
 
-class XdgActivationTokenRequester : public QObject
+class XdgActivationTokenRequester : public Luch::FocusTokenRequester
 {
     Q_OBJECT
 
@@ -14,11 +13,7 @@ public:
     explicit XdgActivationTokenRequester(QObject *parent = nullptr);
     ~XdgActivationTokenRequester() override;
 
-    void requestToken(QWindow *window, const QString &appId = QString());
-
-Q_SIGNALS:
-    void tokenReady(const QString &token);
-    void failed();
+    void requestToken(QWindow *window, const QString &appId) override;
 
 private:
     class TokenObject;

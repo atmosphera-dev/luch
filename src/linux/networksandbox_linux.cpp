@@ -1,5 +1,6 @@
-#include "offlineworker.h"
+#include "networksandbox.h"
 
+#include <QDebug>
 #include <QScopeGuard>
 
 #include <cerrno>
@@ -10,12 +11,10 @@
 
 namespace Luch {
 
-namespace {
-
 // Binary, declared-capability network sandbox: allow AF_UNIX, block
 // AF_INET/AF_INET6 (including DNS). Per-thread filter — no-new-privs
 // is set for this thread only.
-void installSeccompFilter()
+void installNetworkSandbox()
 {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
         qWarning("offlineworker: PR_SET_NO_NEW_PRIVS failed — sandbox "
@@ -45,25 +44,4 @@ void installSeccompFilter()
     }
 }
 
-} // namespace
-
-OfflineWorker::OfflineWorker(QObject *parent)
-    : QThread(parent)
-{
-}
-
-OfflineWorker::~OfflineWorker()
-{
-    quit();
-    wait();
-}
-
-void OfflineWorker::run()
-{
-    installSeccompFilter();
-    exec();
-}
-
 } // namespace Luch
-
-#include "offlineworker.moc"

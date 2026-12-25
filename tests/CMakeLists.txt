@@ -31,20 +31,37 @@ target_include_directories(test-plugin-verdict-detect PRIVATE
     ${CMAKE_SOURCE_DIR}/src/pluginapi)
 target_link_libraries(test-plugin-verdict-detect PRIVATE Qt6::Core)
 
-add_executable(test-target-queue target-queue.cpp ../src/queue.cpp ../src/queue.h)
-target_include_directories(test-target-queue PRIVATE ../src)
+add_executable(test-target-queue target-queue.cpp ../src/core/queue.cpp ../src/core/queue.h)
+target_include_directories(test-target-queue PRIVATE ../src/core)
 target_link_libraries(test-target-queue PRIVATE Qt6::Core)
 add_test(NAME target-queue COMMAND test-target-queue)
 
-qt_add_executable(test-background-effect
-    background-effect.cpp ../src/backgroundeffect.cpp ../src/backgroundeffect.h)
-qt6_generate_wayland_protocol_client_sources(test-background-effect
-    FILES ${WAYLAND_PROTOCOLS_BGFX_PATH}/staging/ext-background-effect/ext-background-effect-v1.xml)
-target_include_directories(test-background-effect PRIVATE ../src ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(test-background-effect PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::WaylandClient)
-add_test(NAME background-effect COMMAND test-background-effect)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    qt_add_executable(test-background-effect
+        background-effect.cpp ../src/core/backdrop.h
+        ../src/linux/backgroundeffect.cpp ../src/linux/backgroundeffect.h)
+    qt6_generate_wayland_protocol_client_sources(test-background-effect
+        FILES ${WAYLAND_PROTOCOLS_BGFX_PATH}/staging/ext-background-effect/ext-background-effect-v1.xml)
+    target_include_directories(test-background-effect PRIVATE
+        ../src/core ../src/linux ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(test-background-effect PRIVATE Qt6::GuiPrivate Qt6::Quick Qt6::WaylandClient)
+    add_test(NAME background-effect COMMAND test-background-effect)
+endif()
 
-add_executable(test-settings-persistence settings-persistence.cpp ../src/settings.cpp ../src/settings.h)
-target_include_directories(test-settings-persistence PRIVATE ../src)
+add_executable(test-settings-persistence
+    settings-persistence.cpp ../src/core/settings.cpp ../src/core/settings.h)
+target_include_directories(test-settings-persistence PRIVATE ../src/core)
 target_link_libraries(test-settings-persistence PRIVATE Qt6::Core)
 add_test(NAME settings-persistence COMMAND test-settings-persistence)
+
+add_executable(test-lists-dir lists-dir.cpp)
+target_compile_definitions(test-lists-dir PRIVATE
+    LUCH_INSTALLED_LISTS_DIR="${LUCH_INSTALLED_LISTS_DIR}")
+target_link_libraries(test-lists-dir PRIVATE luch-urlclean-engine)
+add_test(NAME lists-dir COMMAND test-lists-dir)
+
+add_executable(test-launcher launcher.cpp
+    ../src/core/launcher.cpp ../src/core/launcher.h ../src/core/focustoken.h)
+target_include_directories(test-launcher PRIVATE ../src/core)
+target_link_libraries(test-launcher PRIVATE Qt6::Gui)
+add_test(NAME launcher COMMAND test-launcher)

@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QStringList>
+#include <memory>
+
+#include "config.h"
+
+class QIcon;
+class QQuickWindow;
+
+namespace Luch {
+
+class Backdrop;
+class FocusTokenRequester;
+class LauncherBackend;
+class SingleInstance;
+class Transport;
+
+namespace Platform {
+
+void preAppInit();
+int setDefaultHandler();
+void configurePickerWindow(QQuickWindow *window);
+QStringList installedPluginDirs();
+QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
+QIcon trayIcon();
+
+std::unique_ptr<Backdrop> createBackdrop();
+std::unique_ptr<FocusTokenRequester> createFocusTokenRequester();
+std::unique_ptr<LauncherBackend> createLauncherBackend();
+// May be null when the platform's launcher handles running apps itself.
+std::unique_ptr<Transport> createTransport();
+
+enum class InstanceClaim { Claimed, Forwarded, Unavailable };
+InstanceClaim tryClaimSingleInstance(SingleInstance *owner,
+                                      const QString &target);
+
+} // namespace Platform
+} // namespace Luch
