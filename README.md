@@ -272,11 +272,12 @@ command would do:
 | Other apps | The desktop entry says `DBusActivatable=true` and the command is just the program and the URL |
 
 The first two rows also need the browser's own program, in the directory where
-its package installs it. A launcher script there that names a profile itself is
-run as written. Luch reads only the script, not other files it loads. If you
-customized it that way, use a `config.json` entry such as `env chromium %u`,
-which always runs the command. Each link goes only to the browser and profile
-you picked, with all of its options.
+its package installs it. A launcher script there that adds options of its own is
+run as written. Luch sees only options written in the script, not those from
+other files or variables. If you customized it that way, add a `config.json` entry with `env` in front of your
+full command, for example `env chromium --profile-directory=Work %u`; it is
+always run as written. Each link goes only to the browser and profile you
+picked, with all of its options.
 
 In every other case Luch runs the command as written: wrapper scripts, `env`,
 Flatpak, Snap, Firefox without a named profile, or a browser that is not

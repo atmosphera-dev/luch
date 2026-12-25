@@ -173,15 +173,17 @@ Plugin settings are in `~/.config/luch/settings.json` (honors
 - The tray and the settings window have no per-plugin switches; edit the file.
 - Plugins are loaded and given their keys when a picker starts. For each further
   link, an open picker checks `enabled` and `inet` again for the plugins it has
-  loaded: one that is now off or offline is skipped, and runs again once it is
-  allowed. Loading another plugin, or passing on changed keys of its own, needs a
-  new picker.
-- If the file is broken, no entry applies: offline plugins are on and online
-  plugins are off until it is fixed. See the
+  loaded. One that is now disabled is skipped, and so is one running on the online
+  worker that now has `"inet": false`; both run again once they are allowed.
+  Loading another plugin, or passing on changed keys of its own, needs a new
+  picker.
+- If the file is broken, no entry applies: offline plugins are on, except those
+  an older file below turns off, and online plugins are off until it is fixed. See the
   [README](../README.md#plugins-and-settings).
 
 Older `~/.config/luch/plugins/<id>.json` files still count for IDs without an
-entry here. The daemon copies them into `settings.json` when it starts.
+entry here. The daemon copies them into `settings.json` when it starts. While
+`settings.json` is broken, only the plugins they turn off count.
 
 ## Bundled plugins and lists
 

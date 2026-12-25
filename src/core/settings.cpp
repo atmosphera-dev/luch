@@ -82,6 +82,26 @@ QJsonObject withLegacyPlugins(QJsonObject document)
     return document;
 }
 
+// What applies while the file cannot be read: the defaults. Of the legacy files
+// only a plugin turned off counts, because the broken file may have turned off
+// what they allow.
+QJsonObject brokenFileSettings()
+{
+    QJsonObject document = defaultSettings();
+    const QJsonObject legacy = withLegacyPlugins(document)
+                                   .value(QStringLiteral("plugins")).toObject();
+    QJsonObject restrictions;
+    for (auto it = legacy.begin(); it != legacy.end(); ++it) {
+        const QJsonValue enabled =
+            it.value().toObject().value(QStringLiteral("enabled"));
+        if (enabled == QJsonValue(false))
+            restrictions.insert(
+                it.key(), QJsonObject{{QStringLiteral("enabled"), false}});
+    }
+    document.insert(QStringLiteral("plugins"), restrictions);
+    return document;
+}
+
 // Runs one change against the file as it is now. The lock keeps another
 // Luch process from storing a change between the read and the write.
 bool storeDelta(const QString &path,
@@ -137,6 +157,7 @@ void Settings::load()
     const JsonRead stored = readSettings(settingsPath());
     if (stored.state == JsonRead::Failed) {
         setError(tr("Cannot read settings: %1").arg(stored.error));
+        installDocument(brokenFileSettings());
         return;
     }
     installDocument(withLegacyPlugins(stored.document));
@@ -147,7 +168,7 @@ void Settings::reload()
     const JsonRead stored = readSettings(settingsPath());
     if (stored.state == JsonRead::Failed) {
         setError(tr("Cannot read settings: %1").arg(stored.error));
-        publish(defaultSettings());
+        publish(brokenFileSettings());
         return;
     }
     setError({});
