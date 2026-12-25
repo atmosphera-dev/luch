@@ -85,6 +85,9 @@ target_include_directories(test-launcher PRIVATE ../src/core)
 target_link_libraries(test-launcher PRIVATE Qt6::Gui)
 add_test(NAME launcher COMMAND test-launcher)
 
+add_test(NAME make-icns
+    COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/make-icns.sh" "${CMAKE_SOURCE_DIR}")
+
 if(APPLE)
     find_program(QML_TEST_RUNNER qmltestrunner
         HINTS "${Qt6_DIR}/../../../bin" NO_DEFAULT_PATH REQUIRED)

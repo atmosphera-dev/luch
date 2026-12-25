@@ -29,7 +29,9 @@ render icon_512x512.png    512
 render icon_512x512@2x.png 1024
 
 if [ "${1:-}" = "--iconset" ]; then
-    cp -R "$ICONSET" "$(dirname "$0")/../luch.iconset"
+    DEST="$(dirname "$0")/../luch.iconset"
+    rm -rf "$DEST"
+    cp -R "$ICONSET" "$DEST"
     echo "wrote luch.iconset (run: iconutil -c icns luch.iconset -o $OUT)"
 else
     iconutil -c icns "$ICONSET" -o "$OUT"
