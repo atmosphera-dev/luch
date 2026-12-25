@@ -14,7 +14,6 @@
 #include <QWindow>
 #include <QtTest>
 
-#include <functional>
 #include <memory>
 #include <utility>
 
@@ -50,17 +49,24 @@ public:
     };
     QList<Delivery> transports;
     QList<Delivery> commands;
+    DeliveryCallback held; // every reply is held until answer()
     bool transportAccepts = true;
     bool commandStarts = true;
-    std::function<void()> duringTransport; // what a nested event loop would run
+
+    void answer()
+    {
+        const auto done = std::exchange(held, nullptr);
+        QVERIFY(done);
+        done(transportAccepts); // may delete us
+    }
 
 protected:
-    bool tryTransports(const LaunchRequest &request, const QString &token) override
+    void tryTransports(const LaunchRequest &request, const QString &token,
+                       DeliveryCallback done) override
     {
+        QVERIFY(!held); // one at a time
         transports.append({request, token});
-        if (const auto nested = std::exchange(duringTransport, nullptr))
-            nested();
-        return transportAccepts;
+        held = std::move(done);
     }
     bool startCli(const LaunchRequest &request, const QString &token) override
     {
@@ -115,6 +121,13 @@ struct Picker
         return launcher.launch(QString::fromLatin1(exec));
     }
 
+    // The token arrives, then the running browser's reply.
+    void complete(const char *token)
+    {
+        activation.completeLast(token);
+        launcher.answer();
+    }
+
     // Runs the launcher's deferred step after a reported result.
     static void step() { QCoreApplication::processEvents(); }
 };
@@ -163,6 +176,8 @@ private Q_SLOTS:
 
         const quint64 first = picker.activation.requested.first();
         picker.activation.complete(first, "token-a");
+        QCOMPARE(launched.size(), 0);
+        picker.launcher.answer();
         QCOMPARE(launched.size(), 1);
         QCOMPARE(launched.first().first().toULongLong(), 1ull);
         QCOMPARE(picker.queue.currentRaw(), QStringLiteral("b"));
@@ -175,6 +190,7 @@ private Q_SLOTS:
         picker.activation.completeLast("token-b");
         QCOMPARE(picker.launcher.transports.last().request.selectedUrl, QStringLiteral("b"));
         QCOMPARE(picker.launcher.transports.last().token, QStringLiteral("token-b"));
+        picker.launcher.answer();
         Picker::step();
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
     }
@@ -187,7 +203,7 @@ private Q_SLOTS:
         QSignalSpy failed(&picker.launcher, &Launcher::launchFailed);
         QVERIFY(picker.launch("first %u"));
         QVERIFY(!picker.launch("second %u"));
-        picker.activation.completeLast("token");
+        picker.complete("token");
         QCOMPARE(failed.size(), 1);
         QCOMPARE(failed.first().at(0).toULongLong(), 1ull);
         QCOMPARE(failed.first().at(1).toString(), QStringLiteral("Failed to start first"));
@@ -198,7 +214,7 @@ private Q_SLOTS:
 
         picker.launcher.commandStarts = true;
         QVERIFY(picker.launch("second %u"));
-        picker.activation.completeLast("token");
+        picker.complete("token");
         Picker::step();
         QCOMPARE(picker.launcher.commands.size(), 2);
         QCOMPARE(picker.launcher.commands.last().request.program, QStringLiteral("second"));
@@ -222,7 +238,7 @@ private Q_SLOTS:
         Picker picker({"a"});
         picker.launcher.transportAccepts = false;
         QVERIFY(picker.launch());
-        picker.activation.completeLast("token");
+        picker.complete("token");
         QCOMPARE(picker.launcher.transports.size(), 1);
         QCOMPARE(picker.launcher.commands.size(), 1);
         QCOMPARE(picker.launcher.commands.first().request.serial,
@@ -230,25 +246,53 @@ private Q_SLOTS:
         QCOMPARE(picker.launcher.commands.first().token, QStringLiteral("token"));
     }
 
-    void requestsDuringANestedLoopWaitTheirTurn()
+    void requestsWhileAReplyIsHeldWaitTheirTurn()
     {
         Picker picker({"a", "b"});
         QVERIFY(picker.launch());
-        picker.launcher.duringTransport = [&] {
-            QVERIFY(!picker.launch()); // a is still outstanding
-            picker.queue.moveCursor(1);
-            QVERIFY(picker.launch());
-            QCoreApplication::processEvents();
-            QCOMPARE(picker.activation.requested.size(), 1);
-        };
         picker.activation.completeLast("a");
+        QVERIFY(!picker.launch()); // a is still outstanding
+        picker.queue.moveCursor(1);
+        QVERIFY(picker.launch());
+        Picker::step();
+        QCOMPARE(picker.activation.requested.size(), 1);
         QCOMPARE(picker.launcher.transports.size(), 1);
+
+        picker.launcher.answer();
         Picker::step();
         QCOMPARE(picker.activation.requested.size(), 2);
-        picker.activation.completeLast("b");
+        picker.complete("b");
         QCOMPARE(picker.launcher.transports.size(), 2);
         QCOMPARE(picker.launcher.transports.at(0).request.selectedUrl, QStringLiteral("a"));
         QCOMPARE(picker.launcher.transports.at(1).request.selectedUrl, QStringLiteral("b"));
+        QVERIFY(picker.launcher.commands.isEmpty());
+    }
+
+    void onlyTheActiveRequestsReplyCounts()
+    {
+        Picker picker({"a", "b"});
+        QSignalSpy launched(&picker.launcher, &Launcher::launched);
+        QVERIFY(picker.launch());
+        picker.queue.moveCursor(1);
+        QVERIFY(picker.launch());
+        picker.activation.completeLast("a");
+        const DeliveryCallback replyToA = picker.launcher.held;
+        picker.launcher.answer();
+        replyToA(false); // nothing is active yet
+        Picker::step();
+        replyToA(false); // b waits for its token
+        picker.activation.completeLast("b");
+        replyToA(false); // b waits for its reply
+        QCOMPARE(launched.size(), 1);
+        QVERIFY(picker.launcher.commands.isEmpty());
+
+        const DeliveryCallback replyToB = picker.launcher.held;
+        picker.launcher.answer();
+        Picker::step();
+        replyToB(false);
+        QCOMPARE(launched.size(), 2);
+        QVERIFY(picker.launcher.commands.isEmpty());
+        QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
     }
 
     void withoutAnActivationSourceOnlyTheCommandRuns()
@@ -303,6 +347,7 @@ private Q_SLOTS:
         }
         QCOMPARE(launcher.transports.size(), 1);
         QVERIFY(launcher.transports.first().token.isEmpty());
+        launcher.answer();
         if (activation)
             activation->complete(serial, "late");
         QCoreApplication::processEvents();
@@ -323,6 +368,36 @@ private Q_SLOTS:
         activation.completeLast("late");
     }
 
+    void aReplyAfterTheLauncherIsGoneIsIgnored()
+    {
+        FakeActivation activation;
+        QWindow window;
+        auto launcher = std::make_unique<RecordingLauncher>();
+        launcher->setActivationSource(&activation, &window);
+        launcher->setTarget(Target(), 1);
+        QVERIFY(launcher->launch(QStringLiteral("browser")));
+        activation.completeLast("token");
+        const DeliveryCallback late = std::exchange(launcher->held, nullptr);
+        QVERIFY(late);
+        launcher.reset();
+        late(false);
+    }
+
+    void declineComesLaterAndOnlyWhileItsTransportLives()
+    {
+        int declines = 0;
+        const auto count = [&declines](bool accepted) { declines += accepted ? 100 : 1; };
+        auto transport = std::make_unique<QObject>();
+        declineLater(transport.get(), count);
+        QCOMPARE(declines, 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(declines, 1);
+        declineLater(transport.get(), count);
+        transport.reset();
+        QCoreApplication::processEvents();
+        QCOMPARE(declines, 1);
+    }
+
     void receiverMayDeleteTheLauncher()
     {
         FakeActivation activation;
@@ -337,6 +412,7 @@ private Q_SLOTS:
         });
         QVERIFY(launcher->launch(QStringLiteral("browser")));
         activation.completeLast("token");
+        launcher->answer();
         QVERIFY(deleted);
         QCoreApplication::processEvents();
     }
@@ -361,10 +437,10 @@ private Q_SLOTS:
         picker.session.dismiss();
         QCOMPARE(picker.log, (QStringList{"show a", "hide"}));
 
-        picker.activation.completeLast("a");
+        picker.complete("a");
         Picker::step();
         QCOMPARE(picker.log, (QStringList{"show a", "hide"})); // b is outstanding
-        picker.activation.completeLast("b");
+        picker.complete("b");
         QCOMPARE(picker.log.size(), 2); // the result is reported before the end
         Picker::step();
         QCOMPARE(picker.launcher.commands.size(), 2);
@@ -374,16 +450,15 @@ private Q_SLOTS:
         QCOMPARE(picker.log.size(), 3);
     }
 
-    void dismissalDuringANestedLoopWaitsForTheReply()
+    void dismissalWhileAReplyIsHeldWaitsForIt()
     {
         Picker picker({"a"});
         QVERIFY(picker.launch());
-        picker.launcher.duringTransport = [&] {
-            picker.session.dismiss();
-            QCoreApplication::processEvents();
-            QCOMPARE(picker.log, (QStringList{"show a", "hide"}));
-        };
         picker.activation.completeLast("token");
+        picker.session.dismiss();
+        Picker::step();
+        QCOMPARE(picker.log, (QStringList{"show a", "hide"}));
+        picker.launcher.answer();
         Picker::step();
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
     }
@@ -403,12 +478,12 @@ private Q_SLOTS:
         picker.forward(QStringLiteral("b"));
         // Logged with the new target already current.
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "show b"}));
-        picker.activation.completeLast("a");
+        picker.complete("a");
         Picker::step();
         QCOMPARE(picker.queue.currentRaw(), QStringLiteral("b"));
         QCOMPARE(picker.log.size(), 3);
         QVERIFY(picker.launch());
-        picker.activation.completeLast("b");
+        picker.complete("b");
         Picker::step();
         QCOMPARE(picker.launcher.transports.last().request.selectedUrl, QStringLiteral("b"));
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "show b", "hide", "finished 0"}));
@@ -421,7 +496,7 @@ private Q_SLOTS:
         QVERIFY(picker.launch());
         QVERIFY(picker.queue.removeCurrent()); // Esc on a, already launching
         QCOMPARE(picker.queue.currentRaw(), QStringLiteral("b"));
-        picker.activation.completeLast("a");
+        picker.complete("a");
         Picker::step();
         QCOMPARE(picker.queue.currentRaw(), QStringLiteral("b")); // not a's to remove
         QVERIFY(picker.queue.removeCurrent());
@@ -442,7 +517,7 @@ private Q_SLOTS:
         QCOMPARE(QGuiApplication::clipboard()->text(),
                  QStringLiteral("https://b.example/?x=%26"));
         QCOMPARE(picker.queue.currentRaw(), QStringLiteral("a"));
-        picker.activation.completeLast("a");
+        picker.complete("a");
         QCOMPARE(picker.queue.count(), 0);
         Picker::step();
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
@@ -461,7 +536,7 @@ private Q_SLOTS:
         picker.queue.clear();
         QCOMPARE(copied.size(), 0);
         QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("kept"));
-        picker.activation.completeLast("a");
+        picker.complete("a");
         Picker::step();
         QCOMPARE(picker.launcher.transports.size(), 1);
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
@@ -497,7 +572,7 @@ private Q_SLOTS:
             QStringLiteral("sh \"%1\" --flag %u").arg(script.fileName())));
         QVERIFY(QDir::setCurrent(QDir::rootPath()));
         activation.completeLast("the-token");
-        QCOMPARE(launched.size(), 1);
+        QTRY_COMPARE(launched.size(), 1);
         QTRY_VERIFY(QFile::exists(captured));
         QFile result(captured);
         QVERIFY(result.open(QIODevice::ReadOnly));

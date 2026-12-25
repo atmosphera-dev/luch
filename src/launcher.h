@@ -7,6 +7,7 @@
 
 #include <memory>
 
+#include "delivery.h"
 #include "launchrequest.h"
 #include "target.h"
 
@@ -16,6 +17,7 @@ class XdgActivationTokenRequester;
 
 namespace Luch {
 
+class ChromiumTransport;
 class DbusTransport;
 
 // Runs accepted launches one at a time, in the order the user asked for them.
@@ -37,9 +39,10 @@ public:
     void setShellIntegrationRestore(bool wasSet, const QString &value);
     void setActivationSource(XdgActivationTokenRequester *requester,
                              QWindow *window);
-    void setDbusTransport(DbusTransport *transport);
-    // Test seam: a stand-in for /usr, /opt and /etc.
+    // Test seams: a stand-in for /usr, /opt and /etc, and how long a
+    // Chromium browser may take to answer.
     void setTrustedLayout(const TrustedLayout &layout);
+    void setChromiumReplyTimeout(int milliseconds);
 
     // True from an accepted launch until idle().
     bool isBusy() const;
@@ -58,9 +61,10 @@ Q_SIGNALS:
     void copied();
 
 protected:
-    // Test seams: hand over to a running browser, or start the command.
-    virtual bool tryTransports(const LaunchRequest &request,
-                               const QString &token);
+    // Test seams: hand over to a running browser, or start the command. The
+    // hand-over only begins here; done follows the rules in delivery.h.
+    virtual void tryTransports(const LaunchRequest &request,
+                               const QString &token, DeliveryCallback done);
     virtual bool startCli(const LaunchRequest &request, const QString &token);
 
 private:
@@ -69,6 +73,7 @@ private:
     void proceedPending(quint64 serial, const QString &token);
     void abandonActivation();
     void dispatchActive(const QString &token, bool allowTransports);
+    void completeDelivery(quint64 serial, const QString &token, bool accepted);
     void settle();
     void reportFailure(quint64 identity, const QString &message);
     QProcessEnvironment childEnvironment() const;
@@ -80,7 +85,9 @@ private:
     QString m_shellIntegrationValue;
     QPointer<XdgActivationTokenRequester> m_activationRequester;
     QPointer<QWindow> m_activationWindow;
-    QPointer<DbusTransport> m_dbusTransport;
+    // Ours, so no transport can go away while a launch waits for its answer.
+    std::unique_ptr<DbusTransport> m_dbusTransport;
+    std::unique_ptr<ChromiumTransport> m_chromiumTransport;
     TrustedLayout m_trustedLayout;
     QTimer *m_activationTimer = nullptr;
     QQueue<std::shared_ptr<const LaunchRequest>> m_waiting;

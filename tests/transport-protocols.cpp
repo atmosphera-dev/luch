@@ -1,17 +1,26 @@
 #include "chromiumsocket.h"
 #include "dbustransport.h"
 #include "launcher.h"
+#include "pickersession.h"
+#include "queue.h"
 #include "xdgactivation.h"
 
 #include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusVirtualObject>
 #include <QDir>
 #include <QFile>
+#include <QKeyEvent>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QWindow>
 #include <QtEndian>
 #include <QtTest>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <pthread.h>
 #include <signal.h>
@@ -22,7 +31,9 @@
 #include <atomic>
 #include <cerrno>
 #include <cstring>
+#include <functional>
 #include <memory>
+#include <semaphore>
 #include <thread>
 #include <utility>
 
@@ -31,6 +42,10 @@ using namespace Luch;
 namespace {
 
 const QString url = QStringLiteral("https://selected.example/a%2Fb?x=1");
+const QString application = QStringLiteral("org.example.LuchBrowser");
+const QString epiphany = QStringLiteral("org.gnome.Epiphany");
+const QString accepted = QStringLiteral("accepted");
+const QString declined = QStringLiteral("declined");
 
 std::string readToEnd(int fd)
 {
@@ -52,7 +67,14 @@ std::string readToEnd(int fd)
 class ChromiumPeer
 {
 public:
-    enum Behaviour { Acknowledge, GoingAway, WrongReply, NeverReply, CloseMidMessage };
+    enum Behaviour {
+        Acknowledge,
+        HoldReply, // acknowledges each message once release() allows it
+        GoingAway,
+        WrongReply,
+        NeverReply,
+        CloseMidMessage
+    };
     enum Start { Listening, NotYetListening };
 
     explicit ChromiumPeer(const QString &profile, Behaviour behaviour = Acknowledge,
@@ -86,6 +108,28 @@ public:
         return true;
     }
 
+    // As a hung browser: nothing accepts, and the queue takes no more clients.
+    bool fillQueue()
+    {
+        if (listen(m_listener, 0) != 0)
+            return false;
+        sockaddr_un address{};
+        socklen_t size = sizeof(address);
+        if (getsockname(m_listener, reinterpret_cast<sockaddr *>(&address), &size) != 0)
+            return false;
+        for (int i = 0; i < 16; ++i) {
+            const int client = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+            if (client < 0)
+                return false;
+            m_unanswered.append(client);
+            if (connect(client, reinterpret_cast<sockaddr *>(&address), size) != 0)
+                return errno == EAGAIN;
+        }
+        return false;
+    }
+
+    void release() { m_permits.release(); }
+
     // The profile expects "cookie"; anything else is another process's socket.
     bool setCookie(const QByteArray &cookie)
     {
@@ -97,6 +141,7 @@ public:
     {
         if (m_thread.joinable()) {
             shutdown(m_listener, SHUT_RDWR); // wakes accept()
+            release();
             m_thread.join();
         }
         for (const int client : std::as_const(m_unanswered))
@@ -109,6 +154,7 @@ public:
     }
 
     bool ready = false;
+    std::atomic<int> received{0}; // messages read to their end
 
 private:
     static bool relink(const QByteArray &target, const QString &link)
@@ -134,13 +180,16 @@ private:
                 continue;
             }
             m_messages.append(QByteArray::fromStdString(readToEnd(client)));
+            ++received;
+            if (m_behaviour == HoldReply)
+                m_permits.acquire();
             if (m_behaviour == NeverReply) {
                 m_unanswered.append(client); // stays open, as a hung browser's would
                 continue;
             }
-            const QByteArray reply = m_behaviour == Acknowledge ? "ACK"
-                : m_behaviour == GoingAway                      ? "SHUTDOWN"
-                                                                : "WHAT";
+            const QByteArray reply = m_behaviour == GoingAway ? "SHUTDOWN"
+                : m_behaviour == WrongReply                   ? "WHAT"
+                                                              : "ACK";
             send(client, reply.constData(), size_t(reply.size()), MSG_NOSIGNAL);
             close(client);
         }
@@ -151,7 +200,68 @@ private:
     int m_listener = -1;
     QList<QByteArray> m_messages; // these two are the thread's until it is joined
     QList<int> m_unanswered;
+    std::counting_semaphore<> m_permits{0};
     std::thread m_thread;
+};
+
+// A D-Bus application that answers only when the test says so.
+class HeldApplication : public QDBusVirtualObject
+{
+public:
+    explicit HeldApplication(const QString &name)
+        : m_name(name)
+        , m_path('/' + QString(name).replace('.', '/'))
+    {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, name);
+        ready = bus.isConnected()
+            && bus.registerVirtualObject(m_path, this)
+            && bus.registerService(name);
+    }
+    ~HeldApplication() override { leave(); }
+
+    QString introspect(const QString &) const override { return {}; }
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &) override
+    {
+        calls.append(message);
+        return true;
+    }
+
+    // Answers the oldest call that still waits.
+    void answer(const QString &how)
+    {
+        const QDBusMessage call = calls.at(m_answered++);
+        if (how == QLatin1String("leave"))
+            leave(); // the bus then answers for it
+        else if (how == QLatin1String("accept"))
+            QDBusConnection(m_name).send(call.createReply());
+        else
+            QDBusConnection(m_name).send(call.createErrorReply(
+                how == QLatin1String("refuse") ? QDBusError::Failed : QDBusError::NoReply,
+                how));
+    }
+
+    QStringList members() const
+    {
+        QStringList names;
+        for (const QDBusMessage &call : calls)
+            names << call.member();
+        return names;
+    }
+
+    bool ready = false;
+    QList<QDBusMessage> calls;
+
+private:
+    void leave()
+    {
+        // First, as the connection closes on a thread of its own.
+        QDBusConnection(m_name).unregisterObject(m_path);
+        QDBusConnection::disconnectFromBus(m_name);
+    }
+
+    QString m_name;
+    QString m_path;
+    qsizetype m_answered = 0;
 };
 
 // The production routing and transports. Commands are recorded, not started.
@@ -161,11 +271,111 @@ public:
     using Launcher::tryTransports;
     QList<LaunchRequest> commands;
 
+    // Runs only the transports, and tells what they reported.
+    QString outcome(const LaunchRequest &request, const QString &token)
+    {
+        struct Report {
+            int calls = 0;
+            bool accepted = false;
+            QThread *thread = nullptr;
+        };
+        const auto report = std::make_shared<Report>();
+        tryTransports(request, token, [report](bool taken) {
+            ++report->calls;
+            report->accepted = taken;
+            report->thread = QThread::currentThread();
+        });
+        if (report->calls != 0)
+            return QStringLiteral("reported from inside the call");
+        if (!QTest::qWaitFor([report] { return report->calls > 0; }, 30000))
+            return QStringLiteral("no report");
+        QCoreApplication::processEvents(); // a second report would follow
+        if (report->calls != 1 || report->thread != thread())
+            return QStringLiteral("reported twice or on another thread");
+        return report->accepted ? accepted : declined;
+    }
+
 protected:
     bool startCli(const LaunchRequest &request, const QString &) override
     {
         commands.append(request);
         return true;
+    }
+};
+
+class KeyWindow : public QWindow
+{
+public:
+    std::function<void(QKeyEvent *)> onKey;
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override { onKey(event); }
+};
+
+// The picker as main.cpp wires it, with the keys of Main.qml that act on
+// targets.
+struct LivePicker
+{
+    TargetQueue queue;
+    XdgActivationTokenRequester requester; // offscreen: fails at once, no token
+    KeyWindow window;
+    TransportLauncher launcher;
+    PickerSession session{&queue, &launcher};
+    QStringList log;
+    QList<quint64> launched;
+
+    LivePicker(const TrustedLayout &layout, const QStringList &urls)
+    {
+        launcher.setTrustedLayout(layout);
+        launcher.setActivationSource(&requester, &window);
+        window.onKey = [this](QKeyEvent *event) {
+            const bool shift = event->modifiers() == Qt::ShiftModifier;
+            if (event->key() == Qt::Key_Escape && shift)
+                queue.clear();
+            else if (event->key() == Qt::Key_Escape)
+                queue.removeCurrent();
+            else if (event->key() == Qt::Key_Right && shift)
+                queue.moveCursor(1);
+        };
+        QObject::connect(&queue, &TargetQueue::currentChanged, &launcher, [this] {
+            if (const Target *target = queue.current())
+                launcher.setTarget(*target, queue.currentId());
+            else
+                launcher.clearTarget();
+        });
+        QObject::connect(&launcher, &Launcher::launched, &launcher,
+                         [this](quint64 identity) { launched << identity; });
+        QObject::connect(&session, &PickerSession::showRequested, &launcher, [this] {
+            window.show();
+            log << QStringLiteral("show");
+        });
+        QObject::connect(&session, &PickerSession::hideRequested, &launcher, [this] {
+            window.hide();
+            log << QStringLiteral("hide");
+        });
+        QObject::connect(&session, &PickerSession::finished, &launcher, [this](int code) {
+            log << QStringLiteral("finished %1").arg(code);
+        });
+        for (const QString &raw : urls) {
+            Target target;
+            target.raw = target.urlForm = raw;
+            queue.append(queue.reserveIdentity(), target, {});
+        }
+        session.start();
+    }
+
+    bool launch(const char *exec, const QString &desktopId = {})
+    {
+        launcher.setPresentedUrl(queue.currentRaw());
+        return launcher.launch(QString::fromLatin1(exec), desktopId, !desktopId.isEmpty());
+    }
+
+    // Queued like a key from the compositor, so an event loop that leaves out
+    // user input would not deliver it.
+    void press(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::AsynchronousDelivery>(
+            &window, QEvent::KeyPress, key, modifiers);
     }
 };
 
@@ -209,7 +419,6 @@ class TransportProtocolsTest : public QObject
     std::unique_ptr<QTemporaryDir> m_dir;
     QString m_root;
     TransportLauncher m_launcher;
-    DbusTransport m_dbus;
 
     QString path(const QString &relative) const { return m_root + '/' + relative; }
 
@@ -230,6 +439,22 @@ class TransportProtocolsTest : public QObject
         intent.environment.insert(QStringLiteral("HOME"), path("home"));
         intent.environment.insert(QStringLiteral("PATH"), path("usr/bin"));
         return *buildLaunchRequest(intent);
+    }
+
+    // launch() captures this process's own environment.
+    auto scratchEnvironment() const
+    {
+        auto restore = qScopeGuard([home = qgetenv("HOME"), search = qgetenv("PATH"),
+                                    config = qgetenv("XDG_CONFIG_HOME")] {
+            qputenv("HOME", home);
+            qputenv("PATH", search);
+            if (!config.isNull())
+                qputenv("XDG_CONFIG_HOME", config);
+        });
+        qputenv("HOME", QFile::encodeName(path("home")));
+        qputenv("PATH", QFile::encodeName(path("usr/bin")));
+        qunsetenv("XDG_CONFIG_HOME");
+        return restore;
     }
 
     // [argc][offsets] cwd NUL argv0 NUL ... as nsUnixRemoteServer reads it.
@@ -256,7 +481,6 @@ private Q_SLOTS:
         QVERIFY(m_dir->isValid());
         m_root = QDir(m_dir->path()).canonicalPath();
         m_launcher.setTrustedLayout(layout());
-        m_launcher.setDbusTransport(&m_dbus);
         QVERIFY(QDir().mkpath(path("usr/bin")));
         for (const char *name : {"chromium", "brave", "firefox"}) {
             QFile program(path(QStringLiteral("usr/bin/") + QLatin1String(name)));
@@ -271,9 +495,10 @@ private Q_SLOTS:
         ChromiumPeer brave(path("home/.config/BraveSoftware/Brave-Browser"));
         QVERIFY(chromium.ready);
         QVERIFY(brave.ready);
-        QVERIFY(m_launcher.tryTransports(
-            request("brave --incognito --profile-directory=\"Profile 1\" -- %u"),
-            QStringLiteral("the-token")));
+        QCOMPARE(m_launcher.outcome(
+                     request("brave --incognito --profile-directory=\"Profile 1\" -- %u"),
+                     QStringLiteral("the-token")),
+                 accepted);
         const QByteArrayList expected{"START", "/intent", "brave",
                                       "--xdg-activation-token=the-token", "--incognito",
                                       "--profile-directory=Profile 1", "--", url.toUtf8()};
@@ -287,8 +512,8 @@ private Q_SLOTS:
     {
         ChromiumPeer chromium(path("home/.config/chromium"));
         QVERIFY(chromium.ready);
-        QVERIFY(!m_launcher.tryTransports(request("brave %u"), {})); // not running
-        QVERIFY(!m_launcher.tryTransports(request("chromium --app=%u"), {}));
+        QCOMPARE(m_launcher.outcome(request("brave %u"), {}), declined); // not running
+        QCOMPARE(m_launcher.outcome(request("chromium --app=%u"), {}), declined);
         QCOMPARE(chromium.stop(), QList<QByteArray>{});
     }
 
@@ -380,18 +605,7 @@ private Q_SLOTS:
         QFETCH(int, behaviour);
         ChromiumPeer peer(path("home/.config/chromium"), ChromiumPeer::Behaviour(behaviour));
         QVERIFY(peer.ready);
-        // launch() captures this process's own environment.
-        const auto restore = qScopeGuard([home = qgetenv("HOME"), search = qgetenv("PATH"),
-                                          config = qgetenv("XDG_CONFIG_HOME")] {
-            qputenv("HOME", home);
-            qputenv("PATH", search);
-            if (!config.isNull())
-                qputenv("XDG_CONFIG_HOME", config);
-        });
-        qputenv("HOME", QFile::encodeName(path("home")));
-        qputenv("PATH", QFile::encodeName(path("usr/bin")));
-        qunsetenv("XDG_CONFIG_HOME");
-
+        const auto environment = scratchEnvironment();
         XdgActivationTokenRequester requester; // offscreen: fails at once, no token
         QWindow window;
         TransportLauncher launcher;
@@ -402,11 +616,25 @@ private Q_SLOTS:
         launcher.setTarget(target, 1);
         QSignalSpy launched(&launcher, &Launcher::launched);
         QVERIFY(launcher.launch(QStringLiteral("chromium --incognito %u")));
-        QCOMPARE(launched.size(), 1);
+        QCOMPARE(launched.size(), 0);
+        QTRY_COMPARE(launched.size(), 1);
         QCOMPARE(launcher.commands.size(), 1);
         QCOMPARE(launcher.commands.first().program, QStringLiteral("chromium"));
         QCOMPARE(launcher.commands.first().arguments, (QStringList{"--incognito", url}));
         QCOMPARE(peer.stop().size(), 1);
+    }
+
+    void aFullQueueIsGivenUp()
+    {
+        ChromiumPeer peer(path("profile"), ChromiumPeer::NeverReply,
+                          ChromiumPeer::NotYetListening);
+        QVERIFY(peer.ready);
+        QVERIFY(peer.fillQueue());
+        int waits = 0;
+        QCOMPARE(ChromiumSocket::notifyRunningInstance(
+                     path("profile").toStdString(), "/", {"chromium"}, 50, [&] { ++waits; }),
+                 ChromiumSocket::Result::Failed);
+        QCOMPARE(waits, 3); // nothing was sent, so each retry is allowed
     }
 
     void overlongMessageIsNeverSent()
@@ -507,16 +735,16 @@ private Q_SLOTS:
         const QString other = mozillaBusName("firefox", path("other"));
         const QString chosen = mozillaBusName("firefox", path("work"));
         QVERIFY(bus.registerService(other));
-        QVERIFY(!m_launcher.tryTransports(launch, QStringLiteral("the-token")));
+        QCOMPARE(m_launcher.outcome(launch, QStringLiteral("the-token")), declined);
         QCOMPARE(receiver.payloads.size(), 0);
 
         QVERIFY(bus.registerService(chosen));
-        QVERIFY(m_launcher.tryTransports(launch, QStringLiteral("the-token")));
+        QCOMPARE(m_launcher.outcome(launch, QStringLiteral("the-token")), accepted);
         QCOMPARE(receiver.payloads.size(), 1);
         QCOMPARE(decodeMozilla(receiver.payloads.first()),
                  (QStringList{"/intent", "firefox STARTUP_TOKEN=the-token", "--profile",
                               path("work"), "--private-window", url}));
-        QVERIFY(!m_launcher.tryTransports(request("firefox %u"), {}));
+        QCOMPARE(m_launcher.outcome(request("firefox %u"), {}), declined);
         QCOMPARE(receiver.payloads.size(), 1);
         bus.unregisterService(chosen);
         bus.unregisterService(other);
@@ -526,7 +754,7 @@ private Q_SLOTS:
 
     void bareUrlGoesOnlyToADeclaredApplication()
     {
-        const QString name = QStringLiteral("org.example.LuchBrowser");
+        const QString name = application;
         auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus,
                                                  QStringLiteral("application"));
         QVERIFY(bus.isConnected());
@@ -536,18 +764,236 @@ private Q_SLOTS:
         QVERIFY(bus.registerService(name));
         auto launch = request("example-browser %u");
         launch.desktopId = name;
-        QVERIFY(!m_launcher.tryTransports(launch, {}));
+        QCOMPARE(m_launcher.outcome(launch, {}), declined);
         launch.dbusActivatable = true;
-        QVERIFY(m_launcher.tryTransports(launch, QStringLiteral("the-token")));
+        QCOMPARE(m_launcher.outcome(launch, QStringLiteral("the-token")), accepted);
         QCOMPARE(receiver.opened, QList<QStringList>{QStringList{url}});
         QCOMPARE(receiver.platformData.value(QStringLiteral("activation-token")).toString(),
                  QStringLiteral("the-token"));
         launch.arguments.prepend(QStringLiteral("--private"));
-        QVERIFY(!m_launcher.tryTransports(launch, {}));
+        QCOMPARE(m_launcher.outcome(launch, {}), declined);
         QCOMPARE(receiver.opened.size(), 1);
         bus.unregisterService(name);
         bus.unregisterObject(QStringLiteral("/org/example/LuchBrowser"));
         QDBusConnection::disconnectFromBus(QStringLiteral("application"));
+    }
+
+    void onlyAnAnswerCountsAsARefusal_data()
+    {
+        QTest::addColumn<int>("error");
+        QTest::addColumn<bool>("refused");
+        QTest::newRow("failed") << int(QDBusError::Failed) << true;
+        QTest::newRow("no such method") << int(QDBusError::UnknownMethod) << true;
+        QTest::newRow("no such interface") << int(QDBusError::UnknownInterface) << true;
+        QTest::newRow("no reply") << int(QDBusError::NoReply) << false;
+        QTest::newRow("timeout") << int(QDBusError::Timeout) << false;
+        QTest::newRow("timed out") << int(QDBusError::TimedOut) << false;
+        QTest::newRow("disconnected") << int(QDBusError::Disconnected) << false;
+    }
+
+    void onlyAnAnswerCountsAsARefusal()
+    {
+        QFETCH(int, error);
+        QFETCH(bool, refused);
+        QCOMPARE(refusedByApplication(QDBusMessage::createError(
+                     QDBusError::ErrorType(error), QStringLiteral("reason"))),
+                 refused);
+        QVERIFY(!refusedByApplication(QDBusMessage()));
+    }
+
+    void aHeldReplyLeavesThePickerUsable_data()
+    {
+        QTest::addColumn<bool>("chromium");
+        QTest::newRow("D-Bus") << false;
+        QTest::newRow("Chromium socket") << true;
+    }
+
+    void aHeldReplyLeavesThePickerUsable()
+    {
+        QFETCH(bool, chromium);
+        const auto environment = scratchEnvironment();
+        HeldApplication peer(application);
+        ChromiumPeer browser(path("home/.config/chromium"), ChromiumPeer::HoldReply);
+        QVERIFY(peer.ready);
+        QVERIFY(browser.ready);
+        LivePicker picker(layout(), {"https://a.example/", "https://b.example/"});
+        picker.launcher.setChromiumReplyTimeout(30000);
+        const auto launch = [&] {
+            return chromium ? picker.launch("chromium %u")
+                            : picker.launch("example-browser %u", application);
+        };
+        const auto requests = [&] {
+            return chromium ? int(browser.received) : int(peer.calls.size());
+        };
+        const auto accept = [&] {
+            if (chromium)
+                browser.release();
+            else
+                peer.answer(QStringLiteral("accept"));
+        };
+
+        QVERIFY(launch());
+        QTRY_COMPARE(requests(), 1);
+        QVERIFY(!launch()); // a repeat on the same target
+        picker.press(Qt::Key_Right, Qt::ShiftModifier);
+        QTRY_COMPARE(picker.queue.currentRaw(), QStringLiteral("https://b.example/"));
+        QVERIFY(launch());
+        picker.press(Qt::Key_Escape, Qt::ShiftModifier);
+        QTRY_COMPARE(picker.log, (QStringList{"show", "hide"}));
+        QCOMPARE(requests(), 1); // b waits for a
+        QVERIFY(picker.launched.isEmpty());
+
+        accept();
+        QTRY_COMPARE(requests(), 2);
+        QCOMPARE(picker.launched, QList<quint64>{1});
+        QCOMPARE(picker.log, (QStringList{"show", "hide"}));
+        accept();
+        QTRY_COMPARE(picker.log, (QStringList{"show", "hide", "finished 0"}));
+        QCOMPARE(picker.launched, (QList<quint64>{1, 2}));
+        QVERIFY(picker.launcher.commands.isEmpty());
+    }
+
+    void escapeDuringAnUnansweredCallStillDeliversOnce()
+    {
+        const auto environment = scratchEnvironment();
+        HeldApplication peer(application);
+        QVERIFY(peer.ready);
+        LivePicker picker(layout(), {url});
+        QVERIFY(picker.launch("example-browser %u", application));
+        QTRY_COMPARE(peer.calls.size(), 1);
+        picker.press(Qt::Key_Escape);
+        QTRY_COMPARE(picker.log, (QStringList{"show", "hide"}));
+        QVERIFY(picker.launcher.commands.isEmpty());
+        peer.answer(QStringLiteral("no reply"));
+        QTRY_COMPARE(picker.log, (QStringList{"show", "hide", "finished 0"}));
+        QCOMPARE(picker.launcher.commands.size(), 1);
+        QCOMPARE(picker.launcher.commands.first().arguments, QStringList{url});
+        QCOMPARE(peer.calls.size(), 1);
+    }
+
+    void eachAnswerLeadsToOneDelivery_data()
+    {
+        QTest::addColumn<QStringList>("answers");
+        QTest::addColumn<QStringList>("calls");
+        QTest::addColumn<int>("commands");
+        const QStringList open{"Open"};
+        const QStringList both{"Open", "Activate"};
+        QTest::newRow("opened") << QStringList{"accept"} << open << 0;
+        QTest::newRow("activated") << QStringList{"refuse", "accept"} << both << 0;
+        QTest::newRow("both refused") << QStringList{"refuse", "refuse"} << both << 1;
+        // It may still open the link, so it is not asked a second way.
+        QTest::newRow("Open unanswered") << QStringList{"no reply"} << open << 1;
+        QTest::newRow("Activate unanswered") << QStringList{"refuse", "no reply"} << both << 1;
+        QTest::newRow("left the bus") << QStringList{"leave"} << open << 1;
+    }
+
+    void eachAnswerLeadsToOneDelivery()
+    {
+        QFETCH(QStringList, answers);
+        QFETCH(QStringList, calls);
+        QFETCH(int, commands);
+        const auto environment = scratchEnvironment();
+        HeldApplication peer(epiphany);
+        QVERIFY(peer.ready);
+        LivePicker picker(layout(), {url});
+        QVERIFY(picker.launch("example-browser %u", epiphany));
+        for (qsizetype i = 0; i < answers.size(); ++i) {
+            QTRY_COMPARE(peer.calls.size(), i + 1);
+            QVERIFY(picker.launched.isEmpty());
+            peer.answer(answers.at(i));
+        }
+        QTRY_COMPARE(picker.log, (QStringList{"show", "hide", "finished 0"}));
+        QCOMPARE(picker.launched, QList<quint64>{1});
+        QCOMPARE(picker.launcher.commands.size(), commands);
+        QCOMPARE(peer.members(), calls);
+    }
+
+    void aDestroyedLauncherDropsAHeldDbusReply_data()
+    {
+        QTest::addColumn<bool>("openRefused");
+        QTest::newRow("Open held") << false;
+        QTest::newRow("Activate held") << true;
+    }
+
+    void aDestroyedLauncherDropsAHeldDbusReply()
+    {
+        QFETCH(bool, openRefused);
+        HeldApplication peer(epiphany);
+        QVERIFY(peer.ready);
+        auto launch = request("example-browser %u");
+        launch.desktopId = epiphany;
+        launch.dbusActivatable = true;
+        int dropped = 0;
+        auto launcher = std::make_unique<TransportLauncher>();
+        launcher->tryTransports(launch, {}, [&dropped](bool) { ++dropped; });
+        QTRY_COMPARE(peer.calls.size(), 1);
+        if (openRefused) {
+            peer.answer(QStringLiteral("refuse"));
+            QTRY_COMPARE(peer.calls.size(), 2);
+        }
+        const qsizetype held = peer.calls.size();
+        launcher.reset();
+        peer.answer(QStringLiteral("accept"));
+
+        // Replies arrive in order, so this one shows the late one has passed.
+        int delivered = 0;
+        TransportLauncher next;
+        next.tryTransports(launch, {}, [&delivered](bool) { ++delivered; });
+        QTRY_COMPARE(peer.calls.size(), held + 1);
+        peer.answer(QStringLiteral("accept"));
+        QTRY_COMPARE(delivered, 1);
+        QCOMPARE(dropped, 0);
+    }
+
+    void aDestroyedLauncherWaitsForItsChromiumExchange()
+    {
+        ChromiumPeer browser(path("home/.config/chromium"), ChromiumPeer::NeverReply);
+        QVERIFY(browser.ready);
+        int reports = 0;
+        auto launcher = std::make_unique<TransportLauncher>();
+        launcher->setTrustedLayout(layout());
+        launcher->setChromiumReplyTimeout(100);
+        launcher->tryTransports(request("chromium %u"), {}, [&reports](bool) { ++reports; });
+        QTRY_COMPARE(int(browser.received), 1);
+        launcher.reset();
+        QCoreApplication::processEvents();
+        QCOMPARE(reports, 0);
+        QCOMPARE(browser.stop().size(), 1);
+    }
+
+    void aReceiverMayDeleteTheLauncher_data()
+    {
+        aHeldReplyLeavesThePickerUsable_data();
+    }
+
+    // Its transports go with it, while one of them is still reporting.
+    void aReceiverMayDeleteTheLauncher()
+    {
+        QFETCH(bool, chromium);
+        const auto environment = scratchEnvironment();
+        HeldApplication peer(application);
+        ChromiumPeer browser(path("home/.config/chromium"));
+        QVERIFY(peer.ready);
+        QVERIFY(browser.ready);
+        XdgActivationTokenRequester requester;
+        QWindow window;
+        const QPointer<TransportLauncher> launcher(new TransportLauncher);
+        launcher->setTrustedLayout(layout());
+        launcher->setActivationSource(&requester, &window);
+        Target target;
+        target.raw = target.urlForm = url;
+        launcher->setTarget(target, 1);
+        connect(launcher.data(), &Launcher::launched, this,
+                [launcher] { delete launcher.data(); });
+        QVERIFY(launcher->launch(chromium ? QStringLiteral("chromium %u")
+                                          : QStringLiteral("example-browser %u"),
+                                 application, true));
+        if (!chromium) {
+            QTRY_COMPARE(peer.calls.size(), 1);
+            peer.answer(QStringLiteral("accept"));
+        }
+        QTRY_VERIFY(launcher.isNull());
+        QCoreApplication::processEvents();
     }
 };
 

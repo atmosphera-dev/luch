@@ -23,7 +23,6 @@
 #include "augmentationpipeline.h"
 #include "browserregistry.h"
 #include "config.h"
-#include "dbustransport.h"
 #include "backgroundeffect.h"
 #include "launcher.h"
 #include "pickersession.h"
@@ -370,10 +369,8 @@ const QString priorShellIntegration =
     }
 
     XdgActivationTokenRequester activationRequester;
-    Luch::DbusTransport dbusTransport;
     if (config.focusFollowOnOpen())
         launcher.setActivationSource(&activationRequester, window);
-    launcher.setDbusTransport(&dbusTransport);
 
     // Submit the desired region at scene-graph synchronization, once
     // protocol and surface readiness have both been established.

@@ -11,16 +11,17 @@
 
 #include <algorithm>
 #include <utility>
-#include <vector>
 
-#include "xdgactivation.h"
+#include "chromiumtransport.h"
 #include "dbustransport.h"
-#include "chromiumsocket.h"
+#include "xdgactivation.h"
 
 namespace Luch {
 
 Launcher::Launcher(QObject *parent)
     : QObject(parent)
+    , m_dbusTransport(std::make_unique<DbusTransport>())
+    , m_chromiumTransport(std::make_unique<ChromiumTransport>())
     , m_activationTimer(new QTimer(this))
 {
     m_activationTimer->setSingleShot(true);
@@ -93,14 +94,14 @@ void Launcher::setActivationSource(XdgActivationTokenRequester *requester,
     connect(window, &QObject::destroyed, this, &Launcher::abandonActivation);
 }
 
-void Launcher::setDbusTransport(DbusTransport *transport)
-{
-    m_dbusTransport = transport;
-}
-
 void Launcher::setTrustedLayout(const TrustedLayout &layout)
 {
     m_trustedLayout = layout;
+}
+
+void Launcher::setChromiumReplyTimeout(int milliseconds)
+{
+    m_chromiumTransport->setReplyTimeout(milliseconds);
 }
 
 bool Launcher::isBusy() const
@@ -182,20 +183,34 @@ void Launcher::abandonActivation()
 
 void Launcher::dispatchActive(const QString &token, bool allowTransports)
 {
-    // D-Bus transports run a nested event loop. m_active stays set across it,
-    // so anything asked for meanwhile waits its turn.
     const auto request = m_active;
-    const QPointer<Launcher> alive(this);
-    const bool accepted = (allowTransports && tryTransports(*request, token))
-        || (alive && startCli(*request, token));
-    if (!alive)
+    if (!allowTransports) {
+        completeDelivery(request->serial, token, false);
         return;
+    }
+    // m_active stays set until the answer, so anything asked for meanwhile
+    // waits its turn.
+    tryTransports(*request, token,
+                  [self = QPointer<Launcher>(this), serial = request->serial,
+                   token](bool accepted) {
+                      if (self)
+                          self->completeDelivery(serial, token, accepted);
+                  });
+}
+
+void Launcher::completeDelivery(quint64 serial, const QString &token,
+                                bool accepted)
+{
+    if (!m_active || m_active->serial != serial)
+        return;
+    const auto request = m_active;
+    const bool started = accepted || startCli(*request, token);
 
     m_active.reset();
     m_settling = true;
     // Queued before reporting: a receiver may delete us.
     QTimer::singleShot(0, this, &Launcher::settle);
-    if (accepted)
+    if (started)
         Q_EMIT launched(request->targetIdentity);
     else
         reportFailure(request->targetIdentity,
@@ -218,35 +233,29 @@ void Launcher::reportFailure(quint64 identity, const QString &message)
     Q_EMIT launchFailed(identity, message);
 }
 
-bool Launcher::tryTransports(const LaunchRequest &request, const QString &token)
+void Launcher::tryTransports(const LaunchRequest &request, const QString &token,
+                             DeliveryCallback done)
 {
     const LaunchRoute route = routeRequest(request, m_trustedLayout);
     switch (route.kind) {
     case LaunchRoute::Command:
-        return false;
+        declineLater(this, std::move(done));
+        break;
     case LaunchRoute::Mozilla:
-        return m_dbusTransport
-            && m_dbusTransport->openMozilla(request, route.mozillaApplication,
-                                            route.mozillaBusName, token);
+        m_dbusTransport->openMozilla(request, route.mozillaApplication,
+                                     route.mozillaBusName, token,
+                                     std::move(done));
+        break;
     case LaunchRoute::UriOnly:
-        return m_dbusTransport && m_dbusTransport->openUri(request, token);
+        m_dbusTransport->openUri(request, token, std::move(done));
+        break;
     case LaunchRoute::Chromium:
+        m_chromiumTransport->open(route.chromiumDirectory,
+                                  request.workingDirectory,
+                                  chromiumArguments(request, token),
+                                  std::move(done));
         break;
     }
-
-    std::vector<std::string> argv;
-    for (const QString &argument : chromiumArguments(request, token))
-        argv.push_back(argument.toStdString());
-    const ChromiumSocket::Result result = ChromiumSocket::notifyRunningInstance(
-        route.chromiumDirectory.toStdString(),
-        request.workingDirectory.toStdString(), argv, 1000);
-    if (result != ChromiumSocket::Result::Acked) {
-        qCDebug(luchTransport)
-            << "chromium socket transport: no ACK, falling back to CLI";
-        return false;
-    }
-    qCDebug(luchTransport) << "chromium socket transport routed target";
-    return true;
 }
 
 bool Launcher::startCli(const LaunchRequest &request, const QString &token)

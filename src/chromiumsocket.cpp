@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -60,6 +61,17 @@ bool lockFileProcessAlive(const std::string &dir)
     return pid > 0 && kill(pid, 0) == 0;
 }
 
+// Bounds connect() too: it waits for as long as a hung browser leaves its
+// accept queue full.
+bool limitSendWait(int fd, int timeoutMs)
+{
+    const int bounded = std::max(timeoutMs, 1); // zero would mean forever
+    timeval limit{};
+    limit.tv_sec = bounded / 1000;
+    limit.tv_usec = (bounded % 1000) * 1000;
+    return setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit)) == 0;
+}
+
 // Mirrors ConnectSocket(): follow the SingletonSocket symlink, verify the
 // cookie in the target directory before and after connecting. A
 // non-symlink socket is an older Chromium; connect directly.
@@ -91,6 +103,10 @@ Attempt attemptDir(const std::string &dir, const std::string &message,
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0)
         return {Result::Failed};
+    if (!limitSendWait(fd, ackTimeoutMs)) {
+        close(fd);
+        return {Result::Failed};
+    }
 
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;

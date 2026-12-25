@@ -149,6 +149,7 @@ add_test(NAME launch-request COMMAND test-launch-request)
 
 add_executable(test-launcher-requests launcher-requests.cpp
     ../src/chromiumsocket.cpp ../src/chromiumsocket.h
+    ../src/chromiumtransport.cpp ../src/chromiumtransport.h
     ../src/dbustransport.cpp ../src/dbustransport.h
     ../src/launcher.cpp ../src/launcher.h
     ../src/launchrequest.cpp ../src/launchrequest.h
@@ -180,9 +181,12 @@ add_test(NAME launch-routing COMMAND test-launch-routing)
 find_package(Threads REQUIRED)
 add_executable(test-transport-protocols transport-protocols.cpp
     ../src/chromiumsocket.cpp ../src/chromiumsocket.h
+    ../src/chromiumtransport.cpp ../src/chromiumtransport.h
     ../src/dbustransport.cpp ../src/dbustransport.h
     ../src/launcher.cpp ../src/launcher.h
     ../src/launchrequest.cpp ../src/launchrequest.h
+    ../src/pickersession.cpp ../src/pickersession.h
+    ../src/queue.cpp ../src/queue.h
     ../src/xdgactivation.cpp ../src/xdgactivation.h)
 target_include_directories(test-transport-protocols PRIVATE ../src)
 target_link_libraries(test-transport-protocols PRIVATE

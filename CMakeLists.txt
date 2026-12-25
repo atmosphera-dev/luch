@@ -47,10 +47,13 @@ qt_add_executable(luch
     src/browserregistry.h
     src/chromiumsocket.cpp
     src/chromiumsocket.h
+    src/chromiumtransport.cpp
+    src/chromiumtransport.h
     src/config.cpp
     src/config.h
     src/dbustransport.cpp
     src/dbustransport.h
+    src/delivery.h
     src/launcher.cpp
     src/launcher.h
     src/launchrequest.cpp

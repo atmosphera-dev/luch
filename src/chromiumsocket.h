@@ -27,6 +27,8 @@ void sleepBeforeRetry();
 // several tabs. Any unexpected handshake yields Failed, and callers fall
 // back to spawning. So does a message longer than Chromium reads, which is
 // never sent.
+// It blocks: ackTimeoutMs bounds each connect, send and reply, and the number
+// of retries is fixed, so it always returns. Never call it on the GUI thread.
 // waitToRetry runs before each retry; tests replace the sleep.
 Result notifyRunningInstance(const std::string &userDataDir,
                              const std::string &cwd,

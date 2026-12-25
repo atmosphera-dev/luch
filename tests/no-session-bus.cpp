@@ -19,9 +19,20 @@ private Q_SLOTS:
         request.arguments = {request.selectedUrl};
         request.desktopId = QStringLiteral("org.gnome.Epiphany");
         Luch::DbusTransport transport;
-        QVERIFY(!transport.openMozilla(request, QStringLiteral("firefox"),
-                                       QStringLiteral("org.mozilla.firefox.L3g_"), {}));
-        QVERIFY(!transport.openUri(request, {}));
+        QStringList answers;
+        const auto record = [&answers](const char *call) {
+            return [&answers, call](bool accepted) {
+                answers << QLatin1String(call)
+                        + QLatin1String(accepted ? " accepted" : " declined");
+            };
+        };
+        transport.openMozilla(request, QStringLiteral("firefox"),
+                              QStringLiteral("org.mozilla.firefox.L3g_"), {},
+                              record("mozilla"));
+        transport.openUri(request, {}, record("uri"));
+        QCOMPARE(answers, QStringList{});
+        QCoreApplication::processEvents();
+        QCOMPARE(answers, (QStringList{"mozilla declined", "uri declined"}));
     }
 };
 

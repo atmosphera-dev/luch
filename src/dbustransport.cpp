@@ -5,9 +5,13 @@
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusError>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDBusReply>
 #include <QtEndian>
+
+#include <utility>
 
 Q_LOGGING_CATEGORY(luchTransport, "luch.transport")
 
@@ -56,38 +60,36 @@ QByteArray mozillaCommandLinePayload(const QString &workingDir,
     return buf;
 }
 
-bool tryFreeDesktop(const QString &desktopId, const QString &url,
-                    const QString &activationToken)
+bool applicationRunning(const QString &desktopId)
 {
-    if (!desktopId.contains(QLatin1Char('.')))
-        return false;
-    if (!registeredBusNames().contains(desktopId)) {
-        qCDebug(luchTransport) << "fdo transport: no bus name" << desktopId;
-        return false;
-    }
+    return desktopId.contains(QLatin1Char('.'))
+        && registeredBusNames().contains(desktopId);
+}
 
-    const QString objectPath =
-        QStringLiteral("/") + desktopId.split(QLatin1Char('.')).join(
-                                  QLatin1Char('/'));
+QString applicationObjectPath(const QString &desktopId)
+{
+    return QStringLiteral("/")
+        + desktopId.split(QLatin1Char('.')).join(QLatin1Char('/'));
+}
+
+QDBusMessage freeDesktopOpenCall(const QString &desktopId, const QString &url,
+                                 const QString &activationToken)
+{
     QDBusMessage call = QDBusMessage::createMethodCall(
-        desktopId, objectPath, QStringLiteral("org.freedesktop.Application"),
-        QStringLiteral("Open"));
+        desktopId, applicationObjectPath(desktopId),
+        QStringLiteral("org.freedesktop.Application"), QStringLiteral("Open"));
     call << QStringList{url};
     QVariantMap platformData;
     if (!activationToken.isEmpty())
         platformData.insert(QStringLiteral("activation-token"),
                             activationToken);
     call << platformData;
+    return call;
+}
 
-    const QDBusMessage reply =
-        QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        qCWarning(luchTransport) << "fdo transport: Open failed:"
-                              << reply.errorMessage();
-        return false;
-    }
-    qCDebug(luchTransport) << "fdo transport: Open accepted by" << desktopId;
-    return true;
+bool takesGtkActivate(const QString &desktopId)
+{
+    return desktopId.contains(QLatin1String("epiphany"), Qt::CaseInsensitive);
 }
 
 // GTK/GApplication family (GNOME Web etc.): org.gtk.Application.Activate
@@ -95,21 +97,10 @@ bool tryFreeDesktop(const QString &desktopId, const QString &url,
 // own second-instance CLI remotes (GApplication machinery). GNOME Web
 // carries URIs under "ephy-shell-startup-context": a{iv} entry
 // CTX_ARGUMENTS(2) → variant(as[uris]); mode 0 = new tab.
-bool tryGtkApplication(const QString &desktopId, const QString &url,
-                       const QString &workingDirectory,
-                       const QString &activationToken)
+QDBusMessage gtkActivateCall(const QString &desktopId, const QString &url,
+                             const QString &workingDirectory,
+                             const QString &activationToken)
 {
-    if (!desktopId.contains(QLatin1String("epiphany"), Qt::CaseInsensitive))
-        return false;
-    if (!registeredBusNames().contains(desktopId)) {
-        qCDebug(luchTransport) << "gtk transport: no bus name" << desktopId;
-        return false;
-    }
-
-    const QString objectPath =
-        QStringLiteral("/") + desktopId.split(QLatin1Char('.')).join(
-                                  QLatin1Char('/'));
-
     QVariantMap platformData;
     platformData.insert(QStringLiteral("cwd"),
                         workingDirectory.toUtf8() + '\0');
@@ -130,18 +121,21 @@ bool tryGtkApplication(const QString &desktopId, const QString &url,
                         QVariant::fromValue(ctx));
 
     QDBusMessage call = QDBusMessage::createMethodCall(
-        desktopId, objectPath, QStringLiteral("org.gtk.Application"),
-        QStringLiteral("Activate"));
+        desktopId, applicationObjectPath(desktopId),
+        QStringLiteral("org.gtk.Application"), QStringLiteral("Activate"));
     call << platformData;
-    const QDBusMessage reply =
-        QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui);
+    return call;
+}
+
+// Logs the answer and returns whether the application took the call.
+bool logAnswer(const char *call, const QString &busName,
+               const QDBusMessage &reply)
+{
     if (reply.type() == QDBusMessage::ErrorMessage) {
-        qCWarning(luchTransport) << "gtk transport: Activate failed:"
-                              << reply.errorMessage();
+        qCWarning(luchTransport) << call << "failed:" << reply.errorMessage();
         return false;
     }
-    qCDebug(luchTransport) << "gtk transport: Activate accepted by"
-                          << desktopId;
+    qCDebug(luchTransport) << call << "accepted by" << busName;
     return true;
 }
 
@@ -149,19 +143,58 @@ bool tryGtkApplication(const QString &desktopId, const QString &url,
 
 namespace Luch {
 
+bool refusedByApplication(const QDBusMessage &reply)
+{
+    if (reply.type() != QDBusMessage::ErrorMessage)
+        return false;
+    switch (QDBusError(reply).type()) {
+    case QDBusError::NoReply: // also our own timeout, or it left the bus
+    case QDBusError::Timeout:
+    case QDBusError::TimedOut:
+    case QDBusError::Disconnected:
+        return false;
+    default:
+        return true;
+    }
+}
+
 DbusTransport::DbusTransport(QObject *parent)
     : QObject(parent)
 {
 }
 
-bool DbusTransport::openMozilla(const LaunchRequest &request,
+void DbusTransport::send(const QDBusMessage &call, ReplyHandler answered)
+{
+    const QDBusPendingCall pending =
+        QDBusConnection::sessionBus().asyncCall(call);
+    if (pending.isFinished()) {
+        // Without a connection a watcher would never report.
+        QMetaObject::invokeMethod(
+            this,
+            [pending, answered = std::move(answered)] {
+                answered(pending.reply());
+            },
+            Qt::QueuedConnection);
+        return;
+    }
+    auto *watcher = new QDBusPendingCallWatcher(pending, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [answered = std::move(answered)](QDBusPendingCallWatcher *finished) {
+                finished->deleteLater();
+                answered(finished->reply()); // last: it may delete us
+            });
+}
+
+void DbusTransport::openMozilla(const LaunchRequest &request,
                                 const QString &application,
                                 const QString &busName,
-                                const QString &activationToken)
+                                const QString &activationToken,
+                                DeliveryCallback done)
 {
     if (!registeredBusNames().contains(busName)) {
         qCDebug(luchTransport) << "mozilla transport: no bus name" << busName;
-        return false;
+        declineLater(this, std::move(done));
+        return;
     }
 
     // Firefox's own forwarder delivers the activation token in-band:
@@ -178,25 +211,52 @@ bool DbusTransport::openMozilla(const LaunchRequest &request,
         QStringLiteral("OpenURL"));
     call << mozillaCommandLinePayload(request.workingDirectory,
                                       QStringList{argv0} + request.arguments);
-    const QDBusMessage reply =
-        QDBusConnection::sessionBus().call(call, QDBus::BlockWithGui);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        qCWarning(luchTransport) << "mozilla transport: OpenURL failed:"
-                              << reply.errorMessage();
-        return false;
-    }
-    qCDebug(luchTransport) << "mozilla transport: OpenURL accepted by"
-                          << busName;
-    return true;
+    send(call, [busName, done = std::move(done)](const QDBusMessage &reply) {
+        done(logAnswer("mozilla transport: OpenURL", busName, reply));
+    });
 }
 
-bool DbusTransport::openUri(const LaunchRequest &request,
-                            const QString &activationToken)
+void DbusTransport::openUri(const LaunchRequest &request,
+                            const QString &activationToken,
+                            DeliveryCallback done)
 {
-    return tryFreeDesktop(request.desktopId, request.selectedUrl,
-                          activationToken)
-        || tryGtkApplication(request.desktopId, request.selectedUrl,
-                             request.workingDirectory, activationToken);
+    if (!applicationRunning(request.desktopId)) {
+        qCDebug(luchTransport)
+            << "fdo transport: no bus name" << request.desktopId;
+        declineLater(this, std::move(done));
+        return;
+    }
+    send(freeDesktopOpenCall(request.desktopId, request.selectedUrl,
+                             activationToken),
+         [this, request, activationToken,
+          done = std::move(done)](const QDBusMessage &reply) {
+             const bool accepted =
+                 logAnswer("fdo transport: Open", request.desktopId, reply);
+             if (!accepted && refusedByApplication(reply)
+                 && takesGtkActivate(request.desktopId))
+                 activateGtk(request, activationToken, done);
+             else
+                 done(accepted);
+         });
+}
+
+void DbusTransport::activateGtk(const LaunchRequest &request,
+                                const QString &activationToken,
+                                DeliveryCallback done)
+{
+    // It may have quit since; the call would then start it over D-Bus.
+    if (!applicationRunning(request.desktopId)) {
+        qCDebug(luchTransport)
+            << "gtk transport: no bus name" << request.desktopId;
+        declineLater(this, std::move(done));
+        return;
+    }
+    send(gtkActivateCall(request.desktopId, request.selectedUrl,
+                         request.workingDirectory, activationToken),
+         [name = request.desktopId,
+          done = std::move(done)](const QDBusMessage &reply) {
+             done(logAnswer("gtk transport: Activate", name, reply));
+         });
 }
 
 } // namespace Luch
