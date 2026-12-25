@@ -148,7 +148,7 @@ elseif(APPLE)
         src/mac/singleinstance_mac.cpp)
     target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     qt_add_resources(luch "mac-tray" PREFIX "/Luch"
-        FILES assets/luch-32.png assets/luch-64.png)
+        FILES assets/luch-tray-18.png assets/luch-tray-36.png)
     set(luch_icon_resolver ui/MacIconResolver.qml)
 else()
     message(FATAL_ERROR "Luch supports Linux and macOS")
