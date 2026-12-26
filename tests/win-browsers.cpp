@@ -228,6 +228,9 @@ private Q_SLOTS:
         // Another entry for a program that is there already, written differently.
         writeBrowser(m_machine, QStringLiteral("Copy"), QStringLiteral("Copy"),
                      quoted(QDir::fromNativeSeparators(mine).toUpper()) + QStringLiteral(" --x"));
+        const QString link = m_folder.nativePath(QStringLiteral("wins/link.exe"));
+        QVERIFY(CreateHardLinkW(link.toStdWString().c_str(), mine.toStdWString().c_str(), nullptr));
+        writeBrowser(m_machine, QStringLiteral("Link"), QStringLiteral("Link"), quoted(link));
         // What an uninstalled browser left behind hides nothing.
         writeBrowser(m_user, QStringLiteral("Moved"), QStringLiteral("Old"), quoted(missing));
         writeBrowser(m_machine, QStringLiteral("Moved"), QStringLiteral("New"), quoted(theirs));

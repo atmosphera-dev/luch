@@ -74,15 +74,19 @@ private:
 // The same for each path to the same file, through links and short names too.
 QString fileIdentity(const QString &path)
 {
+    const QString cleanPath = QDir::cleanPath(path).toCaseFolded();
     const HANDLE file = CreateFileW(path.toStdWString().c_str(), 0,
                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                     nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE)
-        return QDir::cleanPath(path).toCaseFolded();
+        return cleanPath;
     const auto close = qScopeGuard([file] { CloseHandle(file); });
-    std::wstring name(GetFinalPathNameByHandleW(file, nullptr, 0, 0), L'\0');
-    name.resize(GetFinalPathNameByHandleW(file, name.data(), DWORD(name.size()), 0));
-    return QString::fromStdWString(name).toCaseFolded();
+    FILE_ID_INFO id;
+    if (!GetFileInformationByHandleEx(file, FileIdInfo, &id, sizeof id))
+        return cleanPath; // some network folders have no such numbers
+    const QByteArray number(reinterpret_cast<const char *>(&id.FileId), sizeof id.FileId);
+    return QString::number(id.VolumeSerialNumber) + QLatin1Char(':')
+        + QString::fromLatin1(number.toHex());
 }
 
 bool opens(const RegistryKey &browsers, const QString &id, const QStringList &mimeMatches)
