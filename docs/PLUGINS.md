@@ -136,11 +136,11 @@ Plugins run on two worker threads:
 
 | Worker | Behavior |
 | --- | --- |
-| Offline | The caller waits for each result. A seccomp filter on this thread makes `socket()` fail for IPv4 and IPv6 and allows local sockets. |
+| Offline | The caller waits for each result. On Linux, a seccomp filter on this thread makes `socket()` fail for IPv4 and IPv6 and allows local sockets. |
 | Online | No filter. The picker does not wait; the chain continues when the result arrives. |
 
-macOS has no such filter: offline plugins use the same separate worker there,
-but nothing stops them from using the network.
+macOS and Windows have no such filter: offline plugins use the same separate
+worker there, but nothing stops them from using the network.
 
 `augment()` is a plain blocking call on either worker. While an online plugin
 works, its light shimmers. Its result goes to the target it was started for,
@@ -160,9 +160,9 @@ needs both keys; `"inet": false` alone leaves it disabled:
 }
 ```
 
-No setting gives network access to a plugin that did not declare it. On macOS,
-turning `inet` off does not block access either: the plugin only moves to the
-offline worker, which has no filter there.
+No setting gives network access to a plugin that did not declare it. On macOS and
+Windows, turning `inet` off does not block access either: the plugin only moves to
+the offline worker, which has no filter there.
 
 The filter is not a security boundary for untrusted code. Loading and `init()`
 happen on the main thread, before any filter applies. It does not cover files,
