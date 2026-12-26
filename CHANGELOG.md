@@ -4,6 +4,10 @@
 
 ### Fix
 
+`luch --set-default` on Linux reports success only if Luch then handles both
+http and https links; otherwise it shows the current handlers and fails. It
+creates a missing configuration directory, without which nothing was saved.
+
 On macOS, links opened together keep their order. Before, the first one could
 come up last while Luch was in the menu bar or its settings window was open.
 
