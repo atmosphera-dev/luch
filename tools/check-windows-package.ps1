@@ -192,10 +192,11 @@ function Get-OutputProblems([string] $Program, [string] $Version, [hashtable] $E
 }
 
 # Complaints about QML and about plugins. Qt puts the place in front of those
-# from QML files.
+# from QML files. What a platform without a screen cannot do is no defect.
 function Select-Complaints([string[]] $Log) {
     $Log | Where-Object {
-        $_ -match '(qrc|file):/.*:\d+|is not installed|not a type|failed to load|cannot load|could not (find|load)|no such|plugin'
+        $_ -match '(qrc|file):/.*:\d+|is not installed|not a type|failed to load|cannot load|could not (find|load)|no such|plugin' -and
+        $_ -notmatch 'This plugin does not support'
     }
 }
 

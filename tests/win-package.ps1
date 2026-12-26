@@ -136,7 +136,8 @@ function Test-Reports() {
         'QQmlApplicationEngine failed to load component'
         'qrc:/Luch/ui/Main.qml:40: TypeError: Cannot read property of null'
         'qt.qpa.plugin: Could not find the Qt platform plugin "windows" in ""')
-    $harmless = 'qt.scenegraph.time.renderloop: Frame rendered in 3ms', 'luch payload: {"url":"https://a.test/"}'
+    $harmless = 'qt.scenegraph.time.renderloop: Frame rendered in 3ms', 'luch payload: {"url":"https://a.test/"}',
+        'This plugin does not support raise()'
     Expect 'complaints' (Select-Complaints ($harmless + $complaints)) $complaints
 
     $windows = $env:SystemRoot
