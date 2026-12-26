@@ -35,10 +35,4 @@ void showPickerWindow(QQuickWindow *window)
         SetForegroundWindow(reinterpret_cast<HWND>(window->winId()));
 }
 
-// Not watched yet, so every loss of the focus closes the picker.
-std::unique_ptr<DesktopWatch> watchDesktop(std::function<void(DesktopEvent)>)
-{
-    return nullptr;
-}
-
 } // namespace Luch::Platform
