@@ -39,11 +39,11 @@ public:
         // Before the lock is free: the next tray must not share the pipe with us,
         // and whoever asks now has to become it.
         connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { m_channel.reset(); });
-        // The tray outlives the terminal it was started from.
-        leaveConsole();
         const QString error = registerProgram(registryRoot(), ownProgram());
         if (!error.isEmpty())
             qWarning().noquote() << "luch: could not register as a browser:" << error;
+        // The tray outlives the terminal it was started from.
+        leaveConsole();
     }
 
 private:
