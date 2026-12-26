@@ -1,6 +1,7 @@
 #include "storage.h"
 
-#include <QDir>
+#include "nativepath_win.h"
+
 #include <QFile>
 
 #include <qt_windows.h>
@@ -16,11 +17,6 @@ QString systemError(DWORD code)
 {
     return QString::fromLocal8Bit(std::system_category().message(int(code)).c_str())
         .trimmed();
-}
-
-std::wstring nativePath(const QString &path)
-{
-    return QDir::toNativeSeparators(path).toStdWString();
 }
 
 bool isNameTaken(DWORD code)

@@ -35,7 +35,8 @@ target_link_libraries(test-plugin-verdict-detect PRIVATE Qt6::Core)
 
 # Sources that the tests of one concern share.
 if(WIN32)
-    set(luch_storage_source ../src/windows/storage_win.cpp)
+    set(luch_storage_source ../src/windows/storage_win.cpp
+        ../src/windows/nativepath_win.cpp ../src/windows/nativepath_win.h)
     set(luch_detach_source ../src/windows/pickerprocess_win.cpp)
     set(luch_runtime_sources ../src/windows/runtimepaths_win.cpp
         ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
@@ -520,7 +521,11 @@ if(WIN32)
         ${luch_channel_source} ${luch_runtime_sources})
     target_link_libraries(test-win-channel PRIVATE Qt6::Network Qt6::Test)
 
-    foreach(name command-line console resources channel)
+    add_executable(test-win-native-path win-native-path.cpp
+        ../src/windows/nativepath_win.cpp ../src/windows/nativepath_win.h)
+    target_link_libraries(test-win-native-path PRIVATE Qt6::Core Qt6::Test)
+
+    foreach(name command-line console resources channel native-path)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)

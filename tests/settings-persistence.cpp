@@ -334,6 +334,20 @@ private Q_SLOTS:
     }
 
 #ifdef Q_OS_WIN
+    // Qt can use such paths, so our own steps have to as well.
+    void aPathMayBeLongerThanWindowsUsuallyAllows()
+    {
+        const QString path = inConfig(QStringLiteral("%1/%1/%1/new.json")
+                                          .arg(QString(90, QLatin1Char('d'))));
+        QVERIFY(path.size() > 260);
+        QCOMPARE(readJsonObject(path).state, JsonRead::Missing);
+        const QJsonObject first{{QStringLiteral("creator"), 1}};
+        QString error;
+        QCOMPARE(createJsonIfAbsent(path, first, error), JsonCreate::Created);
+        QCOMPARE(createJsonIfAbsent(path, {}, error), JsonCreate::AlreadyExists);
+        QCOMPARE(readJsonObject(path).document, first);
+    }
+
     // FAT, for example on a USB stick, needs the other way to create a file.
     void aDiskWithoutHardLinksKeepsTheFirstFile()
     {

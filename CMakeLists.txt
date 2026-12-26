@@ -206,6 +206,8 @@ elseif(WIN32)
         src/windows/commandline_win.h
         src/windows/launcher_win.cpp
         src/windows/luch.manifest
+        src/windows/nativepath_win.cpp
+        src/windows/nativepath_win.h
         src/windows/networksandbox_win.cpp
         src/windows/openrequests_win.cpp
         src/windows/pickerprocess_win.cpp
