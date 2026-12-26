@@ -159,6 +159,19 @@ target_link_libraries(test-picker-arguments PRIVATE Qt6::Core Qt6::Test)
 add_dependencies(test-picker-arguments luch)
 add_test(NAME picker-arguments COMMAND test-picker-arguments)
 
+# Presses Escape in the real binary, where no desktop delivers keys.
+add_library(test-escape-key MODULE escape-key.cpp)
+set_target_properties(test-escape-key PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qt-plugins/generic")
+target_link_libraries(test-escape-key PRIVATE Qt6::Gui)
+add_executable(test-picker-exit picker-exit.cpp)
+target_compile_definitions(test-picker-exit PRIVATE
+    LUCH_EXECUTABLE="$<TARGET_FILE:luch>"
+    QT_PLUGINS_DIR="${CMAKE_CURRENT_BINARY_DIR}/qt-plugins")
+target_link_libraries(test-picker-exit PRIVATE Qt6::Core Qt6::Test)
+add_dependencies(test-picker-exit luch test-escape-key)
+add_test(NAME picker-exit COMMAND test-picker-exit)
+
 add_executable(test-open-requests open-requests.cpp
     ../src/core/openrequests.cpp ../src/core/openrequests.h)
 target_include_directories(test-open-requests PRIVATE ../src/core)

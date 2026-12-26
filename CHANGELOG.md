@@ -8,6 +8,8 @@ Tracking parameters are also removed from links that name a port, such as
 `http://host:8088/?utm_source=x`, or an IPv6 address. Rules that name a site
 apply to it on every port. The port stays in the link.
 
+Closing the picker no longer logs a QML TypeError about `blurAvailable`.
+
 ## [0.3.2] - 2026-12-25
 
 ### Fix

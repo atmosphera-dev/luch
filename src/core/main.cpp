@@ -312,6 +312,11 @@ int main(int argc, char *argv[])
                          enqueue(t);
                      });
 
+    Luch::UrlTools urlTools;
+    const auto backgroundEffect = Luch::Platform::createBackdrop();
+
+    // After every object that the QML reads: the engine and its window have to
+    // go first, or their bindings see null at the end.
     QQmlApplicationEngine engine;
     Luch::Platform::installImageProviders(engine);
     engine.rootContext()->setContextProperty(QStringLiteral("queue"),
@@ -322,12 +327,10 @@ int main(int argc, char *argv[])
                                              &launcher);
     engine.rootContext()->setContextProperty(QStringLiteral("pluginRoster"),
                                              pipeline.roster());
-    Luch::UrlTools urlTools;
     engine.rootContext()->setContextProperty(QStringLiteral("urlTools"),
                                              &urlTools);
     engine.rootContext()->setContextProperty(QStringLiteral("settings"),
                                              &settings);
-    auto backgroundEffect = Luch::Platform::createBackdrop();
     engine.rootContext()->setContextProperty(QStringLiteral("backgroundEffect"),
                                               backgroundEffect.get());
     // Qt Quick's distance-field renderer defaults to LCD coverage on
