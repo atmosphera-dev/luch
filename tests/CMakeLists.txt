@@ -153,6 +153,19 @@ target_link_libraries(test-picker-arguments PRIVATE Qt6::Core Qt6::Test)
 add_dependencies(test-picker-arguments luch)
 add_test(NAME picker-arguments COMMAND test-picker-arguments)
 
+add_executable(test-open-requests open-requests.cpp
+    ../src/core/openrequests.cpp ../src/core/openrequests.h)
+target_include_directories(test-open-requests PRIVATE ../src/core)
+target_link_libraries(test-open-requests PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME open-requests COMMAND test-open-requests)
+
+add_executable(test-picker-process picker-process.cpp
+    ../src/core/pickerprocess.cpp ../src/core/pickerprocess.h)
+target_include_directories(test-picker-process PRIVATE ../src/core)
+target_link_libraries(test-picker-process PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME picker-process COMMAND test-picker-process)
+set_tests_properties(open-requests picker-process PROPERTIES TIMEOUT 60)
+
 add_executable(test-launch-request launch-request.cpp ../src/core/launchrequest.cpp)
 target_include_directories(test-launch-request PRIVATE ../src/core)
 target_link_libraries(test-launch-request PRIVATE Qt6::Core Qt6::Test)

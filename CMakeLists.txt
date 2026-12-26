@@ -42,6 +42,8 @@ qt_add_executable(luch
     src/core/networksandbox.h
     src/core/openrequests.cpp
     src/core/openrequests.h
+    src/core/pickerprocess.cpp
+    src/core/pickerprocess.h
     src/core/pickersession.cpp
     src/core/pickersession.h
     src/core/pickerwindow.cpp

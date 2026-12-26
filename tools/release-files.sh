@@ -93,7 +93,7 @@ write_notes() {
 
 **Arch Linux:** install both packages together with \`sudo pacman -U luch-*.pkg.tar.zst qt6-xdgiconqml-*.pkg.tar.zst\`. They are built against Qt $4. On other distributions, build from source; see the README.
 
-Known limits on macOS: links opened together can come up in another order, and plugins are not blocked from the network as they are on Linux.
+Known limit on macOS: plugins are not blocked from the network as they are on Linux.
 
 $section
 NOTES

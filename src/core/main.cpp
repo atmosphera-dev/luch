@@ -7,7 +7,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -24,6 +23,7 @@
 #include "launcher.h"
 #include "launcherbackend.h"
 #include "openrequests.h"
+#include "pickerprocess.h"
 #include "pickersession.h"
 #include "pickerwindow.h"
 #include "platform.h"
@@ -51,9 +51,7 @@ void logPayload(const QVariantMap &payload)
 void relayOpenRequests(Luch::OpenRequests &requests, QObject &context)
 {
     Luch::relayOpenRequests(requests, context, QCoreApplication::applicationFilePath(),
-                            [](const QString &exe, const QStringList &args) {
-                                return QProcess::startDetached(exe, args);
-                            });
+                            Luch::startPicker);
     requests.beginDelivery();
 }
 
@@ -204,6 +202,9 @@ int main(int argc, char *argv[])
     const QCommandLineOption setDefaultOption(
         QStringLiteral("set-default"), Luch::Platform::defaultHandlerHelp());
     parser.addOption(setDefaultOption);
+    QCommandLineOption reportClaimOption(Luch::reportClaimOption());
+    reportClaimOption.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(reportClaimOption);
     parser.addPositionalArgument(
         QStringLiteral("target"),
         QStringLiteral("URLs or local HTML files to route to a browser."),
@@ -236,6 +237,10 @@ int main(int argc, char *argv[])
                      requests.get(), &Luch::OpenRequests::submit);
     Luch::Target target;
     int exitWithoutPicker = 2;
+    const auto claimSettled = [&parser, &reportClaimOption] {
+        if (parser.isSet(reportClaimOption))
+            Luch::reportClaim();
+    };
     for (;;) {
         QString parseError;
         if (Luch::Target::parse(raw, target, &parseError)) {
@@ -245,10 +250,13 @@ int main(int argc, char *argv[])
         } else {
             qWarning().noquote() << parseError;
         }
-        if (!requests->hasPending())
+        if (!requests->hasPending()) {
+            claimSettled();
             return exitWithoutPicker;
+        }
         raw = requests->takeNext();
     }
+    claimSettled();
 
     Luch::Config config;
     Luch::Settings settings;
