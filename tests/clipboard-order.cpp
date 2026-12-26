@@ -171,8 +171,8 @@ private Q_SLOTS:
         QTemporaryDir bin;
         QFile script(bin.filePath(QStringLiteral("wl-copy")));
         QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("#!/bin/sh\nexec '"
-                     + QFile::encodeName(QCoreApplication::applicationFilePath())
+        const QByteArray self = QFile::encodeName(QCoreApplication::applicationFilePath());
+        script.write("#!/bin/sh\nexec '" + QByteArray(self).replace("'", "'\\''")
                      + "' --stand-in-for-wl-copy\n");
         script.close();
         QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
