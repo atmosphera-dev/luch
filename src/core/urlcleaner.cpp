@@ -46,7 +46,8 @@ QRegularExpression globToRegex(const QString &glob)
     }
 
     // Host portion ends at the first '/' (path) or '?' (query-only
-    // pattern). Ports/userinfo: the vendored lists use neither.
+    // pattern). The vendored lists name no port, which means any port;
+    // matchCandidate() leaves it out.
     const int slash = rest.indexOf(QLatin1Char('/'));
     const int question = rest.indexOf(QLatin1Char('?'));
     int hostEnd;
@@ -59,7 +60,7 @@ QRegularExpression globToRegex(const QString &glob)
 
     QString hostRe;
     if (host == QLatin1String("*")) {
-        hostRe = QStringLiteral("[^/?:]*");
+        hostRe = QStringLiteral("[^/?]*"); // a colon is part of an IPv6 address
     } else {
         if (host.startsWith(QLatin1String("*."))) {
             hostRe = QStringLiteral("(?:[^/?:.]+\\.)*");
@@ -81,12 +82,20 @@ bool matchesAny(const QList<QRegularExpression> &set, const QString &spec)
     return false;
 }
 
+// The host as in the URL: in ACE, an IPv6 address in brackets.
+QString matchHost(const QUrl &url)
+{
+    const QString host = url.host();
+    return host.contains(QLatin1Char(':'))
+        ? QLatin1Char('[') + host + QLatin1Char(']')
+        : QUrl::toAce(host);
+}
+
 // The shape URLPattern-style globs are written against:
-// scheme://host/path?query (no userinfo/port, no fragment, host in ACE).
+// scheme://host/path?query (no userinfo/port, no fragment).
 QString matchCandidate(const QUrl &url)
 {
-    QString candidate =
-        url.scheme() + QStringLiteral("://") + QUrl::toAce(url.host());
+    QString candidate = url.scheme() + QStringLiteral("://") + matchHost(url);
     candidate += url.path(QUrl::FullyEncoded);
     const QString query = url.query(QUrl::FullyEncoded);
     if (!query.isEmpty())
@@ -451,9 +460,10 @@ void UrlCleaner::stripStage(const QList<StripRule> &rules, bool unionMode,
     if (unionMode) {
         QSet<QString> blocklist;
         const QString target = specSansFragment(spec);
+        const QString candidate = matchCandidate(QUrl(spec));
         for (const StripRule &rule : rules) {
-            if (matchesAny(rule.exclude, target)
-                || !matchesAny(rule.include, target))
+            if (matchesAny(rule.exclude, candidate)
+                || !matchesAny(rule.include, candidate))
                 continue;
             blocklist.unite(rule.params);
         }
@@ -471,9 +481,9 @@ void UrlCleaner::stripStage(const QList<StripRule> &rules, bool unionMode,
     // clean-urls: applied per matcher sequentially, each seeing the
     // progressively stripped URL.
     for (const StripRule &rule : rules) {
-        const QString target = specSansFragment(spec);
-        if (matchesAny(rule.exclude, target)
-            || !matchesAny(rule.include, target))
+        const QString candidate = matchCandidate(QUrl(spec));
+        if (matchesAny(rule.exclude, candidate)
+            || !matchesAny(rule.include, candidate))
             continue;
         if (stripFromSpec(spec, rule.params, result))
             result.changed = true;

@@ -117,6 +117,12 @@ add_executable(test-effective-tld effective-tld.cpp)
 target_link_libraries(test-effective-tld PRIVATE luch-urlclean-engine Qt6::Test)
 add_test(NAME effective-tld COMMAND test-effective-tld)
 
+add_executable(test-url-cleaner url-cleaner.cpp)
+target_compile_definitions(test-url-cleaner PRIVATE
+    BUNDLED_LISTS_DIR="${CMAKE_SOURCE_DIR}/assets/lists")
+target_link_libraries(test-url-cleaner PRIVATE luch-urlclean-engine Qt6::Test)
+add_test(NAME url-cleaner COMMAND test-url-cleaner)
+
 # Loads the components from ui/ as plain files, so no module build is needed.
 add_executable(test-qml qml-runner.cpp ../src/core/urltools.cpp ../src/core/urltools.h)
 target_include_directories(test-qml PRIVATE ../src/core)
