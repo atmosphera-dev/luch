@@ -291,8 +291,13 @@ jobs:
           python -m venv aqt
           aqt/Scripts/pip install --quiet \
             "aqtinstall @ git+https://github.com/miurahr/aqtinstall@$AQT_COMMIT"
-          aqt/Scripts/aqt install-qt windows desktop "$QT_VERSION" win64_msvc2022_64 \
-            --outputdir ~/Qt --archives qtbase qtdeclarative qtsvg
+          # Some mirrors refuse the runners. aqt compares every file with the
+          # checksum from download.qt.io, so another mirror is as good.
+          install() {
+            aqt/Scripts/aqt install-qt windows desktop "$QT_VERSION" win64_msvc2022_64 \
+              --outputdir ~/Qt --archives qtbase qtdeclarative qtsvg "$@"
+          }
+          install || install --base https://qt.mirror.constant.com/
 
       # A run is slow to repeat, so it reports all errors and all test output.
       - name: Build
