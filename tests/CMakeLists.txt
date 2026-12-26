@@ -52,7 +52,7 @@ if(APPLE)
         ../src/core/centeredwindow.cpp ../src/mac/pickerwindow_mac.mm)
 elseif(WIN32)
     set(luch_picker_platform_sources
-        ../src/windows/pickerwindow_win.cpp)
+        ../src/core/centeredwindow.cpp ../src/windows/pickerwindow_win.cpp)
 else()
     set(luch_picker_platform_sources ../src/linux/pickerwindow_linux.cpp)
 endif()
@@ -410,15 +410,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # Where Luch itself chooses the place of the picker.
-if(APPLE)
+if(APPLE OR WIN32)
     add_executable(test-picker-position picker-position.cpp
         ../src/core/centeredwindow.h ${luch_picker_platform_sources})
     target_include_directories(test-picker-position PRIVATE ../src/core)
     target_link_libraries(test-picker-position PRIVATE Qt6::Quick)
-    set_target_properties(test-picker-position PROPERTIES OBJCXX_STANDARD 20)
-    target_link_libraries(test-picker-position PRIVATE
-        "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    if(APPLE)
+        set_target_properties(test-picker-position PROPERTIES OBJCXX_STANDARD 20)
+        target_link_libraries(test-picker-position PRIVATE
+            "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    endif()
     add_test(NAME picker-position COMMAND test-picker-position)
+    if(WIN32) # where each screen has a scale of its own
+        add_test(NAME picker-position-scaled COMMAND test-picker-position 144)
+    endif()
 endif()
 
 if(APPLE)

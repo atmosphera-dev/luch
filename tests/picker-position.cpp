@@ -3,6 +3,8 @@
 
 #include <QCursor>
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScreen>
@@ -62,14 +64,20 @@ bool checkGrowth()
 
 int main(int argc, char *argv[])
 {
+    // The scale of the second screen can be given, as 96 times the factor.
+    const QByteArray dpi = argc > 1 ? argv[1] : "96";
     QTemporaryFile screens;
     if (!screens.open())
         return 1;
     screens.write(R"({"screens": [
         {"name": "main", "x": 0, "y": 0, "width": 1024, "height": 768},
-        {"name": "second", "x": 1024, "y": -100, "width": 1440, "height": 900}]})");
+        {"name": "second", "x": 1024, "y": -100, "width": 1440, "height": 900,
+         "logicalDpi": )" + dpi + "}]}");
     screens.close();
-    qputenv("QT_QPA_PLATFORM", "offscreen:configfile=" + screens.fileName().toLocal8Bit());
+    // Qt splits this at every colon, so it gets no path with a drive.
+    const QFileInfo file(screens);
+    QDir::setCurrent(file.path());
+    qputenv("QT_QPA_PLATFORM", "offscreen:configfile=" + file.fileName().toLocal8Bit());
 
     QGuiApplication app(argc, argv);
     if (!checkCalculation()) {
