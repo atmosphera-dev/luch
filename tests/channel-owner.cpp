@@ -113,6 +113,19 @@ private Q_SLOTS:
         QVERIFY(somebodyListens());
     }
 
+    void ownersThatKeepGoingAwayDoNotKeepTheLink()
+    {
+        QLocalServer foreign;
+        QVERIFY2(foreign.listen(Platform::channelName()), qPrintable(foreign.errorString()));
+        int asked = 0;
+        fake.owner = [&asked] {
+            ++asked;
+            return Platform::ChannelOwner::Gone;
+        };
+        QVERIFY(SingleInstance().tryClaim(link(), 200));
+        QVERIFY(asked > 0);
+    }
+
     void withoutTheLockOnlyASingleServerMayListen_data()
     {
         QTest::addColumn<bool>("oneServer");

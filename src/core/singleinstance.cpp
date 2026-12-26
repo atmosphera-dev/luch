@@ -6,6 +6,7 @@
 #include "runtimepaths.h"
 #include "target.h"
 
+#include <QDeadlineTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
@@ -79,8 +80,10 @@ bool SingleInstance::tryClaim(const Target &target, int answerLimitMs)
         break;
     }
 
-    // No session bus: use a local socket.
-    for (;;) {
+    // No session bus: use a local socket. Owners that go away one after the other must
+    // not keep the link from the user.
+    const QDeadlineTimer limit(answerLimitMs);
+    while (!limit.hasExpired()) {
         QLocalSocket owner;
         if (claimSocket(owner))
             return true;
@@ -103,6 +106,7 @@ bool SingleInstance::tryClaim(const Target &target, int answerLimitMs)
             return true;
         }
     }
+    return true;
 }
 
 // Connects to the owner, or becomes it, in one step for all processes: a socket
