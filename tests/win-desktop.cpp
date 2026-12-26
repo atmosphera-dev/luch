@@ -157,8 +157,10 @@ private Q_SLOTS:
         QVERIFY(m_otherProcess.waitForStarted());
         QTRY_VERIFY_WITH_TIMEOUT((m_other = FindWindowW(OtherApp::kClass, nullptr)), 10000);
         QTRY_VERIFY(IsWindowVisible(m_other));
-        if (!clickOther() || !QTest::qWaitFor([this] { return GetForegroundWindow() == m_other; }))
+        if (!clickOther() || !QTest::qWaitFor([this] { return GetForegroundWindow() == m_other; })) {
+            QVERIFY2(!qEnvironmentVariableIsSet("CI"), "the build machine lost its desktop");
             QSKIP("This session has no desktop that takes input.");
+        }
     }
 
     void init()
