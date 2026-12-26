@@ -16,6 +16,9 @@ $ErrorActionPreference = 'Stop'
 $compilerRuntime = '^(msvc[pr]|vcruntime|concrt|vccorlib|vcomp|mfc|atl)\d'
 $inspectedLink = 'https://example.com/shop?utm_source=town&item=42#details'
 $cleanedLink = 'https://example.com/shop?item=42#details'
+# Below HKEY_CURRENT_USER. The tray registers Luch when it starts, and an empty
+# home does not keep it from changing the registration of a real one.
+$registryKey = 'Software\Luch-Check'
 
 # The value of a variable that CMake stored in a build directory.
 function Get-CacheValue([string] $Build, [string] $Name) {
@@ -144,6 +147,7 @@ function New-CleanEnvironment([string] $UserFolder) {
     $clean.LOCALAPPDATA = "$UserFolder\AppData\Local"
     $clean.TEMP = $clean.TMP = "$UserFolder\AppData\Local\Temp"
     New-Item -ItemType Directory -Force $clean.APPDATA, $clean.TEMP | Out-Null
+    $clean.LUCH_REGISTRY_KEY = $registryKey
     # Qt would report to a debugger instead.
     $clean.QT_FORCE_STDERR_LOGGING = '1'
     $clean
@@ -342,7 +346,7 @@ function Invoke-Check([string] $Zip, [string] $Build) {
     try {
         $problems = @(Get-PackageProblems $Zip $Build $work)
     } finally {
-        Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item $work, "HKCU:\$registryKey" -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($problems) { throw "$Zip is not ready:`n$($problems -join "`n")" }
     Write-Host "$Zip is complete"

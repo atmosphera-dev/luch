@@ -126,6 +126,7 @@ function Test-Environment([string] $Work) {
     Remove-Item Env:QT_PLUGIN_PATH
     Expect 'nothing of Qt' ($clean.Keys -match '^QT_(?!FORCE_STDERR)') @()
     Expect 'only Windows in PATH' $clean.PATH "$env:SystemRoot\System32;$env:SystemRoot"
+    Expect 'registry key of its own' $clean.LUCH_REGISTRY_KEY 'Software\Luch-Check'
     Expect 'home of its own' $clean.LOCALAPPDATA "$Work\user\AppData\Local"
 }
 
