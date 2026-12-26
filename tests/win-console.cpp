@@ -93,6 +93,20 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(text(), m_answer, 30000);
     }
 
+    void messagesGoToTheFileOfTheErrors()
+    {
+        const QTemporaryDir directory;
+        const QString path = directory.filePath(QStringLiteral("errors.txt"));
+        QVERIFY(runAtPrompt(quotedLuch() + QStringLiteral(" --inspect >NUL 2>\"")
+                            + QDir::toNativeSeparators(path) + QLatin1Char('"')));
+        const auto text = [&path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed()
+                                                  : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(text(), QStringLiteral("luch: --inspect needs a target"), 30000);
+    }
+
     // Closing the terminal would end every program that is still connected to it.
     void theTrayLeavesThePrompt()
     {

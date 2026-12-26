@@ -2,6 +2,8 @@
 
 #include "platform.h"
 
+#include <QtEnvironmentVariables>
+
 #include <qt_windows.h>
 
 #include <cstdio>
@@ -67,7 +69,10 @@ bool isOpen(std::FILE *stream)
 // does not connect it to the one it is started from.
 void attachConsole()
 {
-    // Output that goes to a file or a pipe stays as it is.
+    // Output that goes to a file or a pipe stays as it is. Qt sends its messages
+    // to the debugger if there is no console, whether stderr is open or not.
+    if (isOpen(stderr))
+        qputenv("QT_ASSUME_STDERR_HAS_CONSOLE", "1");
     if (isOpen(stdout) || isOpen(stderr))
         return;
     if (!AttachConsole(ATTACH_PARENT_PROCESS))
