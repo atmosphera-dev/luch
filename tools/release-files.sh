@@ -4,10 +4,10 @@
 #
 #   sh tools/release-files.sh [--tag <tag>] <in-dir> <out-dir> ["$(luch --version)"...]
 #
-# Copies the three packages to <out-dir> and adds SHA256SUMS and notes.md. The
-# file names and every given "luch --version" must have the version of
-# CMakeLists.txt. For a release, --tag also checks the tag and the changelog
-# heading, and needs at least one "luch --version".
+# Copies the three packages to <out-dir>, which must be new or empty, and adds
+# SHA256SUMS and notes.md. The file names and every given "luch --version" must
+# have the version of CMakeLists.txt. For a release, --tag also checks the tag and
+# the changelog heading, and needs at least one "luch --version".
 set -eu
 
 fail() {
@@ -123,6 +123,9 @@ main() {
     icons=$(one_file "$in" "qt6-xdgiconqml-[0-9]*-x86_64.pkg.tar.zst")
     qt=$(package_qt_version "$in/$luch")
     notes=$(write_notes "$macos" "$luch" "$icons" "$qt" "$repo/CHANGELOG.md")
+
+    # Older files would stay beside the new ones and not be in SHA256SUMS.
+    [ ! -e "$out" ] || [ -z "$(ls -A "$out")" ] || fail "$out is not empty"
 
     # Everything fits; only now write something.
     mkdir -p "$out"

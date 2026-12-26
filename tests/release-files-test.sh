@@ -70,6 +70,16 @@ if grep -qE 'Old text|\[1\.2' out/notes.md; then
     exit 1
 fi
 
+# Files of an earlier run would not be in SHA256SUMS.
+echo old >out/older.zip
+rm out/notes.md
+if release >log 2>&1; then
+    echo "accepted a directory with older files"
+    exit 1
+fi
+grep -qF 'out is not empty' log
+[ ! -e out/notes.md ]
+
 reset
 expect_problem 'the tag is v1.2.4, CMakeLists.txt has 1.2.3' \
     sh tools/release-files.sh --tag v1.2.4 in out 'Luch 1.2.3'

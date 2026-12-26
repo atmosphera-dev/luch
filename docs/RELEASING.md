@@ -14,8 +14,10 @@ version with a `v`, for example `v0.3.2`.
 On a branch, with a pull request:
 
 1. `CMakeLists.txt`: the version in `project(Luch VERSION ...)`.
-2. `CHANGELOG.md`: the newest heading becomes `## [0.3.2] - 2027-01-15`. The
-   text below it goes into the release notes.
+2. `CHANGELOG.md`: the newest section must be headed `## [0.3.2] - 2027-01-15`.
+   If there is an `## [Unreleased]` section, rename that heading. If not, add a
+   new section on top; do not touch the one of the last release. The text of the
+   newest section goes into the release notes.
 
 Merge the pull request and wait until the run on `main` is green. Its artifact
 `luch-<version>-<commit>` already has the packages, `SHA256SUMS` and the notes;
@@ -48,7 +50,8 @@ sha256sum --check SHA256SUMS    # on a Mac: shasum -a 256 -c SHA256SUMS
 
 1. Unzip it, move `Luch.app` to Applications and open it. macOS blocks it; allow
    it under System Settings > Privacy & Security with Open Anyway.
-2. The icon is in the menu bar, and the settings window opens.
+2. The icon is in the menu bar; no window opens. Open Luch a second time: the
+   settings window appears.
 3. Make Luch the default browser and click a link in another app. The picker
    appears in front and opens the link in the browser you choose.
 
@@ -64,7 +67,9 @@ Read the notes too, and put a sentence about the release at the top.
 
 ## 5. Publish
 
-Press "Publish release" on the draft, or:
+Publish the files you tried. If the draft was made again in the meantime, compare
+its `SHA256SUMS` with yours first, and try it again if they differ. Then press
+"Publish release" on the draft, or:
 
 ```sh
 gh release edit v0.3.2 --draft=false --latest
@@ -107,10 +112,12 @@ cmake --build build
 sh tools/package-macos.sh build dist
 ```
 
-With all three packages in one directory on Linux, this checks them and writes
-`SHA256SUMS` and the notes to `release`:
+With all three packages in `dist` on Arch, install the two for Arch, then check
+all three and write `SHA256SUMS` and the notes to `release`, which must be new or
+empty:
 
 ```sh
+sudo pacman -U dist/luch-*.pkg.tar.zst dist/qt6-xdgiconqml-*.pkg.tar.zst
 sh tools/release-files.sh --tag v0.3.2 dist release "$(luch --version)"
 ```
 
