@@ -16,15 +16,19 @@ public:
 private:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (event->type() == QEvent::FocusIn && qobject_cast<QWindow *>(watched)) {
-            QCoreApplication::instance()->removeEventFilter(this);
+        if (!m_window && event->type() == QEvent::FocusIn && qobject_cast<QWindow *>(watched)) {
+            m_window = watched;
             // Posted: the window has to take the focus first.
             QCoreApplication::postEvent(
                 watched, new QKeyEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier));
-            qInfo("escape-key: pressed");
+        } else if (watched == m_window && event->type() == QEvent::KeyPress) {
+            QCoreApplication::instance()->removeEventFilter(this);
+            qInfo("escape-key: delivered");
         }
         return false;
     }
+
+    QObject *m_window = nullptr;
 };
 
 class EscapeKeyPlugin : public QGenericPlugin

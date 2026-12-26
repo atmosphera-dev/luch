@@ -21,6 +21,7 @@ private Q_SLOTS:
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         env.insert(QStringLiteral("QT_QUICK_BACKEND"), QStringLiteral("software"));
         env.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
+        env.remove(QStringLiteral("QT_LOGGING_RULES")); // could hide what is checked
         env.insert(QStringLiteral("QT_PLUGIN_PATH"), QStringLiteral(QT_PLUGINS_DIR));
         env.insert(QStringLiteral("QT_QPA_GENERIC_PLUGINS"), QStringLiteral("luch-escape-key"));
 
@@ -34,7 +35,7 @@ private Q_SLOTS:
         QVERIFY2(ended, log.constData());
         QCOMPARE(luch.exitStatus(), QProcess::NormalExit);
         // A picker that cannot load ends with 1 too, but never gets the key.
-        QVERIFY2(log.contains("escape-key: pressed"), log.constData());
+        QVERIFY2(log.contains("escape-key: delivered"), log.constData());
         QCOMPARE(luch.exitCode(), 1); // dismissed, nothing opened
         // A binding that outlives its object reports the null it reads.
         QVERIFY2(!log.contains("TypeError"), log.constData());
