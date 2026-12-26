@@ -20,12 +20,12 @@ void say(const char *word)
 }
 
 // Stands in for the process of a link. Each line it reads lets it go one step.
-int runLink()
+int runLink(int limitMs)
 {
     say("started");
     std::string line;
     std::getline(std::cin, line);
-    say(awaitEarlierStarts(60000) ? "its turn" : "gave up");
+    say(awaitEarlierStarts(limitMs) ? "its turn" : "gave up");
     std::getline(std::cin, line);
     Platform::leaveLinkOrder();
     say("left");
@@ -36,9 +36,9 @@ int runLink()
 class LinkProcess : public QProcess
 {
 public:
-    LinkProcess()
+    explicit LinkProcess(const QString &limitMs = QStringLiteral("60000"))
     {
-        start(QCoreApplication::applicationFilePath(), {QStringLiteral("--link")});
+        start(QCoreApplication::applicationFilePath(), {QStringLiteral("--link"), limitMs});
     }
     ~LinkProcess() override
     {
@@ -95,6 +95,24 @@ private Q_SLOTS:
         QVERIFY(third.says("its turn"));
     }
 
+    // The last one waits the shortest for the one that hangs, and still comes last.
+    void oneThatHangsDoesNotChangeTheOrderOfTheOthers()
+    {
+        LinkProcess hangs;
+        QVERIFY(hangs.says("started"));
+        LinkProcess second(QStringLiteral("60000"));
+        QVERIFY(second.says("started"));
+        LinkProcess third(QStringLiteral("5000"));
+        QVERIFY(third.says("started"));
+        second.step();
+        third.step();
+        QVERIFY(second.says("its turn"));
+        QVERIFY(!third.canReadLine());
+        second.step();
+        QVERIFY(second.says("left"));
+        QVERIFY(third.says("gave up")); // on the first one
+    }
+
     void oneThatEndsIsNotWaitedFor()
     {
         LinkProcess first;
@@ -122,7 +140,7 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     const QStringList arguments = app.arguments();
     if (arguments.contains(QStringLiteral("--link")))
-        return runLink();
+        return runLink(arguments.last().toInt());
     if (arguments.contains(QStringLiteral("--impatient"))) {
         say(awaitEarlierStarts(100) ? "its turn" : "gave up");
         return 0;

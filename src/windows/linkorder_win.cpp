@@ -4,14 +4,15 @@
 #include "useridentity_win.h"
 
 #include <QCoreApplication>
-#include <QDeadlineTimer>
 #include <QFileInfo>
+#include <QList>
 #include <QScopeGuard>
 
 #include <qt_windows.h>
 
 #include <tlhelp32.h>
 
+#include <algorithm>
 #include <iterator>
 #include <string>
 
@@ -40,41 +41,20 @@ quint64 startTime(HANDLE process)
     return quint64(start.dwHighDateTime) << 32 | start.dwLowDateTime;
 }
 
-bool awaitProcess(const PROCESSENTRY32W &entry, const ProcessStart &self,
-                  const QDeadlineTimer &limit)
-{
-    const HANDLE process =
-        OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
-    if (!process)
-        return true; // it has ended, or is none of ours
-    const auto closeProcess = qScopeGuard([process] { CloseHandle(process); });
-    if (!startedBefore({entry.th32ProcessID, startTime(process)}, self))
-        return true;
-    const HANDLE mark = openMark(entry.th32ProcessID);
-    if (!mark)
-        return true;
-    const auto closeMark = qScopeGuard([mark] { CloseHandle(mark); });
-    const HANDLE either[] = {process, mark};
-    return WaitForMultipleObjects(DWORD(std::size(either)), either, FALSE,
-                                  DWORD(limit.remainingTime()))
-        != WAIT_TIMEOUT;
-}
+struct EarlierStart {
+    ProcessStart start;
+    HANDLE process = nullptr;
+};
 
-} // namespace
-
-bool startedBefore(const ProcessStart &a, const ProcessStart &b)
+// Those of our program in this session, the first one first. To be closed.
+QList<EarlierStart> earlierStarts()
 {
-    return a.time != b.time ? a.time < b.time : a.id < b.id;
-}
-
-bool awaitEarlierStarts(int limitMs)
-{
+    QList<EarlierStart> found;
     const HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (processes == INVALID_HANDLE_VALUE)
-        return true;
+        return found;
     const auto close = qScopeGuard([processes] { CloseHandle(processes); });
 
-    const QDeadlineTimer limit(limitMs);
     const ProcessStart self{GetCurrentProcessId(), startTime(GetCurrentProcess())};
     const QString program = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
     PROCESSENTRY32W entry{};
@@ -86,10 +66,53 @@ bool awaitEarlierStarts(int limitMs)
             || program.compare(QString::fromWCharArray(entry.szExeFile), Qt::CaseInsensitive) != 0
             || !ProcessIdToSessionId(entry.th32ProcessID, &session) || session != ownSession())
             continue;
-        if (!awaitProcess(entry, self, limit))
-            return false;
+        const HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                           FALSE, entry.th32ProcessID);
+        if (!process)
+            continue; // it has ended, or is none of ours
+        const ProcessStart start{entry.th32ProcessID, startTime(process)};
+        if (startedBefore(start, self))
+            found.append({start, process});
+        else
+            CloseHandle(process);
     }
-    return true;
+    std::sort(found.begin(), found.end(), [](const EarlierStart &a, const EarlierStart &b) {
+        return startedBefore(a.start, b.start);
+    });
+    return found;
+}
+
+// False if it neither ended nor left the order in time. Then it has left for
+// everybody: another one that waits for it must not lose its turn by that.
+bool awaitStart(const EarlierStart &earlier, int limitMs)
+{
+    const HANDLE mark = openMark(earlier.start.id);
+    if (!mark)
+        return true;
+    const auto close = qScopeGuard([mark] { CloseHandle(mark); });
+    const HANDLE either[] = {earlier.process, mark};
+    if (WaitForMultipleObjects(DWORD(std::size(either)), either, FALSE, DWORD(limitMs))
+        != WAIT_TIMEOUT)
+        return true;
+    SetEvent(mark);
+    return false;
+}
+
+} // namespace
+
+bool startedBefore(const ProcessStart &a, const ProcessStart &b)
+{
+    return a.time != b.time ? a.time < b.time : a.id < b.id;
+}
+
+bool awaitEarlierStarts(int limitMs)
+{
+    bool allLeft = true;
+    for (const EarlierStart &earlier : earlierStarts()) {
+        allLeft &= awaitStart(earlier, limitMs);
+        CloseHandle(earlier.process);
+    }
+    return allLeft;
 }
 
 void Platform::awaitEarlierLinks()

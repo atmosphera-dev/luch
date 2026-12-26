@@ -13,7 +13,8 @@ struct ProcessStart {
 bool startedBefore(const ProcessStart &a, const ProcessStart &b);
 
 // Waits until each Luch of this session that was started before this process has
-// left the order or ended. The limit is for all of them together. False if it is up.
+// left the order or ended, the first one first. One that takes longer than the limit
+// is not waited for any more, by nobody. False if there was one.
 bool awaitEarlierStarts(int limitMs);
 
 } // namespace Luch
