@@ -52,18 +52,15 @@ enum class Handoff {
 Handoff handOver(QLocalSocket &owner, const QByteArray &line, int limitMs)
 {
     const QDeadlineTimer limit(limitMs);
-    const auto failed = [&owner] {
-        return owner.state() == QLocalSocket::UnconnectedState ? Handoff::Closed
-                                                               : Handoff::Unanswered;
-    };
     owner.write(line);
-    while (owner.bytesToWrite() > 0) {
-        if (!owner.waitForBytesWritten(int(limit.remainingTime())))
-            return failed();
-    }
     while (!owner.canReadLine()) {
-        if (!owner.waitForReadyRead(int(limit.remainingTime())))
-            return failed();
+        const int left = int(limit.remainingTime());
+        const bool progress = owner.bytesToWrite() > 0 ? owner.waitForBytesWritten(left)
+                                                       : owner.waitForReadyRead(left);
+        // The answer can arrive together with the end of the connection.
+        if (!progress && !owner.canReadLine())
+            return owner.state() == QLocalSocket::UnconnectedState ? Handoff::Closed
+                                                                   : Handoff::Unanswered;
     }
     return owner.readLine() == kReceived ? Handoff::Received : Handoff::Unanswered;
 }

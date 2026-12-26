@@ -214,6 +214,26 @@ private Q_SLOTS:
         QVERIFY(received == target.raw.toUtf8() + '\n');
     }
 
+    // The owner took the link and exits right after its answer. Many rounds,
+    // because the two can reach the sender together or one after the other.
+    void anAnswerRightBeforeTheOwnerExitsCounts()
+    {
+        for (int round = 0; round < 200; ++round) {
+            QSemaphore listening;
+            std::thread owner([&] {
+                QLocalServer server;
+                const bool ready = server.listen(m_socket);
+                listening.release();
+                if (ready)
+                    serveOne(server, kAnswer);
+            });
+            listening.acquire();
+            const bool keptHere = SingleInstance().tryClaim(link(), 30000);
+            owner.join();
+            QVERIFY2(!keptHere, qPrintable(QStringLiteral("round %1").arg(round)));
+        }
+    }
+
     // The line fits into the socket, so sending it proves nothing.
     void aHungOwnerDoesNotKeepTheLink()
     {
