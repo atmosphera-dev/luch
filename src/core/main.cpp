@@ -137,12 +137,14 @@ int inspectTarget(int argc, char *argv[], const QString &argument)
 
 int main(int argc, char *argv[])
 {
-    Luch::Platform::attachConsole();
     const std::optional<QString> systemLink = Luch::Platform::systemLink();
-    if (systemLink)
+    if (systemLink) {
         argc = 1; // neither we nor Qt may read options from a link
-    else
+    } else {
+        // Not for a link: closing the console would end the picker with it.
+        Luch::Platform::attachConsole();
         Luch::Platform::leaveLinkOrder();
+    }
 
     const auto unregister = Luch::Platform::unregisterAction();
     for (int i = 1; i < argc; ++i) {

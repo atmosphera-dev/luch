@@ -26,7 +26,8 @@ class Transport;
 
 namespace Platform {
 
-// First in main: output reaches the terminal that Luch was started from.
+// First in main, unless the system started Luch for a link: output reaches the
+// terminal that Luch was started from.
 void attachConsole();
 // The link the system started Luch with, if that is all the command line is for.
 // Nothing in it is an option, whatever it looks like.

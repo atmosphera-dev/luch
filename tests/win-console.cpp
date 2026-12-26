@@ -79,6 +79,16 @@ private Q_SLOTS:
         QTRY_VERIFY2_WITH_TIMEOUT(screenText().contains(m_answer), qPrintable(screenText()), 30000);
     }
 
+    // The one that opened it may be a tool that is about to end.
+    void aLinkKeepsAwayFromThePrompt()
+    {
+        QVERIFY(runAtPrompt(QStringLiteral("start /wait \"\" ") + quotedLuch()
+                            + QStringLiteral(" --single-argument ftp://nothing.test/")));
+        QVERIFY(runAtPrompt(QStringLiteral("echo behind the link")));
+        QTRY_VERIFY_WITH_TIMEOUT(screenText().contains(QStringLiteral("behind the link")), 30000);
+        QVERIFY2(!screenText().contains(QStringLiteral("nothing.test")), qPrintable(screenText()));
+    }
+
     void redirectedOutputGoesToTheFile()
     {
         const QTemporaryDir directory;
