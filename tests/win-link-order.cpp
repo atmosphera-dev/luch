@@ -1,9 +1,16 @@
 #include "linkorder_win.h"
 #include "platform.h"
+#include "useridentity_win.h"
 
 #include <QCoreApplication>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QtTest>
+
+#include <qt_windows.h>
+
+#include <aclapi.h>
+#include <sddl.h>
 
 #include <cstdio>
 #include <iostream>
@@ -66,6 +73,30 @@ private Q_SLOTS:
         QVERIFY(!startedBefore({2, 5}, {9, 1}));
         QVERIFY(startedBefore({2, 5}, {9, 5}));
         QVERIFY(!startedBefore({2, 5}, {2, 5}));
+    }
+
+    // An administrator's Luch may have made the mark of one that is not.
+    void theMarkBelongsToTheUser()
+    {
+        const std::wstring name = QStringLiteral("Local\\luch-left-link-order-%1")
+                                      .arg(QCoreApplication::applicationPid()).toStdWString();
+        const HANDLE mark = OpenEventW(READ_CONTROL | SYNCHRONIZE, FALSE, name.c_str());
+        QVERIFY(mark);
+        const auto close = qScopeGuard([mark] { CloseHandle(mark); });
+        QCOMPARE(WaitForSingleObject(mark, 0), DWORD(WAIT_OBJECT_0));
+        PACL allowed = nullptr;
+        PSECURITY_DESCRIPTOR security = nullptr;
+        QCOMPARE(GetSecurityInfo(mark, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
+                                 nullptr, &allowed, nullptr, &security),
+                 DWORD(ERROR_SUCCESS));
+        const auto release = qScopeGuard([security] { LocalFree(security); });
+        QCOMPARE(int(allowed->AceCount), 1);
+        void *entry = nullptr;
+        QVERIFY(GetAce(allowed, 0, &entry));
+        LPWSTR sid = nullptr;
+        QVERIFY(ConvertSidToStringSidW(&static_cast<ACCESS_ALLOWED_ACE *>(entry)->SidStart, &sid));
+        QCOMPARE(QString::fromWCharArray(sid), ownUser());
+        LocalFree(sid);
     }
 
     // The later ones are ready first here.

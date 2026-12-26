@@ -10,6 +10,7 @@
 
 #include <qt_windows.h>
 
+#include <sddl.h>
 #include <tlhelp32.h>
 
 #include <algorithm>
@@ -28,8 +29,17 @@ constexpr int kOrderWaitMs = 3000;
 // session.
 HANDLE openMark(DWORD process)
 {
+    // For the user and not only for administrators: one that runs as administrator may
+    // create the mark of one that does not, which could never set it then.
+    const std::wstring rules = QStringLiteral("D:(A;;GA;;;%1)").arg(ownUser()).toStdWString();
+    SECURITY_ATTRIBUTES access{sizeof access, nullptr, FALSE};
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            rules.c_str(), SDDL_REVISION_1, &access.lpSecurityDescriptor, nullptr))
+        return nullptr;
     const std::wstring name = L"Local\\luch-left-link-order-" + std::to_wstring(process);
-    return CreateEventW(nullptr, TRUE, FALSE, name.c_str());
+    const HANDLE mark = CreateEventW(&access, TRUE, FALSE, name.c_str());
+    LocalFree(access.lpSecurityDescriptor);
+    return mark;
 }
 
 quint64 startTime(HANDLE process)
@@ -71,7 +81,7 @@ QList<EarlierStart> earlierStarts()
         if (!process)
             continue; // it has ended, or is none of ours
         const ProcessStart start{entry.th32ProcessID, startTime(process)};
-        if (startedBefore(start, self))
+        if (start.time != 0 && startedBefore(start, self))
             found.append({start, process});
         else
             CloseHandle(process);
