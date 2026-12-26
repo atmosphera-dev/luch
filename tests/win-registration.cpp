@@ -190,10 +190,18 @@ private Q_SLOTS:
     }
 
     // Windows would go on offering Luch, but no longer know how to start it.
+    void theRestStaysIfTheEntryForWindowsDoes_data()
+    {
+        QTest::addColumn<QString>("access");
+        QTest::newRow("may only be read") << "D:(A;;KR;;;WD)";
+        QTest::newRow("may not even be read") << "D:(D;;KA;;;WD)";
+    }
+
     void theRestStaysIfTheEntryForWindowsDoes()
     {
+        QFETCH(QString, access);
         QCOMPARE(registerProgram(root(), m_program), QString());
-        QVERIFY(m_registry->setAccess(m_applications, L"D:(A;;KR;;;WD)"));
+        QVERIFY(m_registry->setAccess(m_applications, access.toStdWString().c_str()));
         const Unregistration done = unregisterProgram(root());
         QVERIFY(m_registry->setAccess(m_applications, L"D:(A;;KA;;;WD)"));
         QCOMPARE(done.removed, QStringList());

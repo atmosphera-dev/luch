@@ -35,13 +35,18 @@ QString errorText(LSTATUS status)
         .trimmed();
 }
 
-std::optional<QString> readText(const QString &key, const QString &name)
+// status says why there is no text.
+std::optional<QString> readText(const QString &key, const QString &name,
+                                LSTATUS *status = nullptr)
 {
     const std::wstring path = key.toStdWString();
     const std::wstring value = name.toStdWString();
     DWORD size = 0;
-    if (RegGetValueW(HKEY_CURRENT_USER, path.c_str(), value.c_str(), RRF_RT_REG_SZ, nullptr,
-                     nullptr, &size) != ERROR_SUCCESS)
+    const LSTATUS found = RegGetValueW(HKEY_CURRENT_USER, path.c_str(), value.c_str(),
+                                       RRF_RT_REG_SZ, nullptr, nullptr, &size);
+    if (status)
+        *status = found;
+    if (found != ERROR_SUCCESS)
         return std::nullopt;
     std::wstring text(size / sizeof(wchar_t) + 1, L'\0');
     if (RegGetValueW(HKEY_CURRENT_USER, path.c_str(), value.c_str(), RRF_RT_REG_SZ, nullptr,
@@ -232,8 +237,14 @@ Unregistration unregisterProgram(const QString &root)
     // First the entry that leads Windows to the rest. All programs share its key.
     // While it is there, the rest has to stay: Windows would offer a broken browser.
     const QString entryText = entry.key + QStringLiteral(", value ") + entry.name;
+    LSTATUS status = ERROR_SUCCESS;
+    const auto offered = readText(inRoot(root, entry.key), entry.name, &status);
+    if (!offered && status != ERROR_FILE_NOT_FOUND) {
+        failed(entryText, status);
+        return result;
+    }
     if (holds(root, entry)) {
-        const LSTATUS status =
+        status =
             RegDeleteKeyValueW(HKEY_CURRENT_USER, inRoot(root, entry.key).toStdWString().c_str(),
                                entry.name.toStdWString().c_str());
         if (status != ERROR_SUCCESS) {
@@ -241,7 +252,7 @@ Unregistration unregisterProgram(const QString &root)
             return result;
         }
         result.removed.append(entryText);
-    } else if (readText(inRoot(root, entry.key), entry.name)) {
+    } else if (offered) {
         result.kept.append(entryText);
     }
 
