@@ -41,6 +41,8 @@ if(WIN32)
     set(luch_runtime_sources ../src/windows/runtimepaths_win.cpp
         ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
     set(luch_channel_source ../src/windows/channel_win.cpp)
+    set(luch_launch_sources ../src/windows/launcher_win.cpp
+        ../src/windows/program_win.cpp ../src/windows/program_win.h)
 else()
     set(luch_storage_source ../src/posix/storage_posix.cpp)
     set(luch_detach_source ../src/posix/pickerprocess_posix.cpp)
@@ -241,7 +243,7 @@ if(APPLE)
     endforeach()
 elseif(WIN32)
     target_sources(test-launcher-commands PRIVATE
-        ../src/windows/launcher_win.cpp ../src/windows/openrequests_win.cpp)
+        ${luch_launch_sources} ../src/windows/openrequests_win.cpp)
     target_sources(test-picker-window PRIVATE ../src/windows/pickerwindow_win.cpp)
     target_sources(test-target-forwarding PRIVATE ../src/windows/singleinstance_win.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/windows/networksandbox_win.cpp)
@@ -525,7 +527,19 @@ if(WIN32)
         ../src/windows/nativepath_win.cpp ../src/windows/nativepath_win.h)
     target_link_libraries(test-win-native-path PRIVATE Qt6::Core Qt6::Test)
 
-    foreach(name command-line console resources channel native-path)
+    # Stands in for a browser and writes down how it was started.
+    add_executable(test-win-link-recorder win-link-recorder.cpp)
+
+    add_executable(test-win-program win-program.cpp win-recorded-launch.h
+        ${luch_launcher_sources} ${luch_launch_sources})
+    foreach(name program)
+        target_compile_definitions(test-win-${name} PRIVATE
+            LINK_RECORDER="$<TARGET_FILE:test-win-link-recorder>")
+        target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
+        add_dependencies(test-win-${name} test-win-link-recorder)
+    endforeach()
+
+    foreach(name command-line console resources channel native-path program)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)

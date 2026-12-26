@@ -216,6 +216,8 @@ elseif(WIN32)
         src/windows/pickerprocess_win.cpp
         src/windows/pickerwindow_win.cpp
         src/windows/platform_win.cpp
+        src/windows/program_win.cpp
+        src/windows/program_win.h
         src/windows/registration_win.cpp
         src/windows/registration_win.h
         src/windows/runtimepaths_win.cpp
