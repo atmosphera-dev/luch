@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fix
+
+`luch --set-default` on Linux reports success only if Luch then handles both
+http and https links; otherwise it shows the current handlers and fails. It
+creates a missing configuration directory, without which nothing was saved.
+
 ## [0.3.1] - 2026-12-25
 
 ### Feature

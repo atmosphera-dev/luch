@@ -270,6 +270,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(test-browser-precedence PRIVATE Qt6::Core Qt6::Test)
     add_test(NAME browser-precedence COMMAND test-browser-precedence)
 
+    add_executable(test-set-default set-default.cpp)
+    target_include_directories(test-set-default PRIVATE ../src/linux)
+    target_compile_definitions(test-set-default PRIVATE
+        LUCH_EXECUTABLE="$<TARGET_FILE:luch>"
+        XDG_MIME_STAND_IN="${CMAKE_CURRENT_SOURCE_DIR}/xdg-mime-stand-in.sh")
+    target_link_libraries(test-set-default PRIVATE Qt6::Core Qt6::Test)
+    add_dependencies(test-set-default luch)
+    add_test(NAME set-default COMMAND test-set-default)
+
     # The Qt generator writes into the directory, not the target, so the
     # activation protocol is generated once and shared by its consumers.
     add_library(test-activation-protocol STATIC)

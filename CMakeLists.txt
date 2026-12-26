@@ -118,6 +118,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/linux/networksandbox_linux.cpp
         src/linux/pickerwindow_linux.cpp
         src/linux/platform_linux.cpp
+        src/linux/setdefault_linux.h
         src/linux/settingswindow_linux.cpp
         src/linux/singleinstance_dbus.cpp
         src/linux/transport_linux.cpp
