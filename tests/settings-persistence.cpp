@@ -156,6 +156,8 @@ private Q_SLOTS:
         writeFile(inConfig(QStringLiteral("plugins/existing.json")), R"({"custom":99})");
         writeFile(inConfig(QStringLiteral("plugins/adopted.json")), R"({"enabled":true})");
         writeFile(inConfig(QStringLiteral("plugins/broken.json")), "{");
+        writeFile(inConfig(QStringLiteral("plugins/manifest.json")),
+                  R"({"id":"manifest","phase":"clean","inet":false})");
         const int existing = before.isEmpty() ? 99 : 7;
 
         Settings settings;

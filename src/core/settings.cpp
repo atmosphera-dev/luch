@@ -49,6 +49,14 @@ JsonRead readSettings(const QString &path)
     return stored;
 }
 
+// Where the folders for settings and for plugins are the same, as on Windows, the
+// manifests of plugins lie among the legacy files.
+bool isPluginManifest(const QJsonObject &document)
+{
+    return document.contains(QStringLiteral("id"))
+        && document.contains(QStringLiteral("phase"));
+}
+
 // Legacy convention (superseded): ~/.config/luch/plugins/<id>.json.
 // Entries missing from the plugins map are adopted wholesale
 // ({"enabled": ..., "inet": ...} + plugin-specific keys).
@@ -68,7 +76,7 @@ void adoptLegacyPlugins(QJsonObject &document)
             continue;
         const JsonRead legacy =
             readJsonObject(dir.absoluteFilePath(fileName));
-        if (legacy.state == JsonRead::Valid)
+        if (legacy.state == JsonRead::Valid && !isPluginManifest(legacy.document))
             plugins.insert(id, legacy.document);
     }
     if (plugins.size() != known)
