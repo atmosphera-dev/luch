@@ -16,9 +16,6 @@ $ErrorActionPreference = 'Stop'
 $compilerRuntime = '^(msvc[pr]|vcruntime|concrt|vccorlib|vcomp|mfc|atl)\d'
 $inspectedLink = 'https://example.com/shop?utm_source=town&item=42#details'
 $cleanedLink = 'https://example.com/shop?item=42#details'
-# Below HKEY_CURRENT_USER. The tray registers Luch when it starts, and an empty
-# home does not keep it from changing the registration of a real one.
-$registryKey = 'Software\Luch-Check'
 
 # The value of a variable that CMake stored in a build directory.
 function Get-CacheValue([string] $Build, [string] $Name) {
@@ -123,8 +120,10 @@ function Get-ChecksumProblems([string] $Zip) {
 function Get-LayoutProblems([string] $Unpacked) {
     $names = @(Get-ChildItem $Unpacked -Force | ForEach-Object Name | Sort-Object)
     if ("$names" -cne 'Luch') { "not only the folder Luch in the zip: $names" }
-    foreach ($file in 'luch.exe', 'licenses/LICENSE', 'licenses/MIT-Tabler.txt', 'licenses/OFL-Inter.txt',
-        'licenses/OFL-JetBrainsMono.txt', 'licenses/visual-cpp-runtime.txt', 'licenses/qt/README.txt',
+    # Nothing here loads the style; the menu of the tray does.
+    foreach ($file in 'luch.exe', 'styles/qmodernwindowsstyle.dll',
+        'licenses/LICENSE', 'licenses/MIT-Tabler.txt', 'licenses/OFL-Inter.txt', 'licenses/OFL-JetBrainsMono.txt',
+        'licenses/visual-cpp-runtime.txt', 'licenses/qt/README.txt',
         'licenses/qt/LGPL-3.0-only.txt', 'licenses/qt/GPL-3.0-only.txt') {
         if (-not (Test-Path "$Unpacked/Luch/$file")) { "missing file: $file" }
     }
@@ -147,7 +146,6 @@ function New-CleanEnvironment([string] $UserFolder) {
     $clean.LOCALAPPDATA = "$UserFolder\AppData\Local"
     $clean.TEMP = $clean.TMP = "$UserFolder\AppData\Local\Temp"
     New-Item -ItemType Directory -Force $clean.APPDATA, $clean.TEMP | Out-Null
-    $clean.LUCH_REGISTRY_KEY = $registryKey
     # Qt would report to a debugger instead.
     $clean.QT_FORCE_STDERR_LOGGING = '1'
     $clean
@@ -200,9 +198,8 @@ function Select-Complaints([string[]] $Log) {
     }
 }
 
-# Start Luch and wait until it has drawn a window or, for the tray, waits for
-# input, and then until it loads no more files. Returns its log, the files, and
-# why that failed.
+# Start Luch and wait until it has drawn a window, and then until it loads no
+# more files. Returns its log, the files, and why that failed.
 function Watch-Luch([string] $Program, [string[]] $Arguments, [hashtable] $Environment) {
     $log = [Collections.Generic.List[string]]::new()
     $loaded = @()
@@ -222,7 +219,6 @@ function Watch-Luch([string] $Program, [string[]] $Arguments, [hashtable] $Envir
                 $line = $luch.StandardError.ReadLineAsync()
             }
             if ($luch.HasExited) { continue }
-            if ('--daemon' -in $Arguments -and $luch.WaitForInputIdle(0)) { $ready = $true }
             if ($ready -and [DateTime]::UtcNow -ge $look) {
                 $luch.Refresh()
                 $files = @($luch.Modules | ForEach-Object FileName)
@@ -243,12 +239,9 @@ function Watch-Luch([string] $Program, [string[]] $Arguments, [hashtable] $Envir
     [pscustomobject]@{ Log = $log; Loaded = $loaded; Failure = $failure }
 }
 
-# The ways to start Luch that show something, on a screen and without one.
-function Get-Starts([string] $Platform) {
-    , @('--settings')
-    , @('https://example.com/')
-    if ($Platform -eq 'windows') { , @('--daemon') }
-}
+# The ways to start Luch that show a window. Not the tray: it registers the
+# program it runs as, in the account of whoever checks the zip.
+$starts = '--settings', 'https://example.com/'
 
 # Files from anywhere but the package and Windows. Only Windows' own programs may
 # use a compiler runtime that is not in the package.
@@ -283,9 +276,9 @@ function Get-WindowProblems([string] $Folder, [string] $Platform, [hashtable] $E
         $settings.QT_QPA_FONTDIR = "$env:SystemRoot\Fonts"
         $settings.QT_QUICK_BACKEND = 'software'
     }
-    foreach ($arguments in Get-Starts $Platform) {
-        $name = "luch $arguments ($Platform)"
-        $run = Watch-Luch "$Folder\luch.exe" $arguments $settings
+    foreach ($argument in $starts) {
+        $name = "luch $argument ($Platform)"
+        $run = Watch-Luch "$Folder\luch.exe" $argument $settings
         Write-Host "--- $name"
         $run.Log | Write-Host
         if ($run.Failure) { "${name}: $($run.Failure)" }
@@ -299,13 +292,13 @@ function Get-ComparisonProblems([string] $Folder, [string] $Build, [string] $Qt,
     $settings = $Environment.Clone()
     $settings.PATH = "$Qt\bin;$($settings.PATH)"
     $settings.QT_LOGGING_RULES = 'qt.scenegraph.time.renderloop.debug=true'
-    foreach ($arguments in Get-Starts windows) {
-        $run = Watch-Luch "$Build\luch.exe" $arguments $settings
-        if ($run.Failure) { "luch $arguments in the build directory: $($run.Failure)" }
+    foreach ($argument in $starts) {
+        $run = Watch-Luch "$Build\luch.exe" $argument $settings
+        if ($run.Failure) { "luch $argument in the build directory: $($run.Failure)" }
         $files = @($run.Loaded | Where-Object { $_.StartsWith("$Qt\", 'OrdinalIgnoreCase') })
-        Write-Host "--- luch $arguments in the build directory: $($files.Count) files of Qt"
+        Write-Host "--- luch $argument in the build directory: $($files.Count) files of Qt"
         $files | ForEach-Object { [IO.Path]::GetRelativePath($Qt, $_) } | Sort-Object | Write-Host
-        Get-MissingFiles $files $Folder $Qt | ForEach-Object { "luch $arguments needs $_" }
+        Get-MissingFiles $files $Folder $Qt | ForEach-Object { "luch $argument needs $_" }
     }
 }
 
@@ -347,7 +340,7 @@ function Invoke-Check([string] $Zip, [string] $Build) {
     try {
         $problems = @(Get-PackageProblems $Zip $Build $work)
     } finally {
-        Remove-Item $work, "HKCU:\$registryKey" -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($problems) { throw "$Zip is not ready:`n$($problems -join "`n")" }
     Write-Host "$Zip is complete"

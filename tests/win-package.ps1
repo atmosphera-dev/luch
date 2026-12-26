@@ -93,6 +93,7 @@ function Test-Layout([string] $Work) {
     $problems = @(Get-LayoutProblems $folder)
     Expect 'more than one folder' $problems[0] 'not only the folder Luch in the zip: extra.txt Luch'
     Expect 'license missing' ('missing file: licenses/LICENSE' -in $problems) True
+    Expect 'style of the tray menu missing' ('missing file: styles/qmodernwindowsstyle.dll' -in $problems) True
     Expect 'program there' ('missing file: luch.exe' -in $problems) False
 }
 
@@ -126,7 +127,6 @@ function Test-Environment([string] $Work) {
     Remove-Item Env:QT_PLUGIN_PATH
     Expect 'nothing of Qt' ($clean.Keys -match '^QT_(?!FORCE_STDERR)') @()
     Expect 'only Windows in PATH' $clean.PATH "$env:SystemRoot\System32;$env:SystemRoot"
-    Expect 'registry key of its own' $clean.LUCH_REGISTRY_KEY 'Software\Luch-Check'
     Expect 'home of its own' $clean.LOCALAPPDATA "$Work\user\AppData\Local"
 }
 
