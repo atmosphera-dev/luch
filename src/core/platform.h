@@ -63,6 +63,8 @@ QIcon trayIcon();
 void addTrayEntries(QMenu *menu, const std::function<void(const QString &)> &notify);
 QString trayQuitText();
 bool oneTrayPerUser();
+// Elsewhere a click on the icon opens the menu.
+bool trayClickOpensSettings();
 // The app menu of the tray while its settings window is active; null where
 // there is none. Its Quit key only closes the window.
 std::unique_ptr<QMenuBar> createTrayAppMenu(const std::function<void()> &closeWindow);

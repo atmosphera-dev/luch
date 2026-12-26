@@ -11,6 +11,11 @@ bool oneTrayPerUser()
     return true;
 }
 
+bool trayClickOpensSettings()
+{
+    return false;
+}
+
 void addTrayEntries(QMenu *menu, const std::function<void(const QString &)> &notify)
 {
     addDefaultBrowserEntry(menu, isDefaultBrowser, requestDefaultBrowser, notify);

@@ -52,9 +52,12 @@ int runTray(OpenRequests &requests)
     SettingsWindow settingsWindow(settings);
     QObject::connect(&requests, &OpenRequests::openedAgain, &tray,
                      [&settingsWindow] { settingsWindow.show(); });
+    if (Platform::trayClickOpensSettings())
+        openOnClick(tray, [&settingsWindow] { settingsWindow.show(); });
     const auto appMenu = Platform::createTrayAppMenu([&settingsWindow] { settingsWindow.close(); });
     // Closing the settings leaves the tray running.
     QApplication::setQuitOnLastWindowClosed(false);
+    requests.trayStarted();
     return QApplication::exec();
 }
 

@@ -22,6 +22,8 @@ public:
     QString waitForFirst();
     void submit(const QString &target);
     void beginDelivery();
+    // This process is the tray now, and shows its settings on openedAgain.
+    virtual void trayStarted() {}
 
 Q_SIGNALS:
     void requestBuffered();

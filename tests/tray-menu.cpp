@@ -5,6 +5,7 @@
 
 #include <QMenuBar>
 #include <QSignalSpy>
+#include <QSystemTrayIcon>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -18,13 +19,10 @@ class TrayMenuTest : public QObject
 
     std::unique_ptr<QTemporaryDir> m_config;
 
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     // This program is no app that could be the default browser.
     const QStringList platformEntries{QStringLiteral("Make Luch the default browser"),
                                       QStringLiteral("-")};
-    const QString quitText = QStringLiteral("Quit Luch");
-#elif defined(Q_OS_WIN)
-    const QStringList platformEntries;
     const QString quitText = QStringLiteral("Quit Luch");
 #else
     const QStringList platformEntries;
@@ -81,6 +79,25 @@ private Q_SLOTS:
         panel->trigger();
         QVERIFY(!panel->isChecked());
         QVERIFY(!Settings().showDissection());
+    }
+
+    void onlyALeftClickOpens()
+    {
+#ifdef Q_OS_WIN
+        QVERIFY(Platform::trayClickOpensSettings());
+#else
+        QVERIFY(!Platform::trayClickOpensSettings());
+#endif
+        QSystemTrayIcon tray;
+        int opened = 0;
+        openOnClick(tray, [&opened] { ++opened; });
+        Q_EMIT tray.activated(QSystemTrayIcon::Context);
+        QCOMPARE(opened, 0);
+        Q_EMIT tray.activated(QSystemTrayIcon::Trigger);
+        QCOMPARE(opened, 1);
+        // The second half of a double click.
+        Q_EMIT tray.activated(QSystemTrayIcon::DoubleClick);
+        QCOMPARE(opened, 1);
     }
 
     void quitKeyClosesTheWindowOnly()
