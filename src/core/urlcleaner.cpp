@@ -69,7 +69,9 @@ QRegularExpression globToRegex(const QString &glob)
     else
         hostEnd = qMax(slash, question);
     QString host = hostEnd >= 0 ? rest.left(hostEnd) : rest;
-    const QString path = hostEnd >= 0 ? rest.mid(hostEnd) : QString();
+    QString path = hostEnd >= 0 ? rest.mid(hostEnd) : QString();
+    if (path.startsWith(QLatin1Char('?')))
+        path.prepend(QLatin1Char('/')); // as in the links that it is compared with
 
     const QString portRe = takePortRegex(host);
     QString hostRe;

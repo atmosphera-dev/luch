@@ -36,7 +36,8 @@ private Q_SLOTS:
                   "\"params\":[\"all\"]},"
                   "{\"include\":[\"*://port.example:8088/*\",\"*://web.example:80/*\","
                   "\"*://any.example:*/*\",\"*://[2001:db8::7]:8088/*\"],"
-                  "\"params\":[\"p\"]}]");
+                  "\"params\":[\"p\"]},"
+                  "{\"include\":[\"*://query.example?*\"],\"params\":[\"q\"]}]");
         writeList(QStringLiteral("debounce.json"),
                   "[{\"include\":[\"*://out.example/*\"],\"action\":\"redirect\","
                   "\"param\":\"url\"}]");
@@ -97,6 +98,8 @@ private Q_SLOTS:
         row("address on another port", "http://[2001:db8::7]/?p=1", "http://[2001:db8::7]/?p=1");
         row("excluded port", "http://host:8443/?all=1", "http://host:8443/?all=1");
         row("not the excluded port", "http://host:8088/?all=1", "http://host:8088/");
+        row("rule without a path", "http://query.example?q=1&id=2", "http://query.example?id=2");
+        row("rule without a path, link with one", "http://query.example/?q=1", "http://query.example/");
         row("host only in the user info", "http://www.shop.example:80@other.example/?ref=1",
             "http://www.shop.example:80@other.example/?ref=1");
     }
