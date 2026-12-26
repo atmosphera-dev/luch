@@ -550,8 +550,17 @@ if(WIN32)
         ../src/windows/backdrop_win.cpp ../src/windows/backdrop_win.h)
     target_link_libraries(test-win-backdrop PRIVATE Qt6::Quick Qt6::Test)
 
+    # The only test on a real desktop. It skips itself where there is none.
+    add_executable(test-win-desktop win-desktop.cpp win-other-app.h
+        ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
+        ${luch_picker_platform_sources})
+    target_compile_definitions(test-win-desktop PRIVATE
+        LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+    target_link_libraries(test-win-desktop PRIVATE Qt6::Quick Qt6::Test)
+    add_dependencies(test-win-desktop luch)
+
     foreach(name command-line console resources channel native-path
-                 picker-input backdrop)
+                 picker-input backdrop desktop)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
@@ -559,6 +568,7 @@ if(WIN32)
 
     set_tests_properties(win-backdrop PROPERTIES
         ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    set_tests_properties(win-desktop PROPERTIES RUN_SERIAL TRUE)
 
     # The programs find Qt's libraries, and the offscreen platform finds fonts.
     # Without a console window, Qt would report only to a debugger.
