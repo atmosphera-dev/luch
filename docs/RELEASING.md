@@ -4,6 +4,10 @@ The [Build workflow](../.github/workflows/build.yml) builds, tests and packages
 every merge to `main`. For a tag `v*` it also creates a draft release with the
 files. A person tries the draft and publishes it.
 
+Pull requests get the Linux build, tests and clean install. The macOS job runs
+there only if the build or packaging files change, because its minutes are
+expensive; a macOS problem can therefore show up after the merge.
+
 ## 1. Choose the version
 
 Raise the last number, unless the release needs more than that. The tag is the
