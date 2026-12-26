@@ -38,6 +38,8 @@ private Q_SLOTS:
         QVERIFY(panelRegion(outline({{0, 0}, {9, 9}})).isEmpty());
     }
 
+    void theWindowMayBeLargerThanThePanel() { QVERIFY(Platform::createBackdrop()->trimsWindow()); }
+
     // The UI sends the outline before the window is known, and again when it grows.
     void theWindowIsLimitedToThePanel()
     {
