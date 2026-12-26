@@ -61,6 +61,7 @@ qt_add_executable(luch
     src/core/singleinstance.h
     src/core/startmode.cpp
     src/core/startmode.h
+    src/core/storage.h
     src/core/target.cpp
     src/core/target.h
     src/core/transport.h
@@ -78,6 +79,11 @@ qt_add_executable(luch
     src/core/worker/offlineworker.h
     src/core/worker/workerrunner.h
 )
+
+# What Linux and macOS share.
+if(UNIX)
+    target_sources(luch PRIVATE src/posix/storage_posix.cpp)
+endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.5 REQUIRED COMPONENTS DBus WaylandClient

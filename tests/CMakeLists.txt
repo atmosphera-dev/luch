@@ -34,7 +34,9 @@ target_include_directories(test-plugin-verdict-detect PRIVATE
 target_link_libraries(test-plugin-verdict-detect PRIVATE Qt6::Core)
 
 # Sources that the tests of one concern share.
-set(luch_settings_sources ../src/core/atomicjson.cpp
+set(luch_json_sources ../src/core/atomicjson.cpp ../src/core/storage.h
+    ../src/posix/storage_posix.cpp)
+set(luch_settings_sources ${luch_json_sources}
     ../src/core/settings.cpp ../src/core/settings.h)
 set(luch_launcher_sources ../src/core/focustoken.h
     ../src/core/launcher.cpp ../src/core/launcher.h
@@ -275,7 +277,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test-target-forwarding>)
 
     add_executable(test-browser-precedence browser-precedence.cpp
-        ../src/core/atomicjson.cpp
+        ${luch_json_sources}
         ../src/core/browserregistry.cpp ../src/core/browserregistry.h
         ../src/core/config.cpp ../src/core/config.h
         ../src/linux/browserregistry_linux.cpp)
@@ -367,7 +369,7 @@ if(APPLE)
                 "$<TARGET_BUNDLE_DIR:luch>")
 
     add_executable(test-mac-browsers mac-browsers.cpp
-        ../src/core/atomicjson.cpp ../src/core/backdrop.h
+        ${luch_json_sources} ../src/core/backdrop.h
         ../src/core/browserregistry.cpp ../src/core/browserregistry.h
         ../src/core/config.cpp ../src/core/config.h
         ../src/core/focustoken.h
