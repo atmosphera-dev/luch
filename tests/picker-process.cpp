@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <sys/resource.h>
 #include <unistd.h>
 
 using namespace Luch;
@@ -124,6 +125,30 @@ private Q_SLOTS:
         QTest::ignoreMessage(QtWarningMsg,
                              QRegularExpression(QStringLiteral("could not start the picker")));
         startPicker(path("missing"), {}, [this] { ++m_settled; });
+        QTRY_COMPARE_WITH_TIMEOUT(m_settled, 1, 30000);
+    }
+
+    void aPickerWithoutFreeFileDescriptorsIsSettled_data()
+    {
+        QTest::addColumn<int>("spare");
+        // Each number lets the start get a little further before it fails.
+        for (int spare = 0; spare <= 6; ++spare)
+            QTest::addRow("%d free", spare) << spare;
+    }
+
+    void aPickerWithoutFreeFileDescriptorsIsSettled()
+    {
+        QFETCH(int, spare);
+        rlimit before;
+        QCOMPARE(getrlimit(RLIMIT_NOFILE, &before), 0);
+        const int next = dup(STDIN_FILENO); // the lowest free number
+        QVERIFY(next >= 0);
+        ::close(next);
+        rlimit tight = before;
+        tight.rlim_cur = rlim_t(next + spare);
+        QCOMPARE(setrlimit(RLIMIT_NOFILE, &tight), 0);
+        start("ends");
+        QCOMPARE(setrlimit(RLIMIT_NOFILE, &before), 0);
         QTRY_COMPARE_WITH_TIMEOUT(m_settled, 1, 30000);
     }
 
