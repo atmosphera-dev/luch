@@ -3,15 +3,59 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include <cerrno>
-#include <csignal>
+#include <algorithm>
 #include <cstdio>
-#include <sys/resource.h>
-#include <unistd.h>
+
+#ifdef Q_OS_WIN
+#    include <qt_windows.h>
+#else
+#    include <cerrno>
+#    include <csignal>
+#    include <sys/resource.h>
+#    include <unistd.h>
+#endif
 
 using namespace Luch;
 
 namespace {
+
+// Ends this process without any cleanup.
+int crash()
+{
+#ifdef Q_OS_WIN
+    return TerminateProcess(GetCurrentProcess(), 1);
+#else
+    return raise(SIGKILL);
+#endif
+}
+
+bool isGone(qint64 pid)
+{
+#ifdef Q_OS_WIN
+    const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, DWORD(pid));
+    if (!process)
+        return true;
+    const bool ended = WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+    CloseHandle(process);
+    return ended;
+#else
+    return kill(pid_t(pid), 0) != 0 && errno == ESRCH;
+#endif
+}
+
+// What Ctrl+C or the end of a terminal reaches: a session, or on Windows a
+// console. This process says whether it is in one with pid.
+bool sharesTerminalWith(qint64 pid)
+{
+#ifdef Q_OS_WIN
+    DWORD processes[64];
+    const DWORD count = GetConsoleProcessList(processes, 64);
+    return std::find(processes, processes + qMin<DWORD>(count, 64), DWORD(pid))
+        != processes + qMin<DWORD>(count, 64);
+#else
+    return getsid(pid_t(pid)) == getsid(0);
+#endif
+}
 
 void createFile(const QString &path, const QByteArray &content = {})
 {
@@ -26,7 +70,7 @@ void createFile(const QString &path, const QByteArray &content = {})
 void waitForFile(const QString &path)
 {
     for (int i = 0; i < 3000 && !QFile::exists(path); ++i)
-        usleep(10000);
+        QThread::msleep(10);
 }
 
 // Stands in for a picker: `--report-claim <what> <directory>`.
@@ -35,8 +79,8 @@ int runPicker(const QString &what, const QDir &place)
     if (what == QStringLiteral("ends"))
         return 0;
     if (what == QStringLiteral("dies"))
-        return raise(SIGKILL);
-    createFile(place.filePath(QStringLiteral("pid")), QByteArray::number(getpid()));
+        return crash();
+    createFile(place.filePath(QStringLiteral("pid")), QByteArray::number(QCoreApplication::applicationPid()));
     waitForFile(place.filePath(QStringLiteral("claim")));
     reportClaim();
     puts("more output");
@@ -49,11 +93,19 @@ int runPicker(const QString &what, const QDir &place)
 // Stands in for the tray, which quits while its picker is starting.
 int runTray(QCoreApplication &app, const QDir &place)
 {
+#ifdef Q_OS_WIN
+    // One with a window, as if started from a prompt: programs share that one.
+    FreeConsole();
+    AllocConsole();
+#endif
     startPicker(app.applicationFilePath(), {QStringLiteral("claims"), place.path()}, [] {});
     QTimer poll;
     QObject::connect(&poll, &QTimer::timeout, &app, [&] {
-        if (QFile::exists(place.filePath(QStringLiteral("pid"))))
-            app.quit();
+        QFile pid(place.filePath(QStringLiteral("pid")));
+        if (!pid.open(QIODevice::ReadOnly))
+            return;
+        // A picker that shares our terminal ends with it.
+        app.exit(sharesTerminalWith(pid.readAll().toLongLong()) ? 1 : 0);
     });
     poll.start(10);
     return app.exec();
@@ -76,13 +128,11 @@ class PickerProcessTest : public QObject
                     {QLatin1String(what), m_place->path()}, [this] { ++m_settled; });
     }
 
-    pid_t pid() const
+    qint64 pid() const
     {
         QFile file(path("pid"));
-        return file.open(QIODevice::ReadOnly) ? file.readAll().toInt() : 0;
+        return file.open(QIODevice::ReadOnly) ? file.readAll().toLongLong() : 0;
     }
-
-    static bool isGone(pid_t pid) { return kill(pid, 0) != 0 && errno == ESRCH; }
 
 private Q_SLOTS:
     void init()
@@ -128,6 +178,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_settled, 1, 30000);
     }
 
+#ifndef Q_OS_WIN // it has no such limit that a process could run into
     void aPickerWithoutFreeFileDescriptorsIsSettled_data()
     {
         QTest::addColumn<int>("spare");
@@ -151,6 +202,7 @@ private Q_SLOTS:
         QCOMPARE(setrlimit(RLIMIT_NOFILE, &before), 0);
         QTRY_COMPARE_WITH_TIMEOUT(m_settled, 1, 30000);
     }
+#endif
 
     // The one that started it is gone, and nobody reads the report.
     void aPickerOutlivesTheTray()
@@ -160,11 +212,9 @@ private Q_SLOTS:
                    {QStringLiteral("--tray"), m_place->path()});
         QVERIFY(tray.waitForFinished(30000));
         QCOMPARE(tray.exitStatus(), QProcess::NormalExit);
-        QCOMPARE(tray.exitCode(), 0);
+        QCOMPARE(tray.exitCode(), 0); // 1 if they share a terminal
         QVERIFY(pid() > 0);
         QVERIFY(!isGone(pid()));
-        // Signals for the terminal of the tray must not reach it.
-        QVERIFY(getsid(pid()) != getsid(0));
         createFile(path("claim"));
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path("claimed")), 30000);
         createFile(path("end"));

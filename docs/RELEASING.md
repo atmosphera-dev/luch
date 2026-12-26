@@ -6,7 +6,13 @@ files. A person tries the draft and publishes it.
 
 Pull requests get the Linux build, tests and clean install. The macOS job runs
 there only if the build or packaging files change, because its minutes are
-expensive; a macOS problem can therefore show up after the merge.
+expensive; a macOS problem can therefore show up after the merge. The Windows job
+also runs if the shared sources or the tests change. Its result is not part of a
+release yet. To build a branch for Windows alone, start the workflow by hand:
+
+```sh
+gh workflow run build.yml --ref <branch> -f platform=windows
+```
 
 ## 1. Choose the version
 

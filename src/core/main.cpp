@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QUrl>
 
+#include <cstdio>
 #include <cstring>
 #include <memory>
 
@@ -136,6 +137,11 @@ int inspectTarget(int argc, char *argv[], const QString &argument)
 
 int main(int argc, char *argv[])
 {
+    Luch::Platform::attachConsole();
+    const std::optional<QString> systemLink = Luch::Platform::systemLink();
+    if (systemLink)
+        argc = 1; // neither we nor Qt may read options from a link
+
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--set-default") == 0) {
             QCoreApplication app(argc, argv);
@@ -211,7 +217,8 @@ int main(int argc, char *argv[])
         QStringLiteral("[target...]"));
     parser.process(app);
 
-    const QStringList args = parser.positionalArguments();
+    const QStringList args =
+        systemLink ? QStringList{*systemLink} : parser.positionalArguments();
     QString raw;
     if (args.isEmpty()) {
         switch (Luch::startMode(requests->launchReason())) {

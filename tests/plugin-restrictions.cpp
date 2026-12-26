@@ -3,6 +3,7 @@
 #include "test-config-home.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -12,6 +13,12 @@ using namespace Luch;
 QList<Platform::PluginDirectory> Platform::installedPluginDirs()
 {
     return {};
+}
+
+// What the build gives the test plugins.
+QString Platform::pluginSuffix()
+{
+    return QLatin1Char('.') + QFileInfo(QStringLiteral(VERDICT_LIBRARY)).suffix();
 }
 
 // Turning a plugin off must also reach a picker that already loaded it.
@@ -28,7 +35,7 @@ class PluginRestrictionsTest : public QObject
 
     void install(const QString &library, const QString &manifest, const QString &id)
     {
-        QVERIFY(QFile::copy(library, m_dir.filePath(id + ".so")));
+        QVERIFY(QFile::copy(library, m_dir.filePath(id + Platform::pluginSuffix())));
         QVERIFY(QFile::copy(manifest, m_dir.filePath(id + ".json")));
     }
 

@@ -12,6 +12,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
+if(WIN32)
+    # For the sources of every target; the resource compiler has no /utf-8.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+    add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
+endif()
+
 set(LUCH_QT_VERSION 6.5)
 if(APPLE)
     set(LUCH_QT_VERSION 6.6) # QEvent::DevicePixelRatioChange
@@ -26,10 +32,12 @@ qt_add_executable(luch
     src/core/backdrop.h
     src/core/browserregistry.cpp
     src/core/browserregistry.h
+    src/core/channel.h
     src/core/config.cpp
     src/core/config.h
     src/core/delivery.h
     src/core/desktopwatch.h
+    src/core/emptyfocustoken.h
     src/core/focusloss.h
     src/core/focustoken.h
     src/core/launcher.cpp
@@ -51,6 +59,7 @@ qt_add_executable(luch
     src/core/platform.h
     src/core/queue.cpp
     src/core/queue.h
+    src/core/runtimepaths.h
     src/core/settings.cpp
     src/core/settings.h
     src/core/settingswindow.cpp
@@ -61,6 +70,7 @@ qt_add_executable(luch
     src/core/singleinstance.h
     src/core/startmode.cpp
     src/core/startmode.h
+    src/core/storage.h
     src/core/target.cpp
     src/core/target.h
     src/core/transport.h
@@ -78,6 +88,16 @@ qt_add_executable(luch
     src/core/worker/offlineworker.h
     src/core/worker/workerrunner.h
 )
+
+# What Linux and macOS share.
+if(UNIX)
+    target_sources(luch PRIVATE
+        src/posix/channel_posix.cpp
+        src/posix/commandline_posix.cpp
+        src/posix/pickerprocess_posix.cpp
+        src/posix/runtimepaths_posix.cpp
+        src/posix/storage_posix.cpp)
+endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.5 REQUIRED COMPONENTS DBus WaylandClient
@@ -169,9 +189,48 @@ elseif(APPLE)
     target_link_libraries(luch PRIVATE "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
     qt_add_resources(luch "mac-tray" PREFIX "/Luch"
         FILES assets/luch-tray-18.png assets/luch-tray-36.png)
-    set(luch_icon_resolver ui/MacIconResolver.qml)
+    set(luch_icon_resolver ui/AppIconResolver.qml)
+elseif(WIN32)
+    enable_language(RC)
+    configure_file(src/windows/luch.rc.in luch.rc @ONLY)
+    # Windowed, so that a link opens no console. In the build directory itself,
+    # also with a generator that has a directory for each configuration.
+    set_target_properties(luch PROPERTIES
+        WIN32_EXECUTABLE TRUE
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
+    target_sources(luch PRIVATE
+        "${CMAKE_CURRENT_BINARY_DIR}/luch.rc"
+        src/windows/appiconprovider_win.cpp
+        src/windows/appiconprovider_win.h
+        src/windows/backdrop_win.cpp
+        src/windows/browserregistry_win.cpp
+        src/windows/channel_win.cpp
+        src/windows/commandline_win.cpp
+        src/windows/commandline_win.h
+        src/windows/launcher_win.cpp
+        src/windows/luch.manifest
+        src/windows/nativepath_win.cpp
+        src/windows/nativepath_win.h
+        src/windows/networksandbox_win.cpp
+        src/windows/openrequests_win.cpp
+        src/windows/pickerprocess_win.cpp
+        src/windows/pickerwindow_win.cpp
+        src/windows/platform_win.cpp
+        src/windows/registration_win.cpp
+        src/windows/registration_win.h
+        src/windows/runtimepaths_win.cpp
+        src/windows/setdefault_win.cpp
+        src/windows/settingswindow_win.cpp
+        src/windows/singleinstance_win.cpp
+        src/windows/storage_win.cpp
+        src/windows/tray_win.cpp
+        src/windows/useridentity_win.cpp
+        src/windows/useridentity_win.h)
+    qt_add_resources(luch "windows-tray" PREFIX "/Luch"
+        FILES assets/luch-32.png assets/luch-48.png assets/luch-64.png)
+    set(luch_icon_resolver ui/AppIconResolver.qml)
 else()
-    message(FATAL_ERROR "Luch supports Linux and macOS")
+    message(FATAL_ERROR "Luch supports Linux, macOS and Windows")
 endif()
 
 qt_add_qml_module(luch
@@ -228,6 +287,8 @@ set_target_properties(luch-urlclean-engine PROPERTIES
 target_include_directories(luch-urlclean-engine PUBLIC src/core)
 if(APPLE)
     target_sources(luch-urlclean-engine PRIVATE src/mac/listsdir_mac.cpp)
+elseif(WIN32)
+    target_sources(luch-urlclean-engine PRIVATE src/windows/listsdir_win.cpp)
 else()
     target_sources(luch-urlclean-engine PRIVATE src/linux/listsdir_linux.cpp)
     set(LUCH_INSTALLED_LISTS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/luch/lists")
@@ -237,7 +298,7 @@ endif()
 target_link_libraries(luch-urlclean-engine PUBLIC Qt6::Core)
 
 # Stage plugins over the URL-cleaning engine: each calls one stage of
-# luch-urlclean-engine and ships as a runtime-loadable .so and JSON manifest.
+# luch-urlclean-engine and ships as a runtime-loadable library and JSON manifest.
 add_library(luch-plugin-debounce MODULE
     src/plugins/debounce/debounceplugin.cpp
     src/plugins/debounce/debounceplugin.h
@@ -290,6 +351,22 @@ if(APPLE)
     luch_bundle_plugin(debounce src/plugins/debounce/debounceplugin.json)
     luch_bundle_plugin(brave-clean-url src/plugins/brave-clean-url/bravecleanurlplugin.json)
     install(TARGETS luch BUNDLE DESTINATION ".")
+elseif(WIN32)
+    # Luch runs from any folder, with what it needs beside it. The build
+    # directory has the same layout.
+    foreach(list clean-urls.json debounce.json public_suffix_list.dat query-filter.json)
+        configure_file("assets/lists/${list}" "lists/${list}" COPYONLY)
+    endforeach()
+
+    function(luch_place_plugin id manifest)
+        configure_file("${manifest}" "luch-plugins/${id}.json" COPYONLY)
+        set_target_properties(luch-plugin-${id} PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:luch>/luch-plugins")
+        add_dependencies(luch luch-plugin-${id})
+    endfunction()
+
+    luch_place_plugin(debounce src/plugins/debounce/debounceplugin.json)
+    luch_place_plugin(brave-clean-url src/plugins/brave-clean-url/bravecleanurlplugin.json)
 else()
 install(TARGETS luch RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY assets/lists/

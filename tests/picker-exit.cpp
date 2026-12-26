@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -16,6 +17,7 @@ private Q_SLOTS:
         for (const char *name : {"HOME", "CFFIXED_USER_HOME", "XDG_CONFIG_HOME",
                                  "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"})
             env.insert(QString::fromLatin1(name), home.path());
+        env.insert(QStringLiteral("USERPROFILE"), QDir::toNativeSeparators(home.path()));
         env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"),
                    QStringLiteral("unix:path=") + home.filePath(QStringLiteral("no-bus")));
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));

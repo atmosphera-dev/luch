@@ -3,10 +3,7 @@
 #include <QDebug>
 #include <QProcess>
 
-#include <csignal>
-#include <fcntl.h>
 #include <memory>
-#include <unistd.h>
 #include <utility>
 
 namespace Luch {
@@ -33,8 +30,7 @@ void startPicker(const QString &executable, const QStringList &links,
     auto *const picker = new QProcess;
     picker->setProcessChannelMode(QProcess::ForwardedErrorChannel);
     picker->setStandardInputFile(QProcess::nullDevice());
-    // Signals for our terminal or session are not meant for the picker.
-    picker->setChildProcessModifier([] { ::setsid(); });
+    Platform::detachFromTerminal(*picker);
 
     QObject::connect(picker, &QProcess::readyReadStandardOutput, picker, [picker, settleOnce] {
         while (picker->canReadLine()) {
@@ -67,17 +63,7 @@ void startPicker(const QString &executable, const QStringList &links,
 
 void reportClaim()
 {
-    // Whoever asked may have quit meanwhile. That must not end the picker, now or
-    // when something else is written later.
-    const auto previous = std::signal(SIGPIPE, SIG_IGN);
-    [[maybe_unused]] const auto written =
-        ::write(STDOUT_FILENO, kClaimSettled.constData(), size_t(kClaimSettled.size()));
-    const int nowhere = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
-    if (nowhere < 0 || ::dup2(nowhere, STDOUT_FILENO) < 0)
-        ::close(STDOUT_FILENO);
-    if (nowhere >= 0)
-        ::close(nowhere);
-    std::signal(SIGPIPE, previous);
+    Platform::writeLastOutput(kClaimSettled);
 }
 
 } // namespace Luch

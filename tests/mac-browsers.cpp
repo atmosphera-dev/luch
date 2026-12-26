@@ -87,7 +87,7 @@ bool checkIconPath(const QString &uiDir)
             required property string bundlePath
             source: resolver.path
             sourceSize: Qt.size(48, 48)
-            UI.MacIconResolver { id: resolver; name: bundlePath }
+            UI.AppIconResolver { id: resolver; name: bundlePath }
         }
     )", QUrl::fromLocalFile(QDir(uiDir).filePath(QStringLiteral("test-icon.qml"))));
     const std::unique_ptr<QObject> image(component.createWithInitialProperties(

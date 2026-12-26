@@ -1,3 +1,5 @@
+#include "channel-state.h"
+#include "runtimepaths.h"
 #include "singleinstance.h"
 #include "target.h"
 
@@ -12,7 +14,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
-#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -21,6 +22,11 @@
 #include <cstdio>
 #include <memory>
 #include <vector>
+
+#ifdef Q_OS_WIN
+#    include <fcntl.h>
+#    include <io.h>
+#endif
 
 using namespace Luch;
 
@@ -49,11 +55,7 @@ bool busNameTaken()
 
 bool ownsRequestedRoute()
 {
-    return usesSocketRoute()
-        ? QFile::exists(QStandardPaths::writableLocation(
-                            QStandardPaths::RuntimeLocation)
-                        + QStringLiteral("/luch.sock"))
-        : busNameTaken();
+    return usesSocketRoute() ? channelExists(Platform::channelName()) : busNameTaken();
 }
 
 // The process that is already running. Prints what each forwarded argument
@@ -127,6 +129,8 @@ class TargetForwardingTest : public QObject
     {
 #ifdef Q_OS_MACOS
         return root.filePath(QStringLiteral("Library/Application Support"));
+#elif defined(Q_OS_WIN)
+        return root.filePath(QStringLiteral("AppData/Local"));
 #else
         return root.filePath(QStringLiteral("runtime"));
 #endif
@@ -138,6 +142,8 @@ class TargetForwardingTest : public QObject
 #ifdef Q_OS_MACOS
         env.insert(QStringLiteral("HOME"), root.path());
         env.insert(QStringLiteral("CFFIXED_USER_HOME"), root.path());
+#elif defined(Q_OS_WIN)
+        env.insert(QStringLiteral("USERPROFILE"), QDir::toNativeSeparators(root.path()));
 #else
         env.insert(QStringLiteral("XDG_RUNTIME_DIR"), runtimeDirectory(root));
 #endif
@@ -201,8 +207,10 @@ private Q_SLOTS:
         const QStringList names{
             QStringLiteral("page.html"), QStringLiteral("100%.html"),
             QStringLiteral("%41.html"), QStringLiteral("a#b.html"),
-            QStringLiteral("a?b.html"), QStringLiteral("a b.html"),
-            QStringLiteral("a\nb.html")};
+#ifndef Q_OS_WIN // it has no such file names
+            QStringLiteral("a?b.html"), QStringLiteral("a\nb.html"),
+#endif
+            QStringLiteral("a b.html")};
         for (const QString &name : names) {
             const QByteArray label = QUrl::toPercentEncoding(name);
             QTest::newRow((label + " in both directories").constData()) << name << true;
@@ -322,14 +330,20 @@ private Q_SLOTS:
     {
         const QTemporaryDir directory(shortTemplate());
         QVERIFY(directory.isValid());
+#ifdef Q_OS_WIN // it has no line breaks in file names
+        const QString path = directory.filePath(QStringLiteral("a b%#.html"));
+        const QString encoded = QStringLiteral("/a%20b%25%23.html");
+#else
         const QString path = directory.filePath(QStringLiteral("a b%#\n.html"));
+        const QString encoded = QStringLiteral("/a%20b%25%23%0A.html");
+#endif
         writePage(path);
         Target target;
         QString error;
         QVERIFY2(Target::parse(path, target, &error), qPrintable(error));
         const QString uri = target.forwardingArgument();
         QVERIFY(uri.startsWith(QLatin1String("file:///")));
-        QVERIFY(uri.endsWith(QLatin1String("/a%20b%25%23%0A.html")));
+        QVERIFY(uri.endsWith(encoded));
 
         Target again;
         QVERIFY2(Target::parse(uri, again, &error), qPrintable(error));
@@ -340,6 +354,9 @@ private Q_SLOTS:
 
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_WIN
+    _setmode(_fileno(stdout), _O_BINARY); // the lines are compared byte by byte
+#endif
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.value(1) == QLatin1String("--owner"))
