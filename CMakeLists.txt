@@ -178,7 +178,8 @@ elseif(APPLE)
         src/mac/backdrop_mac.mm
         src/mac/browserregistry_mac.mm
         src/mac/bundleiconprovider.mm
-        src/mac/defaultbrowserentry_mac.cpp
+        src/core/defaultbrowserentry.cpp
+        src/core/defaultbrowserentry.h
         src/mac/launcher_mac.mm
         src/mac/networksandbox_mac.cpp
         src/mac/openrequests_mac.mm

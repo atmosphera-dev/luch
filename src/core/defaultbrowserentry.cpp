@@ -1,4 +1,4 @@
-#include "defaultbrowserentry_mac.h"
+#include "defaultbrowserentry.h"
 
 #include <QMenu>
 #include <QPointer>

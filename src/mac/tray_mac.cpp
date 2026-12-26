@@ -1,4 +1,4 @@
-#include "defaultbrowserentry_mac.h"
+#include "defaultbrowserentry.h"
 #include "platform.h"
 #include "setdefault_mac.h"
 
