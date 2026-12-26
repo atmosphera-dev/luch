@@ -52,6 +52,7 @@ set(luch_json_sources ../src/core/atomicjson.cpp ../src/core/storage.h
 set(luch_settings_sources ${luch_json_sources}
     ../src/core/settings.cpp ../src/core/settings.h)
 set(luch_channel_sources
+    ../src/core/lineexchange.cpp ../src/core/lineexchange.h
     ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp
     ${luch_channel_source} ${luch_runtime_sources})
 set(luch_launcher_sources ../src/core/focustoken.h
@@ -288,7 +289,7 @@ target_link_libraries(test-socket-handoff PRIVATE Qt6::Network Qt6::Test)
 add_test(NAME socket-handoff COMMAND test-socket-handoff)
 set_tests_properties(socket-handoff PROPERTIES TIMEOUT 60)
 
-add_executable(test-channel-owner channel-owner.cpp
+add_executable(test-channel-owner channel-owner.cpp ../src/core/lineexchange.cpp
     ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
 target_include_directories(test-channel-owner PRIVATE ../src/core)
 target_link_libraries(test-channel-owner PRIVATE Qt6::Network Qt6::Test)

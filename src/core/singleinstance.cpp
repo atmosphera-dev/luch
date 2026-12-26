@@ -1,11 +1,11 @@
 #include "singleinstance.h"
 
 #include "channel.h"
+#include "lineexchange.h"
 #include "platform.h"
 #include "runtimepaths.h"
 #include "target.h"
 
-#include <QDeadlineTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
@@ -34,9 +34,6 @@ QByteArray socketLine(QString argument)
     return argument.toUtf8() + '\n';
 }
 
-// What the owner sends back for each line, once the link has a place there.
-const QByteArray kReceived = QByteArrayLiteral("received\n");
-
 // Whether to become the owner after connecting to one has failed.
 bool channelIsFree(bool locked, QLocalSocket::LocalSocketError failure)
 {
@@ -44,29 +41,6 @@ bool channelIsFree(bool locked, QLocalSocket::LocalSocketError failure)
         return true; // otherwise listening fails
     // A server that has no room for another connection is still the owner.
     return locked && failure == QLocalSocket::ServerNotFoundError;
-}
-
-enum class Handoff {
-    Received,
-    Closed,    // the owner went away and did not take the link
-    Unanswered // the owner is there but does not react
-};
-
-// The limit is for the whole exchange, so a hung owner cannot hold this process.
-Handoff handOver(QLocalSocket &owner, const QByteArray &line, int limitMs)
-{
-    const QDeadlineTimer limit(limitMs);
-    owner.write(line);
-    while (!owner.canReadLine()) {
-        const int left = int(limit.remainingTime());
-        const bool progress = owner.bytesToWrite() > 0 ? owner.waitForBytesWritten(left)
-                                                       : owner.waitForReadyRead(left);
-        // The answer can arrive together with the end of the connection.
-        if (!progress && !owner.canReadLine())
-            return owner.state() == QLocalSocket::UnconnectedState ? Handoff::Closed
-                                                                   : Handoff::Unanswered;
-    }
-    return owner.readLine() == kReceived ? Handoff::Received : Handoff::Unanswered;
 }
 } // namespace
 
@@ -158,21 +132,9 @@ void SingleInstance::listenOnSocket()
         return;
     }
 
-    connect(m_server, &QLocalServer::newConnection, this, [this] {
-        while (QLocalSocket *client = m_server->nextPendingConnection()) {
-            connect(client, &QLocalSocket::readyRead, this, [this, client] {
-                while (client->canReadLine()) {
-                    const QString line =
-                        QString::fromUtf8(client->readLine().chopped(1));
-                    if (!line.isEmpty())
-                        Q_EMIT targetArrived(line);
-                    client->write(kReceived);
-                }
-                client->flush();
-            });
-            connect(client, &QLocalSocket::disconnected, client,
-                    &QLocalSocket::deleteLater);
-        }
+    answerLines(*m_server, [this](const QString &line) {
+        if (!line.isEmpty())
+            Q_EMIT targetArrived(line);
     });
 }
 
