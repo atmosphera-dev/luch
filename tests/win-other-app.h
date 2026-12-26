@@ -20,6 +20,7 @@ inline constexpr wchar_t kClass[] = L"LuchTestOtherApp";
 enum Request : UINT {
     ComeToFront = WM_APP, // answers whether Windows allowed it
     LetIntoFront,         // this process may take the front, as after a click on a link
+    KeepRightToFront,     // which it was given, as a running Chrome does
     KeepFront,            // nobody else may, until the user does something
     OpenLink,             // starts Luch with this link, answers with its process
     Click,                // the left button at x, y
@@ -77,6 +78,8 @@ inline LRESULT CALLBACK answer(HWND window, UINT message, WPARAM first, LPARAM s
         return SetForegroundWindow(window);
     case LetIntoFront:
         return AllowSetForegroundWindow(DWORD(first));
+    case KeepRightToFront:
+        return AllowSetForegroundWindow(GetCurrentProcessId());
     case KeepFront:
         return LockSetForegroundWindow(LSFW_LOCK);
     case OpenLink:

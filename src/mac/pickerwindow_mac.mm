@@ -129,6 +129,8 @@ void showPickerWindow(QQuickWindow *window)
     }
 }
 
+void reclaimFront() {}
+
 std::unique_ptr<DesktopWatch> watchDesktop(std::function<void(DesktopEvent)> report)
 {
     if (QGuiApplication::platformName() != QStringLiteral("cocoa"))

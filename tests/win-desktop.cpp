@@ -259,14 +259,26 @@ private Q_SLOTS:
         QVERIFY(picker.window.isVisible());
     }
 
+    void itTakesTheFocusBackForTheNextLink_data()
+    {
+        QTest::addColumn<bool>("keepsRight");
+        QTest::newRow("browser that leaves the right to the front") << false;
+        QTest::newRow("browser that keeps it, as Chrome") << true;
+    }
+
     void itTakesTheFocusBackForTheNextLink()
     {
+        QFETCH(bool, keepsRight);
         Picker picker(FocusLoss::TakeBack);
         QVERIFY(open(picker));
         QSignalSpy activeChanged(&picker.window, &QWindow::activeChanged);
         QVERIFY(click(middleOf(picker.handle())));
         QTRY_COMPARE(picker.window.clicks, 1);
         QVERIFY(otherTakesFront());
+        if (keepsRight) {
+            QVERIFY(tellOther(OtherApp::KeepRightToFront));
+            QVERIFY(!AllowSetForegroundWindow(GetCurrentProcessId()));
+        }
         QTRY_COMPARE(activeChanged.size(), 2); // lost and back
         QVERIFY(picker.hasFocus());
         QCOMPARE(picker.dismissed.size(), 0);

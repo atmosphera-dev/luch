@@ -44,6 +44,9 @@ std::optional<CommandLineAction> unregisterAction();
 std::unique_ptr<OpenRequests> createOpenRequests(QCoreApplication &app);
 void configurePickerWindow(QQuickWindow *window);
 void showPickerWindow(QQuickWindow *window);
+// Before the picker comes back from behind a browser that it opened, which may
+// have kept the right to be in front for itself.
+void reclaimFront();
 // Null where other apps cannot be watched; a picker that loses the focus then
 // takes it as the user's doing.
 std::unique_ptr<DesktopWatch> watchDesktop(std::function<void(DesktopEvent)> report);

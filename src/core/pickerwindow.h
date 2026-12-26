@@ -40,6 +40,7 @@ protected:
 
 private:
     void dismiss();
+    void askForFocus();
     void onDesktopEvent(DesktopEvent event);
     void onFocusLost();
     bool userTookFocus() const;

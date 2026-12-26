@@ -35,4 +35,17 @@ void showPickerWindow(QQuickWindow *window)
         SetForegroundWindow(reinterpret_cast<HWND>(window->winId()));
 }
 
+void reclaimFront()
+{
+    if (QGuiApplication::platformName() != QStringLiteral("windows")
+        || AllowSetForegroundWindow(GetCurrentProcessId()))
+        return;
+    // Chrome and Edge pass the right on to their running process, and only that one
+    // can use it then. Windows also gives it to the process that made the last input.
+    // This one presses and moves nothing.
+    INPUT nothing = {};
+    nothing.type = INPUT_MOUSE;
+    SendInput(1, &nothing, sizeof nothing);
+}
+
 } // namespace Luch::Platform
