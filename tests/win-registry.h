@@ -4,6 +4,7 @@
 #include <QString>
 
 #include <qt_windows.h>
+#include <sddl.h>
 
 #include <optional>
 
@@ -50,6 +51,22 @@ public:
         return RegSetKeyValueW(HKEY_CURRENT_USER, path(key).c_str(),
                                name.toStdWString().c_str(), REG_SZ, data.c_str(),
                                DWORD((data.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
+    }
+
+    // Who may do what with the key, in the security descriptor language of Windows.
+    bool setAccess(const QString &key, const wchar_t *rules) const
+    {
+        HKEY handle = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, path(key).c_str(), 0, WRITE_DAC, &handle)
+            != ERROR_SUCCESS)
+            return false;
+        PSECURITY_DESCRIPTOR access = nullptr;
+        const bool set = ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                             rules, SDDL_REVISION_1, &access, nullptr)
+            && RegSetKeySecurity(handle, DACL_SECURITY_INFORMATION, access) == ERROR_SUCCESS;
+        LocalFree(access);
+        RegCloseKey(handle);
+        return set;
     }
 
     // Changes each time something directly in the key is written.

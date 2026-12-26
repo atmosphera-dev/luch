@@ -189,6 +189,18 @@ private Q_SLOTS:
         QVERIFY(!m_registry->text(m_link, QStringLiteral("URL Protocol")));
     }
 
+    // Windows would go on offering Luch, but no longer know how to start it.
+    void theRestStaysIfTheEntryForWindowsDoes()
+    {
+        QCOMPARE(registerProgram(root(), m_program), QString());
+        QVERIFY(m_registry->setAccess(m_applications, L"D:(A;;KR;;;WD)"));
+        const Unregistration done = unregisterProgram(root());
+        QVERIFY(m_registry->setAccess(m_applications, L"D:(A;;KA;;;WD)"));
+        QCOMPARE(done.removed, QStringList());
+        QCOMPARE(done.errors.size(), 1);
+        QVERIFY(isRegistered(root(), m_program));
+    }
+
     void aPartIsRemovedToo()
     {
         QCOMPARE(registerProgram(root(), m_program), QString());

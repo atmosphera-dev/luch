@@ -108,7 +108,7 @@ QString programInCommand(const QString &command)
 // Without waiting, a process that ends right after this would take the news with it.
 void tellWindows()
 {
-    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_DWORD | SHCNF_FLUSH, nullptr, nullptr);
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, nullptr, nullptr);
 }
 
 } // namespace
@@ -230,24 +230,29 @@ Unregistration unregisterProgram(const QString &root)
     }
 
     // First the entry that leads Windows to the rest. All programs share its key.
+    // While it is there, the rest has to stay: Windows would offer a broken browser.
     const QString entryText = entry.key + QStringLiteral(", value ") + entry.name;
     if (holds(root, entry)) {
         const LSTATUS status =
             RegDeleteKeyValueW(HKEY_CURRENT_USER, inRoot(root, entry.key).toStdWString().c_str(),
                                entry.name.toStdWString().c_str());
-        if (status == ERROR_SUCCESS)
-            result.removed.append(entryText);
-        else
+        if (status != ERROR_SUCCESS) {
             failed(entryText, status);
+            return result;
+        }
+        result.removed.append(entryText);
     } else if (readText(inRoot(root, entry.key), entry.name)) {
         result.kept.append(entryText);
     }
 
+    bool changed = !result.removed.isEmpty();
     for (const RegistryValue &value : values.first(values.size() - 1)) {
         const LSTATUS status =
             RegDeleteKeyValueW(HKEY_CURRENT_USER, inRoot(root, value.key).toStdWString().c_str(),
                                value.name.toStdWString().c_str());
-        if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND)
+        if (status == ERROR_SUCCESS)
+            changed = true;
+        else if (status != ERROR_FILE_NOT_FOUND)
             failed(value.key, status);
     }
     for (const QString &top : present) {
@@ -264,7 +269,7 @@ Unregistration unregisterProgram(const QString &root)
         else if (result.errors.isEmpty())
             result.kept.append(top);
     }
-    if (!result.removed.isEmpty())
+    if (changed || !result.removed.isEmpty())
         tellWindows();
     return result;
 }
