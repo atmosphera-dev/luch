@@ -6,8 +6,8 @@
 
 using namespace Luch;
 
-// Which links the strip rules apply to. A rule names no port, so it applies on
-// every port, as in Brave.
+// Which links the strip rules apply to. As in Brave, a rule that names no port
+// applies on every port, and one that does only there.
 class UrlCleanerTest : public QObject
 {
     Q_OBJECT
@@ -31,7 +31,12 @@ private Q_SLOTS:
                   "[{\"include\":[\"*://*/*\"],\"exclude\":[\"*://keep.example/*\"],"
                   "\"params\":[\"track\"]}]");
         writeList(QStringLiteral("clean-urls.json"),
-                  "[{\"include\":[\"*://*.shop.example/*\"],\"params\":[\"ref\"]}]");
+                  "[{\"include\":[\"*://*.shop.example/*\"],\"params\":[\"ref\"]},"
+                  "{\"include\":[\"*://*/*\"],\"exclude\":[\"*://*:8443/*\"],"
+                  "\"params\":[\"all\"]},"
+                  "{\"include\":[\"*://port.example:8088/*\",\"*://web.example:80/*\","
+                  "\"*://any.example:*/*\",\"*://[2001:db8::7]:8088/*\"],"
+                  "\"params\":[\"p\"]}]");
         writeList(QStringLiteral("debounce.json"),
                   "[{\"include\":[\"*://out.example/*\"],\"action\":\"redirect\","
                   "\"param\":\"url\"}]");
@@ -61,7 +66,7 @@ private Q_SLOTS:
         QCOMPARE(result.strippedCount, 2);
     }
 
-    void hostRulesApplyOnEveryPort_data()
+    void rulesApplyOnTheirPorts_data()
     {
         QTest::addColumn<QString>("link");
         QTest::addColumn<QString>("expected");
@@ -72,11 +77,20 @@ private Q_SLOTS:
             "http://www.shop.example:8088/?id=2");
         row("not included", "http://other.example:8088/?ref=1", "http://other.example:8088/?ref=1");
         row("excluded", "http://keep.example:8088/?track=1", "http://keep.example:8088/?track=1");
+        row("on the port of the rule", "http://port.example:8088/?p=1", "http://port.example:8088/");
+        row("on another port", "http://port.example:80/?p=1", "http://port.example:80/?p=1");
+        row("on the default port", "http://web.example/?p=1", "http://web.example/");
+        row("on another default port", "https://web.example/?p=1", "https://web.example/?p=1");
+        row("any port by star", "http://any.example:8088/?p=1", "http://any.example:8088/");
+        row("address and port", "http://[2001:db8::7]:8088/?p=1", "http://[2001:db8::7]:8088/");
+        row("address on another port", "http://[2001:db8::7]/?p=1", "http://[2001:db8::7]/?p=1");
+        row("excluded port", "http://host:8443/?all=1", "http://host:8443/?all=1");
+        row("not the excluded port", "http://host:8088/?all=1", "http://host:8088/");
         row("host only in the user info", "http://www.shop.example:80@other.example/?ref=1",
             "http://www.shop.example:80@other.example/?ref=1");
     }
 
-    void hostRulesApplyOnEveryPort()
+    void rulesApplyOnTheirPorts()
     {
         QFETCH(QString, link);
         QFETCH(QString, expected);

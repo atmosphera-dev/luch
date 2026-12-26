@@ -5,8 +5,8 @@
 ### Fix
 
 Tracking parameters are also removed from links that name a port, such as
-`http://host:8088/?utm_source=x`, or an IPv6 address. Rules that name a site
-apply to it on every port. The port stays in the link.
+`http://host:8088/?utm_source=x`, or an IPv6 address. A rule applies on
+every port unless it names one itself. The port stays in the link.
 
 On Linux, a copied link no longer gets lost if the system is busy just when the
 picker hands it to `wl-copy`.

@@ -28,6 +28,20 @@ QString globEscape(const QString &in)
     return out;
 }
 
+// Takes the port off a glob's host and returns the regex for it. As in Chromium,
+// no port and "*" mean any port. A colon inside brackets belongs to an address.
+QString takePortRegex(QString &host)
+{
+    QString port(QLatin1Char('*'));
+    const int colon = host.lastIndexOf(QLatin1Char(':'));
+    if (colon > host.lastIndexOf(QLatin1Char(']'))) {
+        port = host.mid(colon + 1);
+        host.truncate(colon);
+    }
+    return port == QLatin1String("*") ? QStringLiteral("[0-9]+")
+                                      : QRegularExpression::escape(port);
+}
+
 // Chromium URLPattern-style glob → anchored QRegularExpression.
 // scheme "*" ≡ http|https; host prefix "*." ≡ bare domain or any
 // subdomain depth; host "*" ≡ any host; scheme+host compare
@@ -46,8 +60,7 @@ QRegularExpression globToRegex(const QString &glob)
     }
 
     // Host portion ends at the first '/' (path) or '?' (query-only
-    // pattern). The vendored lists name no port, which means any port;
-    // matchCandidate() leaves it out.
+    // pattern).
     const int slash = rest.indexOf(QLatin1Char('/'));
     const int question = rest.indexOf(QLatin1Char('?'));
     int hostEnd;
@@ -58,9 +71,10 @@ QRegularExpression globToRegex(const QString &glob)
     QString host = hostEnd >= 0 ? rest.left(hostEnd) : rest;
     const QString path = hostEnd >= 0 ? rest.mid(hostEnd) : QString();
 
+    const QString portRe = takePortRegex(host);
     QString hostRe;
     if (host == QLatin1String("*")) {
-        hostRe = QStringLiteral("[^/?]*"); // a colon is part of an IPv6 address
+        hostRe = QStringLiteral("(?:\\[[^/?\\]]*\\]|[^/?:]*)"); // IPv6 or name
     } else {
         if (host.startsWith(QLatin1String("*."))) {
             hostRe = QStringLiteral("(?:[^/?:.]+\\.)*");
@@ -69,8 +83,8 @@ QRegularExpression globToRegex(const QString &glob)
         hostRe += globEscape(host);
     }
 
-    return QRegularExpression(QStringLiteral("\\A(?i:%1://%2)%3\\z")
-                                  .arg(schemeRe, hostRe, globEscape(path)));
+    return QRegularExpression(QStringLiteral("\\A(?i:%1://%2):%3%4\\z")
+                                  .arg(schemeRe, hostRe, portRe, globEscape(path)));
 }
 
 bool matchesAny(const QList<QRegularExpression> &set, const QString &spec)
@@ -92,10 +106,13 @@ QString matchHost(const QUrl &url)
 }
 
 // The shape URLPattern-style globs are written against:
-// scheme://host/path?query (no userinfo/port, no fragment).
+// scheme://host:port/path?query, always with the port (no userinfo, no
+// fragment).
 QString matchCandidate(const QUrl &url)
 {
-    QString candidate = url.scheme() + QStringLiteral("://") + matchHost(url);
+    const int defaultPort = url.scheme() == QLatin1String("https") ? 443 : 80;
+    QString candidate = url.scheme() + QStringLiteral("://") + matchHost(url)
+        + QLatin1Char(':') + QString::number(url.port(defaultPort));
     candidate += url.path(QUrl::FullyEncoded);
     const QString query = url.query(QUrl::FullyEncoded);
     if (!query.isEmpty())
