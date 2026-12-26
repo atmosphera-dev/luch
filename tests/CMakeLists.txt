@@ -48,6 +48,9 @@ if(WIN32)
     set(luch_registration_sources
         ../src/windows/registration_win.cpp ../src/windows/registration_win.h
         ../src/windows/setdefault_win.cpp ../src/windows/setdefault_win.h)
+    set(luch_launch_sources
+        ../src/windows/launcher_win.cpp ../src/windows/launcher_win.h
+        ../src/windows/program_win.cpp ../src/windows/program_win.h)
 else()
     set(luch_storage_source ../src/posix/storage_posix.cpp)
     set(luch_detach_source ../src/posix/pickerprocess_posix.cpp)
@@ -284,8 +287,8 @@ if(APPLE)
     endforeach()
 elseif(WIN32)
     target_sources(test-launcher-commands PRIVATE
-        ../src/windows/commandline_win.cpp ../src/windows/launcher_win.cpp
-        ../src/windows/openrequests_win.cpp
+        ${luch_launch_sources}
+        ../src/windows/commandline_win.cpp ../src/windows/openrequests_win.cpp
         ../src/windows/registration_win.cpp ../src/windows/registration_win.h
         ${luch_running_tray_sources})
     target_link_libraries(test-launcher-commands PRIVATE Qt6::Network)
@@ -623,8 +626,42 @@ if(WIN32)
         add_dependencies(test-win-${name} luch)
     endforeach()
 
+    # Stands in for a browser and writes down how it was started.
+    add_executable(test-win-link-recorder win-link-recorder.cpp)
+
+    add_executable(test-win-program win-program.cpp win-recorded-launch.h
+        ${luch_launcher_sources} ${luch_launch_sources})
+    add_executable(test-win-launcher win-launcher.cpp win-recorded-launch.h
+        ../src/core/emptyfocustoken.h ${luch_launcher_sources} ${luch_launch_sources})
+    add_executable(test-win-clipboard win-clipboard.cpp
+        ${luch_launcher_sources} ${luch_launch_sources})
+    target_link_libraries(test-win-clipboard PRIVATE Qt6::Gui Qt6::Test)
+    add_executable(test-win-app-icon win-app-icon.cpp win-made-icon.h
+        ../src/windows/appicon_win.cpp ../src/windows/appicon_win.h
+        ../src/windows/appiconprovider_win.cpp ../src/windows/appiconprovider_win.h)
+    target_link_libraries(test-win-app-icon PRIVATE Qt6::Quick)
+    target_compile_definitions(test-win-app-icon PRIVATE
+        LUCH_EXECUTABLE="$<TARGET_FILE:luch>" UI_DIRECTORY="${CMAKE_SOURCE_DIR}/ui")
+    add_dependencies(test-win-app-icon luch)
+    add_executable(test-win-browsers win-browsers.cpp win-made-icon.h win-recorded-launch.h
+        ${luch_json_sources} ${luch_launcher_sources} ${luch_launch_sources}
+        ../src/core/browserregistry.cpp ../src/core/browserregistry.h
+        ../src/core/config.cpp ../src/core/config.h
+        ../src/windows/appicon_win.cpp ../src/windows/appicon_win.h
+        ../src/windows/appiconprovider_win.cpp ../src/windows/appiconprovider_win.h
+        ../src/windows/browserregistry_win.cpp
+        ../src/windows/installedbrowsers_win.cpp ../src/windows/installedbrowsers_win.h)
+    target_link_libraries(test-win-browsers PRIVATE Qt6::Quick shlwapi)
+    foreach(name program launcher app-icon browsers)
+        target_compile_definitions(test-win-${name} PRIVATE
+            LINK_RECORDER="$<TARGET_FILE:test-win-link-recorder>")
+        target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
+        add_dependencies(test-win-${name} test-win-link-recorder)
+    endforeach()
+
     foreach(name command-line console resources channel native-path picker-input
-                 backdrop desktop registration set-default running-tray tray)
+                 backdrop desktop registration set-default running-tray tray program
+                 launcher clipboard app-icon browsers)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)

@@ -1,35 +1,63 @@
-#include "platform.h"
+#include "launcher_win.h"
 
 #include "emptyfocustoken.h"
-#include "launcherbackend.h"
 #include "launchrequest.h"
+#include "platform.h"
+#include "program_win.h"
 
-#include <QFileInfo>
+#include <qt_windows.h>
 
-namespace Luch::Platform {
+#include <ole2.h>
 
-namespace {
+#include <utility>
 
-class WindowsLauncherBackend final : public LauncherBackend
+namespace Luch {
+
+void letOthersComeUp()
 {
-public:
-    bool isApplication(const QString &exec) const override
-    {
-        const QFileInfo info(exec);
-        return info.isAbsolute() && info.isFile()
-            && info.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) == 0;
+    // Naming the browser would take the right away from the picker, which needs it
+    // again for the next link.
+    AllowSetForegroundWindow(ASFW_ANY);
+}
+
+WindowsLauncherBackend::WindowsLauncherBackend(std::function<void()> letBrowserComeUp)
+    : m_letBrowserComeUp(std::move(letBrowserComeUp))
+{
+}
+
+bool WindowsLauncherBackend::isApplication(const QString &exec) const
+{
+    return isProgram(exec);
+}
+
+void WindowsLauncherBackend::open(const LaunchRequest &request, const QString &, Done done)
+{
+    // Looked up here, so that Windows starts the file that was checked.
+    LaunchRequest command = request;
+    command.program = findProgram(request.program);
+    const bool found = !command.program.isEmpty();
+    const QString refusal = reasonToRefuse(found ? command.program : request.program);
+    if (!refusal.isEmpty()) {
+        done(false, refusal);
+        return;
     }
-
-    void open(const LaunchRequest &request, const QString &, Done done) override
-    {
-        openCommand(request, done);
+    if (!found) {
+        done(false, QStringLiteral("Failed to start %1").arg(request.program));
+        return;
     }
+    if (request.activate)
+        m_letBrowserComeUp();
+    openCommand(command, done);
+}
 
-    // Left to Qt for now.
-    void persistClipboard(const QString &) override {}
-};
+// Until now the clipboard only knows that it can ask this process for the text.
+// If another program is using the clipboard, Qt does the same when Luch ends.
+void WindowsLauncherBackend::persistClipboard(const QString &)
+{
+    OleFlushClipboard();
+}
 
-} // namespace
+namespace Platform {
 
 // Windows has no focus tokens.
 std::unique_ptr<FocusTokenRequester> createFocusTokenRequester()
@@ -42,4 +70,5 @@ std::unique_ptr<LauncherBackend> createLauncherBackend()
     return std::make_unique<WindowsLauncherBackend>();
 }
 
-} // namespace Luch::Platform
+} // namespace Platform
+} // namespace Luch
