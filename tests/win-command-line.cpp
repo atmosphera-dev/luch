@@ -92,7 +92,8 @@ private Q_SLOTS:
         QFETCH(std::optional<QString>, link);
         for (const char *program : {"luch.exe", "\"C:\\Program Files\\Luch\\luch.exe\"",
                                     "C:\\\"Program Files\"\\luch.exe",
-                                    "\"C:\\a --single-argument b\\luch.exe\""})
+                                    "\"C:\\a --single-argument b\\luch.exe\"",
+                                    " \t\"C:\\a b\\luch.exe\""})
             QCOMPARE(singleArgument(QString::fromLatin1(program) + behindTheProgram), link);
     }
 

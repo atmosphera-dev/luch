@@ -17,8 +17,11 @@ std::optional<QString> singleArgument(QStringView commandLine)
     const auto isBlank = [](QChar character) {
         return character == u' ' || character == u'\t';
     };
-    // The program ends at the first blank outside of quotes.
+    // The program ends at the first blank outside of quotes. Blanks in front of it do not
+    // count, as for the C library: it must not see options where we see no link.
     qsizetype at = 0;
+    while (at < commandLine.size() && isBlank(commandLine.at(at)))
+        ++at;
     bool quoted = false;
     for (; at < commandLine.size() && (quoted || !isBlank(commandLine.at(at))); ++at) {
         if (commandLine.at(at) == u'"')
