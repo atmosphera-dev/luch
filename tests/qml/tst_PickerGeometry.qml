@@ -243,7 +243,9 @@ TestCase {
             verify(picker)
             const face = findChild(picker.contentItem, "picker-face")
             const glass = findChild(picker.contentItem, "picker-glass")
-            tryCompare(picker.contentItem, "height", picker.height)
+            tryCompare(findChild(picker.contentItem, "picker-browsers"), "count", 1)
+            wait(0)
+            tryVerify(() => picker.contentItem.height === picker.height)
             const closed = glass.bottomDrawer.height
             const heights = []
             picker.heightChanged.connect(() => heights.push(picker.height))
@@ -253,7 +255,8 @@ TestCase {
                 wait(0)
                 compare(heights, [])
                 compare(face.y + face.height / 2, picker.height / 2)
-                verify(glass.bottomDrawer.y + glass.bottomDrawer.height <= picker.height)
+                if (open)
+                    compare(picker.height, face.height + 2 * (glass.bottomDrawer.height + picker.edgePad))
             }
         } finally {
             backgroundEffect.trimsWindow = false

@@ -55,7 +55,7 @@ void WindowsLauncherBackend::persistClipboard(const QString &)
 {
     // The clipboard history of Windows asks for it, and keeps the clipboard open until
     // this thread has answered. So the wait has to let the answer through.
-    const HANDLE never = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE never = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     for (int i = 0; i < 100 && OleFlushClipboard() == CLIPBRD_E_CANT_OPEN; ++i) {
         DWORD index = 0;
         CoWaitForMultipleHandles(COWAIT_DEFAULT, 20, 1, &never, &index);
