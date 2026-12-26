@@ -168,10 +168,27 @@ function Test-Runs([string] $Work) {
     Expect 'log' @($run.Log -match 'nonsense').Count 1
 }
 
+# The windows of a real package, whole and with a part of Qt missing that no
+# file lists as an import.
+function Test-Package([string] $Work) {
+    Invoke-Package $BuildFolder "$Work\out"
+    [IO.Compression.ZipFile]::ExtractToDirectory((Get-Item "$Work\out\Luch-*.zip").FullName, "$Work\unpacked")
+    $folder = "$Work\unpacked\Luch"
+    $environment = New-CleanEnvironment "$Work\user"
+    $offscreen = Copy-Offscreen (Get-QtFolder $BuildFolder) $Work
+    Expect 'whole package' (Get-WindowProblems $folder offscreen $environment $offscreen) @()
+
+    Remove-Item "$folder\qml\QtQuick\Effects" -Recurse
+    Expect 'imports without a QML module' (Get-ImportProblems $folder) @()
+    $problems = @(Get-WindowProblems $folder offscreen $environment $offscreen)
+    Expect 'QML module missing' (@($problems -match 'module "QtQuick.Effects" is not installed').Count -gt 0) True
+    Expect 'no picker without it' (@($problems -match 'ended \(1\)').Count) 1
+}
+
 $work = "$BuildFolder/package-test"
 if (Test-Path $work) { Remove-Item $work -Recurse }
 foreach ($test in 'Imports', 'Paths', 'Zip', 'Layout', 'Licenses', 'Program', 'Environment', 'Reports', 'Missing',
-    'Runs') {
+    'Runs', 'Package') {
     Write-Host "Test-$test"
     $place = (New-Item -ItemType Directory "$work/$test").FullName
     & "Test-$test" $place
