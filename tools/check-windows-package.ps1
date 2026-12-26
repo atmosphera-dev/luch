@@ -279,12 +279,21 @@ function Get-WindowProblems([string] $Folder, [string] $Platform, [hashtable] $E
     foreach ($argument in $starts) {
         $name = "luch $argument ($Platform)"
         $run = Watch-Luch "$Folder\luch.exe" $argument $settings
-        Write-Host "--- $name"
-        $run.Log | Write-Host
+        $frames, $other = $run.Log.Where({ $_ -match 'time\.renderloop' }, 'Split')
+        Write-Host "--- ${name}: $($frames.Count) lines about frames, $($run.Loaded.Count) files loaded"
+        $other | Write-Host
         if ($run.Failure) { "${name}: $($run.Failure)" }
         Select-Complaints $run.Log | ForEach-Object { "${name}: $_" }
         Get-StrayFiles $run.Loaded $Folder @($Offscreen) | ForEach-Object { "${name} uses $_" }
     }
+}
+
+# Qt's plugin for running without a screen, which is not in the package. A copy, so
+# that nothing else of Qt can be found beside it.
+function Copy-Offscreen([string] $Qt, [string] $Work) {
+    $folder = (New-Item -ItemType Directory "$Work\offscreen").FullName
+    Copy-Item "$Qt\plugins\platforms\qoffscreen.dll" $folder
+    "$folder\qoffscreen.dll"
 }
 
 # Start the program in the build directory, with all of Qt at hand.
@@ -319,11 +328,7 @@ function Get-PackageProblems([string] $Zip, [string] $Build, [string] $Work) {
 
     $qt = Get-QtFolder $Build
     Get-PathProblems $folder ($Build, (Get-CacheValue $Build CMAKE_HOME_DIRECTORY), $qt, $env:USERPROFILE)
-    # A copy, so that nothing else of Qt can be found beside it.
-    $offscreen = "$Work\offscreen\qoffscreen.dll"
-    New-Item -ItemType Directory (Split-Path $offscreen) | Out-Null
-    Copy-Item "$qt\plugins\platforms\qoffscreen.dll" $offscreen
-    Get-WindowProblems $folder offscreen $environment $offscreen
+    Get-WindowProblems $folder offscreen $environment (Copy-Offscreen $qt $Work)
     Get-ComparisonProblems $folder $Build $qt $environment
 }
 
