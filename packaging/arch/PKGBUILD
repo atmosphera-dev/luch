@@ -1,0 +1,31 @@
+# Maintainer: Alex Indigo <ai@aegis.one>
+#
+# For tools/package-arch.sh, which sets the version and makes the archive.
+
+pkgname=luch
+pkgver=${LUCH_VERSION:?use tools/package-arch.sh}
+pkgrel=1
+pkgdesc="Link router for Linux/Wayland - pick which browser opens a URL"
+arch=('x86_64' 'aarch64')
+url="https://github.com/atmosphera-dev/luch"
+license=('GPL-3.0-or-later')
+depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'qt6-xdgiconqml'
+         'qt6-wayland' 'libseccomp' 'hicolor-icon-theme')
+makedepends=('cmake' 'extra-cmake-modules' 'wayland-protocols')
+optdepends=('wl-clipboard: Ctrl+C copy survives the popup exiting')
+conflicts=('luch-git')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=("${LUCH_ARCHIVE_SHA256:?use tools/package-arch.sh}")
+
+build() {
+    cmake -B build -S "${srcdir}/${pkgname}-${pkgver}" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_SKIP_RPATH=ON \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DBUILD_TESTING=OFF
+    cmake --build build
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install build
+}

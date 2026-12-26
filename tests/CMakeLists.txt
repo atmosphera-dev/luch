@@ -243,6 +243,9 @@ set_tests_properties(plugin-restrictions PROPERTIES TIMEOUT 60)
 add_test(NAME make-icns
     COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/make-icns.sh" "${CMAKE_SOURCE_DIR}")
 
+add_test(NAME release-files
+    COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/release-files-test.sh" "${CMAKE_SOURCE_DIR}")
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     qt_add_executable(test-background-effect
         background-effect.cpp ../src/core/backdrop.h
