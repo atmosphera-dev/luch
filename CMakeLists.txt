@@ -193,8 +193,11 @@ elseif(APPLE)
 elseif(WIN32)
     enable_language(RC)
     configure_file(src/windows/luch.rc.in luch.rc @ONLY)
-    # Windowed, so that a link opens no console.
-    set_target_properties(luch PROPERTIES WIN32_EXECUTABLE TRUE)
+    # Windowed, so that a link opens no console. In the build directory itself,
+    # also with a generator that has a directory for each configuration.
+    set_target_properties(luch PROPERTIES
+        WIN32_EXECUTABLE TRUE
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
     target_sources(luch PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/luch.rc"
         src/windows/appiconprovider_win.cpp
