@@ -46,6 +46,8 @@ qt_add_executable(luch
     src/core/launcherbackend.h
     src/core/launchrequest.cpp
     src/core/launchrequest.h
+    src/core/lineexchange.cpp
+    src/core/lineexchange.h
     src/core/main.cpp
     src/core/networksandbox.h
     src/core/openrequests.cpp
@@ -94,6 +96,7 @@ if(UNIX)
     target_sources(luch PRIVATE
         src/posix/channel_posix.cpp
         src/posix/commandline_posix.cpp
+        src/posix/linkorder_posix.cpp
         src/posix/pickerprocess_posix.cpp
         src/posix/runtimepaths_posix.cpp
         src/posix/storage_posix.cpp)
@@ -173,10 +176,13 @@ elseif(APPLE)
         OBJCXX_STANDARD 20
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/mac/Info.plist.in")
     target_sources(luch PRIVATE
+        src/core/centeredwindow.cpp
+        src/core/centeredwindow.h
         src/mac/backdrop_mac.mm
         src/mac/browserregistry_mac.mm
         src/mac/bundleiconprovider.mm
-        src/mac/defaultbrowserentry_mac.cpp
+        src/core/defaultbrowserentry.cpp
+        src/core/defaultbrowserentry.h
         src/mac/launcher_mac.mm
         src/mac/networksandbox_mac.cpp
         src/mac/openrequests_mac.mm
@@ -200,14 +206,28 @@ elseif(WIN32)
         RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
     target_sources(luch PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/luch.rc"
+        src/core/centeredwindow.cpp
+        src/core/centeredwindow.h
+        src/core/defaultbrowserentry.cpp
+        src/core/defaultbrowserentry.h
+        src/windows/appicon_win.cpp
+        src/windows/appicon_win.h
         src/windows/appiconprovider_win.cpp
         src/windows/appiconprovider_win.h
         src/windows/backdrop_win.cpp
+        src/windows/backdrop_win.h
         src/windows/browserregistry_win.cpp
         src/windows/channel_win.cpp
         src/windows/commandline_win.cpp
         src/windows/commandline_win.h
+        src/windows/desktopwatch_win.cpp
+        src/windows/desktopwatch_win.h
+        src/windows/installedbrowsers_win.cpp
+        src/windows/installedbrowsers_win.h
         src/windows/launcher_win.cpp
+        src/windows/launcher_win.h
+        src/windows/linkorder_win.cpp
+        src/windows/linkorder_win.h
         src/windows/luch.manifest
         src/windows/nativepath_win.cpp
         src/windows/nativepath_win.h
@@ -216,10 +236,15 @@ elseif(WIN32)
         src/windows/pickerprocess_win.cpp
         src/windows/pickerwindow_win.cpp
         src/windows/platform_win.cpp
+        src/windows/program_win.cpp
+        src/windows/program_win.h
         src/windows/registration_win.cpp
         src/windows/registration_win.h
+        src/windows/runningtray_win.cpp
+        src/windows/runningtray_win.h
         src/windows/runtimepaths_win.cpp
         src/windows/setdefault_win.cpp
+        src/windows/setdefault_win.h
         src/windows/settingswindow_win.cpp
         src/windows/singleinstance_win.cpp
         src/windows/storage_win.cpp
@@ -228,6 +253,7 @@ elseif(WIN32)
         src/windows/useridentity_win.h)
     qt_add_resources(luch "windows-tray" PREFIX "/Luch"
         FILES assets/luch-32.png assets/luch-48.png assets/luch-64.png)
+    target_link_libraries(luch PRIVATE shlwapi)
     set(luch_icon_resolver ui/AppIconResolver.qml)
 else()
     message(FATAL_ERROR "Luch supports Linux, macOS and Windows")

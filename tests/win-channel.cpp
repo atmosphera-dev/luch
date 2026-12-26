@@ -15,6 +15,9 @@
 #include <aclapi.h>
 #include <sddl.h>
 
+#include <atomic>
+#include <thread>
+
 using namespace Luch;
 
 // Pipe names are shared by all users of a machine.
@@ -49,6 +52,62 @@ private Q_SLOTS:
         QCOMPARE(second.error(), QLockFile::LockFailedError);
         first.unlock();
         QVERIFY(Platform::takeLock(second, 0));
+    }
+
+    // Links opened together are shown in this order.
+    void whoeverWaitsGetsTheLockBeforeALaterProcess()
+    {
+        const QString config = testConfigHome(testProfile.path());
+        QVERIFY(!config.isEmpty());
+        QLockFile owner(Platform::lockPath(QStringLiteral("a")));
+        QVERIFY(Platform::takeLock(owner, 0));
+        QLockFile waiting(owner.fileName());
+        std::atomic_bool taken = false;
+        std::thread earlier([&] { taken = Platform::takeLock(waiting, 10000); });
+        const auto join = qScopeGuard([&earlier] { earlier.join(); });
+        QThread::msleep(1700); // long enough for a wait that gets longer each time
+        QVERIFY(!taken);
+        owner.unlock();
+        QThread::msleep(700); // now a later process starts
+        QLockFile later(owner.fileName());
+        QVERIFY(!Platform::takeLock(later, 0));
+        QVERIFY(taken);
+    }
+
+    // Not even without waiting for an owner: a tray that starts while the last
+    // one ends would think that no lock can be written here.
+    void aLockThatIsBeingDeletedIsNotDenied()
+    {
+        const QString config = testConfigHome(testProfile.path());
+        QVERIFY(!config.isEmpty());
+        QLockFile lock(Platform::lockPath(QStringLiteral("a")));
+        QVERIFY(Platform::takeLock(lock, 0)); // creates the directory
+        lock.unlock();
+
+        const std::wstring path = QDir::toNativeSeparators(lock.fileName()).toStdWString();
+        const auto open = [&path](DWORD access, DWORD creation) {
+            return CreateFileW(path.c_str(), access,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               creation, FILE_ATTRIBUTE_NORMAL, nullptr);
+        };
+        const HANDLE reader = open(GENERIC_READ, CREATE_NEW);
+        QVERIFY(reader != INVALID_HANDLE_VALUE);
+        const HANDLE deleter = open(DELETE, OPEN_EXISTING);
+        QVERIFY(deleter != INVALID_HANDLE_VALUE);
+        FILE_DISPOSITION_INFO deletion{TRUE};
+        QVERIFY(SetFileInformationByHandle(deleter, FileDispositionInfo, &deletion,
+                                           sizeof deletion));
+        CloseHandle(deleter);
+        // The name stays taken until the last handle is closed.
+        QVERIFY(!lock.tryLock(0));
+        QCOMPARE(lock.error(), QLockFile::PermissionError);
+        std::thread end([reader] {
+            Sleep(20);
+            CloseHandle(reader);
+        });
+        const bool taken = Platform::takeLock(lock, 0);
+        end.join();
+        QVERIFY(taken);
     }
 
     void otherUsersAreNotTakenForThisOne()

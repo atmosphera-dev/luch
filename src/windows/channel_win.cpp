@@ -27,8 +27,12 @@ ChannelOwner identifyOwner(const QLocalSocket &connection)
     ULONG process = 0;
     if (GetNamedPipeServerProcessId(pipe, &process)) {
         const QString user = userOfProcess(process);
-        if (!user.isEmpty() && user == ownUser())
+        if (!user.isEmpty() && user == ownUser()) {
+            // The user's click gave this process the right to come to the front.
+            // It is the owner that shows the link.
+            AllowSetForegroundWindow(process);
             return ChannelOwner::ThisUser;
+        }
     }
     // An owner that has just exited cannot be asked either.
     return PeekNamedPipe(pipe, nullptr, 0, nullptr, nullptr, nullptr)

@@ -1,4 +1,4 @@
-#include "defaultbrowserentry_mac.h"
+#include "defaultbrowserentry.h"
 #include "platform.h"
 #include "setdefault_mac.h"
 
@@ -9,6 +9,11 @@ namespace Luch::Platform {
 bool oneTrayPerUser()
 {
     return true;
+}
+
+bool trayClickOpensSettings()
+{
+    return false;
 }
 
 void addTrayEntries(QMenu *menu, const std::function<void(const QString &)> &notify)

@@ -20,6 +20,8 @@ void showPickerWindow(QQuickWindow *window)
     window->show();
 }
 
+void reclaimFront() {}
+
 std::unique_ptr<DesktopWatch> watchDesktop(std::function<void(DesktopEvent)>)
 {
     return nullptr;

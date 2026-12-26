@@ -67,7 +67,7 @@ int runDaemon(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
     relayOpenRequests(*requests, app);
-    return Luch::runTray(*requests);
+    return Luch::runTray(*requests, Luch::TrayStart::Daemon);
 }
 
 // `luch --settings`: the settings UI directly — the escape hatch for
@@ -141,11 +141,18 @@ int main(int argc, char *argv[])
     const std::optional<QString> systemLink = Luch::Platform::systemLink();
     if (systemLink)
         argc = 1; // neither we nor Qt may read options from a link
+    else
+        Luch::Platform::leaveLinkOrder();
 
+    const auto unregister = Luch::Platform::unregisterAction();
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--set-default") == 0) {
             QCoreApplication app(argc, argv);
             return Luch::Platform::setDefaultHandler();
+        }
+        if (unregister && qstrcmp(argv[i], "--unregister") == 0) {
+            QCoreApplication app(argc, argv);
+            return unregister->run();
         }
         if (qstrcmp(argv[i], "--daemon") == 0)
             return runDaemon(argc, argv);
@@ -208,6 +215,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption setDefaultOption(
         QStringLiteral("set-default"), Luch::Platform::defaultHandlerHelp());
     parser.addOption(setDefaultOption);
+    if (unregister)
+        parser.addOption({QStringLiteral("unregister"), unregister->help});
     QCommandLineOption reportClaimOption(Luch::reportClaimOption());
     reportClaimOption.setFlags(QCommandLineOption::HiddenFromHelp);
     parser.addOption(reportClaimOption);
@@ -226,7 +235,7 @@ int main(int argc, char *argv[])
             parser.showHelp(2);
         case Luch::StartMode::Tray:
             relayOpenRequests(*requests, app);
-            return Luch::runTray(*requests);
+            return Luch::runTray(*requests, Luch::TrayStart::AppOpened);
         case Luch::StartMode::Picker:
             raw = requests->waitForFirst();
             if (raw.isEmpty())
@@ -245,9 +254,12 @@ int main(int argc, char *argv[])
     Luch::Target target;
     int exitWithoutPicker = 2;
     const auto claimSettled = [&parser, &reportClaimOption] {
+        Luch::Platform::leaveLinkOrder();
         if (parser.isSet(reportClaimOption))
             Luch::reportClaim();
     };
+    if (systemLink)
+        Luch::Platform::awaitEarlierLinks();
     for (;;) {
         QString parseError;
         if (Luch::Target::parse(raw, target, &parseError)) {
@@ -319,6 +331,11 @@ int main(int argc, char *argv[])
                          enqueue(t);
                      });
 
+    Luch::UrlTools urlTools;
+    const auto backgroundEffect = Luch::Platform::createBackdrop();
+
+    // After every object that the QML reads: the engine and its window have to
+    // go first, or their bindings see null at the end.
     QQmlApplicationEngine engine;
     Luch::Platform::installImageProviders(engine);
     engine.rootContext()->setContextProperty(QStringLiteral("queue"),
@@ -329,12 +346,10 @@ int main(int argc, char *argv[])
                                              &launcher);
     engine.rootContext()->setContextProperty(QStringLiteral("pluginRoster"),
                                              pipeline.roster());
-    Luch::UrlTools urlTools;
     engine.rootContext()->setContextProperty(QStringLiteral("urlTools"),
                                              &urlTools);
     engine.rootContext()->setContextProperty(QStringLiteral("settings"),
                                              &settings);
-    auto backgroundEffect = Luch::Platform::createBackdrop();
     engine.rootContext()->setContextProperty(QStringLiteral("backgroundEffect"),
                                               backgroundEffect.get());
     // Qt Quick's distance-field renderer defaults to LCD coverage on

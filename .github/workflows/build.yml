@@ -61,8 +61,8 @@ jobs:
           if [ -n "$PULL_REQUEST" ]; then
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/files" \
               --jq '.[] | .filename, (.previous_filename // empty)' | tee files
-            build='^(\.github/workflows/|packaging/|tools/(package-|release-files\.sh$|check-macos-bundle\.sh$))'
-            sources='^(CMakeLists\.txt|src/(core|pluginapi|plugins|windows)/.*|tests/.*|tools/check-windows-.*)$'
+            build='^(\.github/workflows/|packaging/|tools/(package-(arch|macos)|release-files|check-macos-bundle)\.sh$)'
+            sources='^(CMakeLists\.txt|src/(core|pluginapi|plugins|windows)/.*|tests/.*|tools/(package|check)-windows.*)$'
             grep -qE "$build" files || macos=false
             grep -qE "$build|$sources" files || windows=false
           fi
@@ -242,7 +242,8 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  # Not part of the release files yet.
+  # Not part of the release files yet: release-files takes the artifacts whose
+  # names start with package-.
   windows:
     needs: scope
     if: needs.scope.outputs.windows == 'true'
@@ -291,8 +292,13 @@ jobs:
           python -m venv aqt
           aqt/Scripts/pip install --quiet \
             "aqtinstall @ git+https://github.com/miurahr/aqtinstall@$AQT_COMMIT"
-          aqt/Scripts/aqt install-qt windows desktop "$QT_VERSION" win64_msvc2022_64 \
-            --outputdir ~/Qt --archives qtbase qtdeclarative qtsvg
+          # Some mirrors refuse the runners. aqt compares every file with the
+          # checksum from download.qt.io, so another mirror is as good.
+          install() {
+            aqt/Scripts/aqt install-qt windows desktop "$QT_VERSION" win64_msvc2022_64 \
+              --outputdir ~/Qt --archives qtbase qtdeclarative qtsvg "$@"
+          }
+          install || install --base https://qt.mirror.constant.com/
 
       # A run is slow to repeat, so it reports all errors and all test output.
       - name: Build
@@ -308,14 +314,21 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --verbose --no-tests=error
 
-      - name: Run Luch
-        run: |
-          export PATH="$HOME/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
-          version=$(build/luch.exe --version | tr -d '\r')
-          echo "$version"
-          [ "$version" = "Luch $(sed -n 's/^project(Luch VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)" ]
-          build/luch.exe --inspect "$INSPECT_URL" | tee inspect.json
-          jq -e "$INSPECT_EXPECTED" inspect.json
+      - name: Package
+        shell: pwsh
+        run: tools/package-windows.ps1 build dist
+
+      - name: Unpack elsewhere and run Luch
+        shell: pwsh
+        run: tools/check-windows-package.ps1 (Get-Item dist/*.zip) build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-zip
+          path: dist/Luch-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   release-files:
     needs: [linux, linux-install, macos]

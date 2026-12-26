@@ -19,6 +19,7 @@ struct RecordingPlatform {
     bool canWatch = true;
     std::function<void(DesktopEvent)> report;
     int shows = 0;
+    int reclaims = 0;
 } platform;
 } // namespace
 
@@ -28,6 +29,11 @@ void Platform::showPickerWindow(QQuickWindow *window)
 {
     ++platform.shows;
     window->show();
+}
+
+void Platform::reclaimFront()
+{
+    ++platform.reclaims;
 }
 
 std::unique_ptr<DesktopWatch> Platform::watchDesktop(std::function<void(DesktopEvent)> report)
@@ -102,6 +108,7 @@ private Q_SLOTS:
             QVERIFY(window.isVisible());
             QCOMPARE(dismissed.size(), 0);
             QCOMPARE(platform.shows, 1 + focusRequests * loss);
+            QCOMPARE(platform.reclaims, focusRequests * loss);
         }
     }
 

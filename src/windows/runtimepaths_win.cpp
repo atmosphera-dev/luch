@@ -47,17 +47,24 @@ bool takeLock(QLockFile &lock, int waitMs)
 {
     QDir().mkpath(QFileInfo(lock.fileName()).path());
     // While its last owner deletes the file, Windows denies the access to it.
-    // Only for a moment, so an access that stays denied has another reason.
-    const QDeadlineTimer deletion(500);
+    // Only for a moment, so an access that stays denied has another reason. That
+    // moment is not part of the wait for an owner.
+    QDeadlineTimer deletion(500);
     const QDeadlineTimer limit(waitMs);
-    for (;;) {
-        if (lock.tryLock(int(limit.remainingTime())))
-            return true;
-        if (lock.error() != QLockFile::PermissionError || deletion.hasExpired()
-            || limit.hasExpired())
+    // Links that are opened together start one process each, and are shown in the
+    // order in which these get the lock. tryLock() would sleep longer after each
+    // try, while a process that starts later finds the lock free.
+    while (!lock.tryLock(0)) {
+        if (lock.error() == QLockFile::LockFailedError) {
+            if (limit.hasExpired())
+                return false;
+            deletion.setRemainingTime(500);
+        } else if (lock.error() != QLockFile::PermissionError || deletion.hasExpired()) {
             return false;
+        }
         QThread::msleep(5);
     }
+    return true;
 }
 
 } // namespace Luch::Platform

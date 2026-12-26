@@ -4,6 +4,10 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#ifdef Q_OS_WIN
+#    include "win-registry.h"
+#endif
+
 // Runs `luch --daemon` itself: on Linux a second one stays, elsewhere it leaves.
 class TrayProcessTest : public QObject
 {
@@ -33,6 +37,9 @@ class TrayProcessTest : public QObject
 private Q_SLOTS:
     void secondTray()
     {
+#ifdef Q_OS_WIN
+        const TestRegistry registry; // a tray registers itself
+#endif
         QTemporaryDir home;
         QTemporaryDir otherConfig;
         QVERIFY(home.isValid() && otherConfig.isValid());

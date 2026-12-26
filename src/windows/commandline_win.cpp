@@ -2,10 +2,13 @@
 
 #include "platform.h"
 
+#include <QtEnvironmentVariables>
+
 #include <qt_windows.h>
 
 #include <cstdio>
 #include <io.h>
+#include <utility>
 
 namespace Luch {
 
@@ -35,6 +38,19 @@ std::optional<QString> singleArgument(QStringView commandLine)
     return link.sliced(1).toString();
 }
 
+namespace {
+bool consoleAttached = false; // by us
+} // namespace
+
+void leaveConsole()
+{
+    if (!std::exchange(consoleAttached, false))
+        return;
+    [[maybe_unused]] const auto *output = std::freopen("NUL", "w", stdout);
+    [[maybe_unused]] const auto *errors = std::freopen("NUL", "w", stderr);
+    FreeConsole();
+}
+
 namespace Platform {
 
 namespace {
@@ -53,11 +69,15 @@ bool isOpen(std::FILE *stream)
 // does not connect it to the one it is started from.
 void attachConsole()
 {
-    // Output that goes to a file or a pipe stays as it is.
+    // Output that goes to a file or a pipe stays as it is. Qt sends its messages
+    // to the debugger if there is no console, whether stderr is open or not.
+    if (isOpen(stderr))
+        qputenv("QT_ASSUME_STDERR_HAS_CONSOLE", "1");
     if (isOpen(stdout) || isOpen(stderr))
         return;
     if (!AttachConsole(ATTACH_PARENT_PROCESS))
         return;
+    consoleAttached = true;
     [[maybe_unused]] const auto *output = std::freopen("CONOUT$", "w", stdout);
     [[maybe_unused]] const auto *errors = std::freopen("CONOUT$", "w", stderr);
     std::setvbuf(stderr, nullptr, _IONBF, 0);

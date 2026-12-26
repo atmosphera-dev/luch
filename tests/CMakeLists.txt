@@ -41,17 +41,38 @@ if(WIN32)
     set(luch_runtime_sources ../src/windows/runtimepaths_win.cpp
         ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
     set(luch_channel_source ../src/windows/channel_win.cpp)
+    set(luch_running_tray_sources
+        ../src/core/lineexchange.cpp ../src/core/lineexchange.h
+        ../src/windows/runningtray_win.cpp ../src/windows/runningtray_win.h
+        ${luch_channel_source} ${luch_runtime_sources})
+    set(luch_registration_sources
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h
+        ../src/windows/setdefault_win.cpp ../src/windows/setdefault_win.h)
+    set(luch_launch_sources
+        ../src/windows/launcher_win.cpp ../src/windows/launcher_win.h
+        ../src/windows/program_win.cpp ../src/windows/program_win.h)
 else()
     set(luch_storage_source ../src/posix/storage_posix.cpp)
     set(luch_detach_source ../src/posix/pickerprocess_posix.cpp)
     set(luch_runtime_sources ../src/posix/runtimepaths_posix.cpp)
     set(luch_channel_source ../src/posix/channel_posix.cpp)
 endif()
+if(APPLE)
+    set(luch_picker_platform_sources
+        ../src/core/centeredwindow.cpp ../src/mac/pickerwindow_mac.mm)
+elseif(WIN32)
+    set(luch_picker_platform_sources
+        ../src/core/centeredwindow.cpp ../src/windows/pickerwindow_win.cpp
+        ../src/windows/desktopwatch_win.cpp ../src/windows/desktopwatch_win.h)
+else()
+    set(luch_picker_platform_sources ../src/linux/pickerwindow_linux.cpp)
+endif()
 set(luch_json_sources ../src/core/atomicjson.cpp ../src/core/storage.h
     ${luch_storage_source})
 set(luch_settings_sources ${luch_json_sources}
     ../src/core/settings.cpp ../src/core/settings.h)
 set(luch_channel_sources
+    ../src/core/lineexchange.cpp ../src/core/lineexchange.h
     ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp
     ${luch_channel_source} ${luch_runtime_sources})
 set(luch_launcher_sources ../src/core/focustoken.h
@@ -83,16 +104,22 @@ add_executable(test-tray-menu tray-menu.cpp ../src/core/traymenu.cpp
 target_include_directories(test-tray-menu PRIVATE ../src/core)
 target_link_libraries(test-tray-menu PRIVATE Qt6::Widgets Qt6::Test)
 if(APPLE)
-    target_sources(test-tray-menu PRIVATE ../src/mac/defaultbrowserentry_mac.cpp
+    target_sources(test-tray-menu PRIVATE ../src/core/defaultbrowserentry.cpp
         ../src/mac/setdefault_mac.mm ../src/mac/tray_mac.cpp)
     set_target_properties(test-tray-menu PROPERTIES OBJCXX_STANDARD 20)
     target_link_libraries(test-tray-menu PRIVATE "${APPKIT_FRAMEWORK}")
 elseif(WIN32)
-    target_sources(test-tray-menu PRIVATE ../src/windows/tray_win.cpp)
+    target_sources(test-tray-menu PRIVATE ../src/core/defaultbrowserentry.cpp
+        ../src/windows/tray_win.cpp ${luch_registration_sources})
 else()
     target_sources(test-tray-menu PRIVATE ../src/linux/tray_linux.cpp)
 endif()
 add_test(NAME tray-menu COMMAND test-tray-menu)
+
+add_executable(test-default-entry default-entry.cpp ../src/core/defaultbrowserentry.cpp)
+target_include_directories(test-default-entry PRIVATE ../src/core)
+target_link_libraries(test-default-entry PRIVATE Qt6::Widgets Qt6::Test)
+add_test(NAME default-entry COMMAND test-default-entry)
 
 add_executable(test-start-mode start-mode.cpp ../src/core/startmode.cpp)
 target_include_directories(test-start-mode PRIVATE ../src/core)
@@ -140,6 +167,12 @@ add_executable(test-effective-tld effective-tld.cpp)
 target_link_libraries(test-effective-tld PRIVATE luch-urlclean-engine Qt6::Test)
 add_test(NAME effective-tld COMMAND test-effective-tld)
 
+add_executable(test-url-cleaner url-cleaner.cpp)
+target_compile_definitions(test-url-cleaner PRIVATE
+    BUNDLED_LISTS_DIR="${CMAKE_SOURCE_DIR}/assets/lists")
+target_link_libraries(test-url-cleaner PRIVATE luch-urlclean-engine Qt6::Test)
+add_test(NAME url-cleaner COMMAND test-url-cleaner)
+
 # Loads the components from ui/ as plain files, so no module build is needed.
 add_executable(test-qml qml-runner.cpp ../src/core/urltools.cpp ../src/core/urltools.h)
 target_include_directories(test-qml PRIVATE ../src/core)
@@ -176,6 +209,19 @@ target_link_libraries(test-picker-arguments PRIVATE Qt6::Core Qt6::Test)
 add_dependencies(test-picker-arguments luch)
 add_test(NAME picker-arguments COMMAND test-picker-arguments)
 
+# Presses Escape in the real binary, where no desktop delivers keys.
+add_library(test-escape-key MODULE escape-key.cpp)
+set_target_properties(test-escape-key PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qt-plugins/generic")
+target_link_libraries(test-escape-key PRIVATE Qt6::Gui)
+add_executable(test-picker-exit picker-exit.cpp)
+target_compile_definitions(test-picker-exit PRIVATE
+    LUCH_EXECUTABLE="$<TARGET_FILE:luch>"
+    QT_PLUGINS_DIR="${CMAKE_CURRENT_BINARY_DIR}/qt-plugins")
+target_link_libraries(test-picker-exit PRIVATE Qt6::Core Qt6::Test)
+add_dependencies(test-picker-exit luch test-escape-key)
+add_test(NAME picker-exit COMMAND test-picker-exit)
+
 add_executable(test-open-requests open-requests.cpp
     ../src/core/openrequests.cpp ../src/core/openrequests.h)
 target_include_directories(test-open-requests PRIVATE ../src/core)
@@ -210,7 +256,8 @@ add_test(NAME empty-focus-token COMMAND test-empty-focus-token)
 # The platform's own parts behind the shared interfaces.
 add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
 add_executable(test-picker-window picker-window.cpp
-    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
+    ${luch_picker_platform_sources})
 add_executable(test-picker-focus picker-focus.cpp recording-backend.h
     ../src/core/focusloss.h
     ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h ${luch_launcher_sources})
@@ -231,7 +278,6 @@ target_link_libraries(test-plugin-restrictions PRIVATE Qt6::Core Qt6::Test)
 if(APPLE)
     target_sources(test-launcher-commands PRIVATE
         ../src/mac/launcher_mac.mm ../src/mac/openrequests_mac.mm)
-    target_sources(test-picker-window PRIVATE ../src/mac/pickerwindow_mac.mm)
     target_sources(test-target-forwarding PRIVATE ../src/mac/singleinstance_mac.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/mac/networksandbox_mac.cpp)
     foreach(target test-launcher-commands test-picker-window)
@@ -241,18 +287,21 @@ if(APPLE)
     endforeach()
 elseif(WIN32)
     target_sources(test-launcher-commands PRIVATE
-        ../src/windows/launcher_win.cpp ../src/windows/openrequests_win.cpp)
-    target_sources(test-picker-window PRIVATE ../src/windows/pickerwindow_win.cpp)
+        ${luch_launch_sources}
+        ../src/windows/commandline_win.cpp ../src/windows/openrequests_win.cpp
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h
+        ${luch_running_tray_sources})
+    target_link_libraries(test-launcher-commands PRIVATE Qt6::Network)
     target_sources(test-target-forwarding PRIVATE ../src/windows/singleinstance_win.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/windows/networksandbox_win.cpp)
 else()
     target_sources(test-launcher-commands PRIVATE ../src/linux/launcher_linux.cpp)
-    target_sources(test-picker-window PRIVATE ../src/linux/pickerwindow_linux.cpp)
     target_sources(test-target-forwarding PRIVATE ../src/linux/singleinstance_dbus.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/linux/networksandbox_linux.cpp)
     foreach(target test-launcher-commands test-picker-window)
         target_link_libraries(${target} PRIVATE LayerShellQt::Interface)
     endforeach()
+    target_link_libraries(test-launcher-commands PRIVATE Qt6::WaylandClient)
     target_link_libraries(test-target-forwarding PRIVATE Qt6::DBus)
     target_compile_definitions(test-target-forwarding PRIVATE LUCH_TEST_DBUS)
     target_link_libraries(test-plugin-restrictions PRIVATE PkgConfig::SECCOMP)
@@ -283,13 +332,13 @@ target_link_libraries(test-socket-handoff PRIVATE Qt6::Network Qt6::Test)
 add_test(NAME socket-handoff COMMAND test-socket-handoff)
 set_tests_properties(socket-handoff PROPERTIES TIMEOUT 60)
 
-add_executable(test-channel-owner channel-owner.cpp
+add_executable(test-channel-owner channel-owner.cpp ../src/core/lineexchange.cpp
     ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
 target_include_directories(test-channel-owner PRIVATE ../src/core)
 target_link_libraries(test-channel-owner PRIVATE Qt6::Network Qt6::Test)
 add_test(NAME channel-owner COMMAND test-channel-owner)
 
-set_tests_properties(setting-toggle tray-menu settings-reopen PROPERTIES
+set_tests_properties(setting-toggle tray-menu default-entry settings-reopen PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 set_tests_properties(launch-request launcher-requests launcher-commands picker-window picker-focus
     PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
@@ -366,6 +415,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(xdg-activation PROPERTIES
         ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
 
+    # Qt's own Wayland clipboard against a private compositor end.
+    find_package(Threads REQUIRED)
+    add_executable(test-clipboard-order clipboard-order.cpp
+        ${luch_launcher_sources} ../src/linux/launcher_linux.cpp)
+    target_include_directories(test-clipboard-order PRIVATE ../src ../src/core)
+    target_link_libraries(test-clipboard-order PRIVATE
+        LayerShellQt::Interface Qt6::Gui Qt6::Test Qt6::WaylandClient
+        PkgConfig::WAYLAND_SERVER Threads::Threads)
+    add_test(NAME clipboard-order COMMAND test-clipboard-order)
+    set_tests_properties(clipboard-order PROPERTIES TIMEOUT 60 ENVIRONMENT
+        "QT_QPA_PLATFORM=wayland;QT_WAYLAND_DONT_CHECK_SHELL_INTEGRATION=1")
+
     add_executable(test-launch-routing launch-routing.cpp
         ../src/core/launchrequest.cpp ../src/linux/launchroute.cpp)
     target_include_directories(test-launch-routing PRIVATE ../src/core ../src/linux)
@@ -373,7 +434,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME launch-routing COMMAND test-launch-routing)
 
     # Fake browsers on a private session bus and in scratch profile directories.
-    find_package(Threads REQUIRED)
     add_executable(test-transport-protocols transport-protocols.cpp recording-backend.h
         ${luch_launcher_sources}
         ../src/linux/chromiumsocket.cpp ../src/linux/chromiumsocket.h
@@ -402,6 +462,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         PROPERTIES TIMEOUT 60)
 endif()
 
+# Where Luch itself chooses the place of the picker.
+if(APPLE OR WIN32)
+    add_executable(test-picker-position picker-position.cpp
+        ../src/core/centeredwindow.h ${luch_picker_platform_sources})
+    target_include_directories(test-picker-position PRIVATE ../src/core)
+    target_link_libraries(test-picker-position PRIVATE Qt6::Quick)
+    if(APPLE)
+        set_target_properties(test-picker-position PROPERTIES OBJCXX_STANDARD 20)
+        target_link_libraries(test-picker-position PRIVATE
+            "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    endif()
+    add_test(NAME picker-position COMMAND test-picker-position)
+    if(WIN32) # where each screen has a scale of its own
+        add_test(NAME picker-position-scaled COMMAND test-picker-position 144)
+    endif()
+endif()
+
 if(APPLE)
     add_test(NAME mac-bundle-inspect
         COMMAND "${CMAKE_COMMAND}" "-DLUCH=$<TARGET_FILE:luch>"
@@ -419,7 +496,7 @@ if(APPLE)
         ../src/core/focustoken.h
         ../src/core/launcherbackend.cpp ../src/core/launchrequest.cpp
         ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
-        ../src/mac/pickerwindow_mac.mm
+        ${luch_picker_platform_sources}
         ../src/mac/browserregistry_mac.mm
         ../src/mac/bundleiconprovider.mm
         ../src/mac/launcher_mac.mm
@@ -431,16 +508,8 @@ if(APPLE)
     add_test(NAME mac-browsers COMMAND test-mac-browsers "${CMAKE_SOURCE_DIR}/ui")
     set_tests_properties(mac-browsers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    add_executable(test-mac-picker-position mac-picker-position.cpp
-        ../src/mac/pickerwindow_mac.mm)
-    set_target_properties(test-mac-picker-position PROPERTIES OBJCXX_STANDARD 20)
-    target_include_directories(test-mac-picker-position PRIVATE ../src/core ../src/mac)
-    target_link_libraries(test-mac-picker-position PRIVATE
-        Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
-    add_test(NAME mac-picker-position COMMAND test-mac-picker-position)
-
     add_executable(test-mac-user-input mac-user-input.cpp
-        ../src/mac/pickerwindow_mac.mm)
+        ${luch_picker_platform_sources})
     set_target_properties(test-mac-user-input PROPERTIES OBJCXX_STANDARD 20)
     target_include_directories(test-mac-user-input PRIVATE ../src/core ../src/mac)
     target_link_libraries(test-mac-user-input PRIVATE
@@ -484,13 +553,6 @@ if(APPLE)
     add_test(NAME mac-default-handler COMMAND test-mac-default-handler)
     set_tests_properties(mac-default-handler PROPERTIES TIMEOUT 60)
 
-    add_executable(test-mac-default-entry mac-default-entry.cpp
-        ../src/mac/defaultbrowserentry_mac.cpp)
-    target_include_directories(test-mac-default-entry PRIVATE ../src/mac)
-    target_link_libraries(test-mac-default-entry PRIVATE Qt6::Widgets Qt6::Test)
-    add_test(NAME mac-default-entry COMMAND test-mac-default-entry)
-    set_tests_properties(mac-default-entry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-
     add_test(NAME mac-bundle-check
         COMMAND /bin/sh "${CMAKE_CURRENT_SOURCE_DIR}/mac-bundle-check.sh" "${CMAKE_SOURCE_DIR}")
     add_test(NAME mac-package
@@ -521,22 +583,122 @@ if(WIN32)
         ${luch_channel_source} ${luch_runtime_sources})
     target_link_libraries(test-win-channel PRIVATE Qt6::Network Qt6::Test)
 
+    add_executable(test-win-link-order win-link-order.cpp
+        ../src/windows/linkorder_win.cpp ../src/windows/linkorder_win.h
+        ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
+    target_link_libraries(test-win-link-order PRIVATE Qt6::Gui Qt6::Test)
+
+    # Has its own answers about the channel.
+    add_executable(test-win-running-tray win-running-tray.cpp
+        ../src/core/lineexchange.cpp ../src/core/lineexchange.h
+        ../src/windows/runningtray_win.cpp ../src/windows/runningtray_win.h)
+    target_link_libraries(test-win-running-tray PRIVATE Qt6::Network Qt6::Test)
+
     add_executable(test-win-native-path win-native-path.cpp
         ../src/windows/nativepath_win.cpp ../src/windows/nativepath_win.h)
     target_link_libraries(test-win-native-path PRIVATE Qt6::Core Qt6::Test)
 
-    foreach(name command-line console resources channel native-path)
+    add_executable(test-win-picker-input win-picker-input.cpp
+        ../src/windows/desktopwatch_win.cpp ../src/windows/desktopwatch_win.h)
+    target_link_libraries(test-win-picker-input PRIVATE Qt6::Quick Qt6::Test)
+
+    add_executable(test-win-backdrop win-backdrop.cpp ../src/core/backdrop.h
+        ../src/windows/backdrop_win.cpp ../src/windows/backdrop_win.h)
+    target_link_libraries(test-win-backdrop PRIVATE Qt6::Quick Qt6::Test)
+
+    # The only test on a real desktop. It skips itself where there is none.
+    add_executable(test-win-desktop win-desktop.cpp win-other-app.h
+        ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
+        ${luch_picker_platform_sources})
+    target_compile_definitions(test-win-desktop PRIVATE
+        LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+    target_link_libraries(test-win-desktop PRIVATE Qt6::Quick Qt6::Test)
+    add_dependencies(test-win-desktop luch)
+
+    add_executable(test-win-registration win-registration.cpp win-registry.h
+        ${luch_registration_sources})
+    add_executable(test-win-set-default win-set-default.cpp win-registry.h
+        ${luch_registration_sources})
+    add_executable(test-win-tray win-tray.cpp win-registry.h
+        ../src/core/traylock.cpp
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h
+        ${luch_running_tray_sources})
+    target_link_libraries(test-win-tray PRIVATE Qt6::Network)
+    foreach(name registration set-default tray)
+        target_compile_definitions(test-win-${name} PRIVATE
+            LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+        target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
+        add_dependencies(test-win-${name} luch)
+    endforeach()
+
+    # Stands in for a browser and writes down how it was started.
+    add_executable(test-win-link-recorder win-link-recorder.cpp)
+
+    add_executable(test-win-program win-program.cpp win-recorded-launch.h
+        ${luch_launcher_sources} ${luch_launch_sources})
+    add_executable(test-win-launcher win-launcher.cpp win-recorded-launch.h
+        ../src/core/emptyfocustoken.h ${luch_launcher_sources} ${luch_launch_sources})
+    add_executable(test-win-clipboard win-clipboard.cpp
+        ${luch_launcher_sources} ${luch_launch_sources})
+    target_link_libraries(test-win-clipboard PRIVATE Qt6::Gui Qt6::Test)
+    add_executable(test-win-app-icon win-app-icon.cpp win-made-icon.h
+        ../src/windows/appicon_win.cpp ../src/windows/appicon_win.h
+        ../src/windows/appiconprovider_win.cpp ../src/windows/appiconprovider_win.h)
+    target_link_libraries(test-win-app-icon PRIVATE Qt6::Quick)
+    target_compile_definitions(test-win-app-icon PRIVATE
+        LUCH_EXECUTABLE="$<TARGET_FILE:luch>" UI_DIRECTORY="${CMAKE_SOURCE_DIR}/ui")
+    add_dependencies(test-win-app-icon luch)
+    add_executable(test-win-browsers win-browsers.cpp win-made-icon.h win-recorded-launch.h
+        ${luch_json_sources} ${luch_launcher_sources} ${luch_launch_sources}
+        ../src/core/browserregistry.cpp ../src/core/browserregistry.h
+        ../src/core/config.cpp ../src/core/config.h
+        ../src/windows/appicon_win.cpp ../src/windows/appicon_win.h
+        ../src/windows/appiconprovider_win.cpp ../src/windows/appiconprovider_win.h
+        ../src/windows/browserregistry_win.cpp
+        ../src/windows/installedbrowsers_win.cpp ../src/windows/installedbrowsers_win.h)
+    target_link_libraries(test-win-browsers PRIVATE Qt6::Quick shlwapi)
+    foreach(name program launcher app-icon browsers)
+        target_compile_definitions(test-win-${name} PRIVATE
+            LINK_RECORDER="$<TARGET_FILE:test-win-link-recorder>")
+        target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
+        add_dependencies(test-win-${name} test-win-link-recorder)
+    endforeach()
+
+    foreach(name command-line console resources channel native-path picker-input
+                 backdrop desktop registration set-default running-tray tray program
+                 launcher clipboard app-icon browsers link-order)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
     endforeach()
 
+    set_tests_properties(win-backdrop PROPERTIES
+        ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    set_tests_properties(win-desktop PROPERTIES RUN_SERIAL TRUE)
+
+    # The packaging scripts need PowerShell 7, which does not come with Windows.
+    find_program(PWSH pwsh)
+    if(PWSH)
+        add_library(test-win-package-probe SHARED win-package-probe.c)
+        target_link_libraries(test-win-package-probe PRIVATE version delayimp)
+        target_link_options(test-win-package-probe PRIVATE /DELAYLOAD:version.dll)
+        add_test(NAME win-package
+            COMMAND "${PWSH}" -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/win-package.ps1"
+                    "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}"
+                    "$<TARGET_FILE:test-win-package-probe>")
+        set_tests_properties(win-package PROPERTIES TIMEOUT 120)
+    else()
+        message(STATUS "No PowerShell 7: the packaging scripts are not tested")
+    endif()
+
     # The programs find Qt's libraries, and the offscreen platform finds fonts.
     # Without a console window, Qt would report only to a debugger.
     get_property(luch_tests DIRECTORY PROPERTY TESTS)
     foreach(name IN LISTS luch_tests)
+        # No Luch that a test starts registers itself for the account it runs in.
         set_property(TEST ${name} APPEND PROPERTY
-            ENVIRONMENT "QT_QPA_FONTDIR=${CMAKE_SOURCE_DIR}/assets/fonts"
+            ENVIRONMENT "LUCH_REGISTRY_KEY=Software\\Luch-Tests"
+                        "QT_QPA_FONTDIR=${CMAKE_SOURCE_DIR}/assets/fonts"
                         "QT_FORCE_STDERR_LOGGING=1")
         set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<SHELL_PATH:$<TARGET_FILE_DIR:Qt6::Core>>")

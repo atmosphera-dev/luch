@@ -2,7 +2,8 @@
 
 **Choose which browser opens each link.**
 
-Luch is a link router for Linux/Wayland and macOS. Set it as your
+Luch is a link router for Linux/Wayland and macOS, with a Windows version on the
+way. Set it as your
 `http`/`https` handler and links from other apps open a fast, centered picker
 above everything. Choose a browser or a profile you configured, and Luch sends
 the link there.
@@ -36,7 +37,11 @@ On Linux, Luch is Wayland-only: the compositor must support
 are not supported.
 
 On macOS, it needs Apple Silicon and macOS 14.4 or later; see [macOS](#macos).
-The other sections describe Linux where the two differ.
+
+There is no Windows release yet. You can build a zip for Windows 11 on x64; it
+has not been tried widely. See [Windows](#windows).
+
+The other sections describe Linux where the systems differ.
 
 There is no rules engine yet: `rules[]` in the config is reserved and ignored.
 No phishing detector is bundled.
@@ -49,6 +54,8 @@ Each [release](https://github.com/atmosphera-dev/luch/releases) has these files:
 | --- | --- |
 | `Luch-<version>-macos-arm64.zip` | Macs with Apple Silicon, macOS 14.4 or later; see [Install and first run](#install-and-first-run) |
 | `luch-<version>-1-x86_64.pkg.tar.zst` and `qt6-xdgiconqml-<version>-1-x86_64.pkg.tar.zst` | Up-to-date Arch Linux on x86_64 |
+
+There is no download for Windows yet; see [Windows](#windows).
 
 On Arch, install both packages together:
 
@@ -180,6 +187,107 @@ no effect on entries with a command line.
   plugins make no requests.
 - Apple Silicon only.
 
+## Windows
+
+There is no Windows release yet, and few people have tried this version. It is
+for Windows 11 and Windows Server 2025 on x64.
+
+### Build the zip
+
+You need Visual Studio 2022 or its Build Tools with C++, CMake, Ninja, Git,
+PowerShell 7.4 or later, and Qt 6.12.1 for MSVC 2022 64-bit from the official Qt
+builds. In the "x64 Native Tools Command Prompt for VS 2022":
+
+```bat
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+  -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/msvc2022_64
+cmake --build build
+ctest --test-dir build --output-on-failure
+pwsh tools/package-windows.ps1 build dist
+pwsh tools/check-windows-package.ps1 dist/Luch-<version>-windows-x64.zip build
+```
+
+This writes the zip and its SHA-256 file to `dist`. The last command unpacks the
+zip and starts Luch from it a few times; its windows appear for a moment.
+
+### Unpack and start
+
+1. Unpack the zip to a folder where it can stay, for example
+   `C:\Users\<you>\AppData\Local\Programs`. "Extract All" does not accept
+   `%LOCALAPPDATA%`, so write the path out. Everything is in one folder, `Luch`.
+   There is nothing to install, and you do not need to be an administrator.
+2. Open `luch.exe` in it; Explorer usually shows it as `luch`. The program is not
+   signed, so Windows may stop a downloaded copy with "Windows protected your PC".
+3. If you trust the copy, click "More info", then "Run anyway".
+
+Luch opens no window. Its icon is in the notification area of the taskbar, maybe
+behind the arrow there. Click it for the settings window, or open `luch.exe`
+again. The menu of the icon has two settings, "Make Luch the default browser" and
+"Quit Luch".
+
+Links work without the icon too: each one opens the picker. The icon does not
+come back by itself after a restart.
+
+### Choose Luch as the default browser
+
+Windows lets only you choose the default browser. "Make Luch the default browser"
+in the menu registers Luch for your account and opens the settings of Windows;
+press "Set default" for Luch there. You can also open Settings > Apps > Default
+apps > Luch yourself. The button also chooses Luch for `.htm` and `.html` files, not
+for `.xhtml`; you can change each of them on the same page.
+
+With the first link and the first HTML file, Windows may ask once more which app to
+use: choose Luch and "Always".
+
+`luch.exe --set-default` does the same. It succeeds only if Luch is the default
+for both `http` and `https`, so it fails the first time: choose Luch, then run it
+again to check.
+
+If you move the folder, open `luch.exe` once in its new place. Until then, links
+open nothing.
+
+### Use it
+
+The picker lists the browsers that are registered in Windows. The options under
+[Usage](#usage) work with `luch.exe` in place of `luch`. It is not a console
+program, so the prompt can come back before its output; in a batch file, use
+`start /wait`.
+
+In `config.json`, the `exec` of a manual entry is the full path of a program or a
+command line, for example for a Firefox profile:
+
+```json
+"exec": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -P work %u"
+```
+
+Batch files (`.bat`, `.cmd`) and `cmd.exe` are refused, because Windows could run
+parts of a link as commands.
+
+| # | Files | Location |
+|---|---|---|
+| 1 | `config.json`, `settings.json` | `%LOCALAPPDATA%\luch\` |
+| 2 | Your own plugins | `%LOCALAPPDATA%\luch\plugins\` |
+
+### Remove it
+
+1. Choose "Quit Luch" in the menu of the icon.
+2. Run `luch.exe --unregister`, before you delete the folder. It removes Luch
+   from the browsers that Windows offers.
+3. Choose another default browser in the settings of Windows.
+4. Delete the folder `Luch` and, if you do not need your settings any more,
+   `%LOCALAPPDATA%\luch`.
+
+### Limits on Windows
+
+- The program is not signed.
+- There is no network filter for plugins. Offline plugins run on their own
+  worker, but Windows does not stop them from using the network. The bundled
+  plugins make no requests.
+- Nothing is blurred behind the picker. Its background is darker instead, and what is
+  behind it still shows through.
+- x64 only.
+- Browsers that come only from the Microsoft Store are not listed.
+
 ## Usage
 
 ```sh
@@ -188,6 +296,7 @@ luch --inspect <url>      # print plugin roster + payload as JSON (no GUI)
 luch --daemon             # tray icon with the settings toggles
 luch --settings           # open the settings window (no daemon needed)
 luch --set-default        # register as the http/https handler
+luch --unregister         # take that back (Windows only)
 luch --version
 ```
 
@@ -322,8 +431,8 @@ not lost.
 
 Set `focus.followOnOpen` to `false` to always run the command, without a token.
 
-On macOS there is no such hand-over: Luch opens the app or runs the command you
-picked.
+On macOS and Windows there is no such hand-over: Luch opens the app or runs the
+command you picked.
 
 ## Plugins and settings
 

@@ -94,6 +94,7 @@ Item {
     readonly property int fontPx: metrics.px(11)
     readonly property int rowHeight: metrics.px(16)
     readonly property int rowGap: metrics.px(14) // common label/value gutter
+    readonly property int rowSpacing: metrics.px(2)
     readonly property int minLabelCol: metrics.px(56)
     readonly property int labelCol: computeLabelCol(rows, anatomyFont, minLabelCol)
     readonly property int rowPad: 0   // the drawer's frame is the padding
@@ -105,6 +106,9 @@ Item {
     readonly property int handleHeight: metrics.px(22)
     implicitWidth: 2 * rowPad + labelCol + rowGap + metrics.px(340)
     implicitHeight: content.implicitHeight
+    // The height with the rows, also while they are hidden.
+    readonly property real openHeight: rows.length * rowHeight + (rows.length - 1) * rowSpacing
+                                       + content.spacing + handleHeight
 
     FontMetrics {
         id: anatomyFont
@@ -136,7 +140,7 @@ Item {
             objectName: "anatomy-rows"
             visible: dissection.expanded
             x: dissection.rowPad
-            spacing: dissection.metrics.px(2)
+            spacing: dissection.rowSpacing
 
             Accessible.role: Accessible.StaticText
             Accessible.name: qsTr("URL anatomy: scheme %1, host %2, domain %3, "

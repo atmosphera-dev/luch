@@ -12,7 +12,7 @@ private Q_SLOTS:
     void followsTheLaunchReason()
     {
         QCOMPARE(startMode(LaunchReason::Shell), StartMode::Help);
-        QCOMPARE(startMode(LaunchReason::Finder), StartMode::Tray);
+        QCOMPARE(startMode(LaunchReason::AppOpened), StartMode::Tray);
         QCOMPARE(startMode(LaunchReason::OpenRequest), StartMode::Picker);
     }
 };

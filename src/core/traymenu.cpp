@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QMenu>
+#include <QSystemTrayIcon>
 
 namespace Luch {
 
@@ -27,6 +28,15 @@ void fillTrayMenu(QMenu *menu, Settings *settings,
     Platform::addTrayEntries(menu, notify);
     QObject::connect(menu->addAction(Platform::trayQuitText()), &QAction::triggered,
                      qApp, &QCoreApplication::quit);
+}
+
+void openOnClick(QSystemTrayIcon &tray, const std::function<void()> &open)
+{
+    QObject::connect(&tray, &QSystemTrayIcon::activated, &tray,
+                     [open](QSystemTrayIcon::ActivationReason reason) {
+                         if (reason == QSystemTrayIcon::Trigger)
+                             open();
+                     });
 }
 
 } // namespace Luch
