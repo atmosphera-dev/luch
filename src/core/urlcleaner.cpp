@@ -105,6 +105,13 @@ QString matchHost(const QUrl &url)
         : QUrl::toAce(host);
 }
 
+// The path as browsers send it: never empty.
+QString matchPath(const QUrl &url)
+{
+    const QString path = url.path(QUrl::FullyEncoded);
+    return path.isEmpty() ? QStringLiteral("/") : path;
+}
+
 // The shape URLPattern-style globs are written against:
 // scheme://host:port/path?query, always with the port (no userinfo, no
 // fragment).
@@ -113,7 +120,7 @@ QString matchCandidate(const QUrl &url)
     const int defaultPort = url.scheme() == QLatin1String("https") ? 443 : 80;
     QString candidate = url.scheme() + QStringLiteral("://") + matchHost(url)
         + QLatin1Char(':') + QString::number(url.port(defaultPort));
-    candidate += url.path(QUrl::FullyEncoded);
+    candidate += matchPath(url);
     const QString query = url.query(QUrl::FullyEncoded);
     if (!query.isEmpty())
         candidate += QLatin1Char('?') + query;

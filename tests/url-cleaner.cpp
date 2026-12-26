@@ -66,6 +66,17 @@ private Q_SLOTS:
         QCOMPARE(result.strippedCount, 2);
     }
 
+    // Browsers add the slash before they ask for the page.
+    void bundledListsCleanLinksWithoutPath()
+    {
+        UrlCleaner cleaner;
+        QVERIFY(cleaner.loadLists(QStringLiteral(BUNDLED_LISTS_DIR)));
+        const CleanResult result = cleaner.strip(
+            QUrl(QStringLiteral("http://example.com?utm_source=t&id=1&fbclid=x")));
+        QCOMPARE(result.url, QStringLiteral("http://example.com?id=1"));
+        QCOMPARE(result.strippedCount, 2);
+    }
+
     void rulesApplyOnTheirPorts_data()
     {
         QTest::addColumn<QString>("link");
