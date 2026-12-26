@@ -207,6 +207,8 @@ elseif(WIN32)
         "${CMAKE_CURRENT_BINARY_DIR}/luch.rc"
         src/core/centeredwindow.cpp
         src/core/centeredwindow.h
+        src/core/defaultbrowserentry.cpp
+        src/core/defaultbrowserentry.h
         src/windows/appiconprovider_win.cpp
         src/windows/appiconprovider_win.h
         src/windows/backdrop_win.cpp

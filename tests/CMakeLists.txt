@@ -41,6 +41,9 @@ if(WIN32)
     set(luch_runtime_sources ../src/windows/runtimepaths_win.cpp
         ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
     set(luch_channel_source ../src/windows/channel_win.cpp)
+    set(luch_registration_sources
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h
+        ../src/windows/setdefault_win.cpp ../src/windows/setdefault_win.h)
 else()
     set(luch_storage_source ../src/posix/storage_posix.cpp)
     set(luch_detach_source ../src/posix/pickerprocess_posix.cpp)
@@ -99,7 +102,8 @@ if(APPLE)
     set_target_properties(test-tray-menu PROPERTIES OBJCXX_STANDARD 20)
     target_link_libraries(test-tray-menu PRIVATE "${APPKIT_FRAMEWORK}")
 elseif(WIN32)
-    target_sources(test-tray-menu PRIVATE ../src/windows/tray_win.cpp)
+    target_sources(test-tray-menu PRIVATE ../src/core/defaultbrowserentry.cpp
+        ../src/windows/tray_win.cpp ${luch_registration_sources})
 else()
     target_sources(test-tray-menu PRIVATE ../src/linux/tray_linux.cpp)
 endif()
@@ -276,7 +280,8 @@ if(APPLE)
     endforeach()
 elseif(WIN32)
     target_sources(test-launcher-commands PRIVATE
-        ../src/windows/launcher_win.cpp ../src/windows/openrequests_win.cpp)
+        ../src/windows/launcher_win.cpp ../src/windows/openrequests_win.cpp
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h)
     target_sources(test-target-forwarding PRIVATE ../src/windows/singleinstance_win.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/windows/networksandbox_win.cpp)
 else()
@@ -589,14 +594,13 @@ if(WIN32)
     target_link_libraries(test-win-desktop PRIVATE Qt6::Quick Qt6::Test)
     add_dependencies(test-win-desktop luch)
 
-    set(luch_registration_sources ../src/windows/registration_win.cpp
-        ../src/windows/registration_win.h
-        ../src/windows/setdefault_win.cpp ../src/windows/setdefault_win.h)
     add_executable(test-win-registration win-registration.cpp win-registry.h
         ${luch_registration_sources})
     add_executable(test-win-set-default win-set-default.cpp win-registry.h
         ${luch_registration_sources})
-    foreach(name registration set-default)
+    add_executable(test-win-tray win-tray.cpp win-registry.h
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h)
+    foreach(name registration set-default tray)
         target_compile_definitions(test-win-${name} PRIVATE
             LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
         target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
@@ -604,7 +608,7 @@ if(WIN32)
     endforeach()
 
     foreach(name command-line console resources channel native-path picker-input
-                 backdrop desktop registration set-default)
+                 backdrop desktop registration set-default tray)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
