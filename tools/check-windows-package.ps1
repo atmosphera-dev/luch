@@ -16,6 +16,7 @@ $ErrorActionPreference = 'Stop'
 $compilerRuntime = '^(msvc[pr]|vcruntime|concrt|vccorlib|vcomp|mfc|atl)\d'
 $inspectedLink = 'https://example.com/shop?utm_source=town&item=42#details'
 $cleanedLink = 'https://example.com/shop?item=42#details'
+$wrappedLink = "https://go.redirectingat.com/?url=$([Uri]::EscapeDataString($inspectedLink))"
 
 # The value of a variable that CMake stored in a build directory.
 function Get-CacheValue([string] $Build, [string] $Name) {
@@ -181,12 +182,15 @@ function Get-OutputProblems([string] $Program, [string] $Version, [hashtable] $E
     Write-Host $output
     if ($output -cne "Luch $Version") { "wrong version: $output, not Luch $Version" }
 
-    $output = Read-Luch $Program ('--inspect', $inspectedLink) $Environment
-    Write-Host $output
-    $report = $output | ConvertFrom-Json
-    $plugins = "$($report.roster | Where-Object loaded | ForEach-Object id | Sort-Object)"
-    if ($plugins -cne 'brave-clean-url debounce') { "wrong plugins loaded: $plugins" }
-    if ($report.payload.url -cne $cleanedLink) { "link not cleaned: $($report.payload.url)" }
+    # The second one also needs the list of the other plugin.
+    foreach ($link in $inspectedLink, $wrappedLink) {
+        $output = Read-Luch $Program ('--inspect', $link) $Environment
+        Write-Host $output
+        $report = $output | ConvertFrom-Json
+        $plugins = "$($report.roster | Where-Object loaded | ForEach-Object id | Sort-Object)"
+        if ($plugins -cne 'brave-clean-url debounce') { "wrong plugins loaded: $plugins" }
+        if ($report.payload.url -cne $cleanedLink) { "$link not cleaned: $($report.payload.url)" }
+    }
 }
 
 # Complaints about QML and about plugins. Qt puts the place in front of those
