@@ -34,6 +34,13 @@ std::optional<QString> systemLink();
 void preAppInit();
 int setDefaultHandler();
 QString defaultHandlerHelp();
+// For --unregister, which then ends Luch. Only where nothing else takes the
+// registration back.
+struct CommandLineAction {
+    QString help;
+    int (*run)();
+};
+std::optional<CommandLineAction> unregisterAction();
 std::unique_ptr<OpenRequests> createOpenRequests(QCoreApplication &app);
 void configurePickerWindow(QQuickWindow *window);
 void showPickerWindow(QQuickWindow *window);
