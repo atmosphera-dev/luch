@@ -254,8 +254,8 @@ command line, for example for a Firefox profile:
 "exec": "\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -P work %u"
 ```
 
-Batch files (`.bat`, `.cmd`) are refused, because Windows could run parts of a
-link as commands.
+Batch files (`.bat`, `.cmd`) and `cmd.exe` are refused, because Windows could run
+parts of a link as commands.
 
 | # | Files | Location |
 |---|---|---|
