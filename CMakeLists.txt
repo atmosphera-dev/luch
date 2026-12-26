@@ -82,7 +82,9 @@ qt_add_executable(luch
 
 # What Linux and macOS share.
 if(UNIX)
-    target_sources(luch PRIVATE src/posix/storage_posix.cpp)
+    target_sources(luch PRIVATE
+        src/posix/pickerprocess_posix.cpp
+        src/posix/storage_posix.cpp)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

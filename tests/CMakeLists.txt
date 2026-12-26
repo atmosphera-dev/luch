@@ -162,7 +162,8 @@ target_link_libraries(test-open-requests PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME open-requests COMMAND test-open-requests)
 
 add_executable(test-picker-process picker-process.cpp
-    ../src/core/pickerprocess.cpp ../src/core/pickerprocess.h)
+    ../src/core/pickerprocess.cpp ../src/core/pickerprocess.h
+    ../src/posix/pickerprocess_posix.cpp)
 target_include_directories(test-picker-process PRIVATE ../src/core)
 target_link_libraries(test-picker-process PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME picker-process COMMAND test-picker-process)
