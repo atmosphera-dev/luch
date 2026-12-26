@@ -87,6 +87,7 @@ qt_add_executable(luch
 if(UNIX)
     target_sources(luch PRIVATE
         src/posix/channel_posix.cpp
+        src/posix/commandline_posix.cpp
         src/posix/pickerprocess_posix.cpp
         src/posix/runtimepaths_posix.cpp
         src/posix/storage_posix.cpp)

@@ -14,6 +14,8 @@
 #include <QMenuBar>
 #include <QSystemTrayIcon>
 
+#include <cstdio>
+
 namespace Luch {
 
 int runTray(OpenRequests &requests)
