@@ -343,6 +343,22 @@ private Q_SLOTS:
     }
 
 #ifdef Q_OS_WIN
+    // Its pipe has room for one connection, and that is taken.
+    void aHungOwnerWithoutRoomStaysTheOwner()
+    {
+        QLocalServer hung;
+        hung.setListenBacklogSize(1);
+        QVERIFY2(hung.listen(m_socket), qPrintable(hung.errorString()));
+        QLocalSocket waiting;
+        waiting.connectToServer(m_socket);
+        QVERIFY(waiting.waitForConnected());
+        SingleInstance single;
+        QVERIFY(single.tryClaim(link(), 1000));
+        waiting.abort();
+        hung.close();
+        QVERIFY(!channelExists(m_socket)); // no second server on its name
+    }
+
     // A pipe can report the answer and the end before it reports that the link
     // was written. Here it never does, because the owner stops reading.
     void anAnswerCountsBeforeTheWriteIsDone()

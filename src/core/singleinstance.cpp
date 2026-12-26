@@ -37,6 +37,15 @@ QByteArray socketLine(QString argument)
 // What the owner sends back for each line, once the link has a place there.
 const QByteArray kReceived = QByteArrayLiteral("received\n");
 
+// Whether to become the owner after connecting to one has failed.
+bool channelIsFree(bool locked, QLocalSocket::LocalSocketError failure)
+{
+    if (Platform::channelHasOneServer())
+        return true; // otherwise listening fails
+    // A server that has no room for another connection is still the owner.
+    return locked && failure == QLocalSocket::ServerNotFoundError;
+}
+
 enum class Handoff {
     Received,
     Closed,    // the owner went away and did not take the link
@@ -134,7 +143,7 @@ bool SingleInstance::claimSocket(QLocalSocket &owner)
     if (locked)
         QLocalServer::removeServer(Platform::channelName());
     // If it does not listen, run standalone rather than drop the target.
-    if (locked || Platform::channelHasOneServer())
+    if (channelIsFree(locked, owner.error()))
         listenOnSocket();
     return true;
 }
