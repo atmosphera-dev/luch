@@ -200,6 +200,8 @@ elseif(WIN32)
         RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
     target_sources(luch PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/luch.rc"
+        src/windows/appicon_win.cpp
+        src/windows/appicon_win.h
         src/windows/appiconprovider_win.cpp
         src/windows/appiconprovider_win.h
         src/windows/backdrop_win.cpp

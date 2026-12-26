@@ -538,14 +538,21 @@ if(WIN32)
     add_executable(test-win-clipboard win-clipboard.cpp
         ${luch_launcher_sources} ${luch_launch_sources})
     target_link_libraries(test-win-clipboard PRIVATE Qt6::Gui Qt6::Test)
-    foreach(name program launcher)
+    add_executable(test-win-app-icon win-app-icon.cpp win-made-icon.h
+        ../src/windows/appicon_win.cpp ../src/windows/appicon_win.h
+        ../src/windows/appiconprovider_win.cpp ../src/windows/appiconprovider_win.h)
+    target_link_libraries(test-win-app-icon PRIVATE Qt6::Quick)
+    target_compile_definitions(test-win-app-icon PRIVATE
+        LUCH_EXECUTABLE="$<TARGET_FILE:luch>" UI_DIRECTORY="${CMAKE_SOURCE_DIR}/ui")
+    add_dependencies(test-win-app-icon luch)
+    foreach(name program launcher app-icon)
         target_compile_definitions(test-win-${name} PRIVATE
             LINK_RECORDER="$<TARGET_FILE:test-win-link-recorder>")
         target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
         add_dependencies(test-win-${name} test-win-link-recorder)
     endforeach()
 
-    foreach(name command-line console resources channel native-path program launcher clipboard)
+    foreach(name command-line console resources channel native-path program launcher clipboard app-icon)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
