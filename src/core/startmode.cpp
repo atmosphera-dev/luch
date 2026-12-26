@@ -5,7 +5,7 @@ namespace Luch {
 StartMode startMode(LaunchReason reason)
 {
     switch (reason) {
-    case LaunchReason::Finder:
+    case LaunchReason::AppOpened:
         return StartMode::Tray;
     case LaunchReason::OpenRequest:
         return StartMode::Picker;

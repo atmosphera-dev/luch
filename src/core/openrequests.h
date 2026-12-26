@@ -8,7 +8,8 @@
 
 namespace Luch {
 
-enum class LaunchReason { Shell, Finder, OpenRequest };
+// AppOpened: the user opened the app itself, for example from Finder or Explorer.
+enum class LaunchReason { Shell, AppOpened, OpenRequest };
 
 class OpenRequests : public QObject
 {
