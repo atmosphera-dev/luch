@@ -36,8 +36,12 @@ private:
     bool m_draining = false;
 };
 
-using PickerStarter = std::function<bool(const QString &, const QStringList &)>;
-// Starts one picker with all links that arrive together. Ends with the context.
+// Starts a picker with these links. Has to call settled once the picker cannot
+// be overtaken any more, also if it did not start.
+using PickerStarter = std::function<void(const QString &executable, const QStringList &links,
+                                         const std::function<void()> &settled)>;
+// Passes the links on to pickers in order: one picker starts at a time, with all
+// links that wait by then. Ends with the context.
 void relayOpenRequests(OpenRequests &requests, QObject &context,
                        const QString &executable, const PickerStarter &start);
 

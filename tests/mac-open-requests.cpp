@@ -72,10 +72,11 @@ bool checkRelay(QGuiApplication &app)
     QList<QStringList> started;
     bool rightProgram = true;
     Luch::relayOpenRequests(*requests, context, executable,
-        [&](const QString &program, const QStringList &arguments) {
+        [&](const QString &program, const QStringList &links,
+            const std::function<void()> &settled) {
             rightProgram = rightProgram && program == executable;
-            started.append(arguments);
-            return started.size() > 1; // a failed start does not stop the next one
+            started.append(links);
+            settled();
         });
     sendOpenRequest(app, together.first()); // before delivery starts
     requests->beginDelivery();

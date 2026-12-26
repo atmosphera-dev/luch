@@ -14,7 +14,8 @@ class PickerArgumentsTest : public QObject
     QTemporaryDir m_home{QDir::tempPath() + QStringLiteral("/pa-XXXXXX")};
     QByteArray m_log;
 
-    void start(QProcess &luch, const QStringList &targets)
+    void start(QProcess &luch, const QStringList &arguments,
+               QProcess::ProcessChannelMode channels = QProcess::MergedChannels)
     {
         const QString home = m_home.path();
         auto env = QProcessEnvironment::systemEnvironment();
@@ -28,8 +29,8 @@ class PickerArgumentsTest : public QObject
         env.insert(QStringLiteral("QT_QUICK_BACKEND"), QStringLiteral("software"));
         env.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
         luch.setProcessEnvironment(env);
-        luch.setProcessChannelMode(QProcess::MergedChannels);
-        luch.start(QStringLiteral(LUCH_EXECUTABLE), targets);
+        luch.setProcessChannelMode(channels);
+        luch.start(QStringLiteral(LUCH_EXECUTABLE), arguments);
     }
 
     // The links this process has queued so far.
@@ -91,6 +92,45 @@ private Q_SLOTS:
         QCOMPARE(picker.state(), QProcess::Running);
         picker.kill();
         QVERIFY(picker.waitForFinished());
+    }
+
+    // One line, once the queue has an owner; nothing for anybody who did not ask.
+    void theClaimIsReportedOnRequest()
+    {
+        const QString option = QStringLiteral("--report-claim");
+        const QByteArray report("claim settled\n");
+        const auto link = [](int i) { return QStringLiteral("https://report.test/%1").arg(i); };
+        QProcess picker;
+        start(picker, {option, link(1)}, QProcess::SeparateChannels);
+        QTRY_COMPARE_WITH_TIMEOUT(picker.bytesAvailable(), report.size(), 30000);
+        QCOMPARE(picker.readAllStandardOutput(), report);
+        QCOMPARE(picker.state(), QProcess::Running);
+
+        QProcess sender;
+        start(sender, {option, link(2), link(3)}, QProcess::SeparateChannels);
+        QVERIFY(sender.waitForFinished(30000));
+        QCOMPARE(sender.exitCode(), 0);
+        QCOMPARE(sender.readAllStandardOutput(), report);
+
+        QProcess plain;
+        start(plain, {link(4)}, QProcess::SeparateChannels);
+        QVERIFY(plain.waitForFinished(30000));
+        QCOMPARE(plain.exitCode(), 0);
+        QCOMPARE(plain.readAllStandardOutput(), QByteArray());
+
+        picker.kill();
+        QVERIFY(picker.waitForFinished());
+        QCOMPARE(picker.readAllStandardOutput(), QByteArray());
+    }
+
+    void theReportIsNotInTheHelp()
+    {
+        QProcess luch;
+        start(luch, {QStringLiteral("--help")});
+        QVERIFY(luch.waitForFinished(30000));
+        const QByteArray help = luch.readAll();
+        QVERIFY(help.contains("--set-default"));
+        QVERIFY(!help.contains("report"));
     }
 
     void onlyRefusedTargetsEndWithAnError()
