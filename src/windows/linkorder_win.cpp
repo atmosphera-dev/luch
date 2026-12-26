@@ -21,8 +21,9 @@ namespace Luch {
 
 namespace {
 
-// One that hangs must not hold up the others for long.
-constexpr int kOrderWaitMs = 3000;
+// On a busy computer a start takes seconds. One that hangs costs this once, for the
+// next link.
+constexpr int kOrderWaitMs = 10000;
 
 // Set once the process has left the order. Whoever needs it first creates it, and
 // it is gone with the last process that has it open. Its name is only known in this
@@ -39,6 +40,13 @@ HANDLE openMark(DWORD process)
     const std::wstring name = L"Local\\luch-left-link-order-" + std::to_wstring(process);
     const HANDLE mark = CreateEventW(&access, TRUE, FALSE, name.c_str());
     LocalFree(access.lpSecurityDescriptor);
+    return mark;
+}
+
+// Open until this process ends, so that it stays set once somebody has set it.
+HANDLE ownMark()
+{
+    static const HANDLE mark = openMark(GetCurrentProcessId());
     return mark;
 }
 
@@ -117,6 +125,7 @@ bool startedBefore(const ProcessStart &a, const ProcessStart &b)
 
 bool awaitEarlierStarts(int limitMs)
 {
+    ownMark();
     bool allLeft = true;
     for (const EarlierStart &earlier : earlierStarts()) {
         allLeft &= awaitStart(earlier, limitMs);
@@ -132,9 +141,8 @@ void Platform::awaitEarlierLinks()
 
 void Platform::leaveLinkOrder()
 {
-    static const HANDLE mark = openMark(GetCurrentProcessId()); // open until we end
-    if (mark)
-        SetEvent(mark);
+    if (ownMark())
+        SetEvent(ownMark());
 }
 
 } // namespace Luch

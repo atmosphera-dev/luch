@@ -144,6 +144,20 @@ private Q_SLOTS:
         QVERIFY(third.says("gave up")); // on the first one
     }
 
+    void oneThatHangsDelaysOnlyTheNextLink()
+    {
+        LinkProcess hangs;
+        QVERIFY(hangs.says("started"));
+        hangs.step();
+        QVERIFY(hangs.says("its turn")); // and never leaves
+        for (const char *answer : {"gave up", "its turn"}) {
+            LinkProcess later(QStringLiteral("1000"));
+            QVERIFY(later.says("started"));
+            later.step();
+            QVERIFY(later.says(answer));
+        }
+    }
+
     void oneThatEndsIsNotWaitedFor()
     {
         LinkProcess first;
