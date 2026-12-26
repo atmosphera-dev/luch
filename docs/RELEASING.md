@@ -7,8 +7,13 @@ files. A person tries the draft and publishes it.
 Pull requests get the Linux build, tests and clean install. The macOS job runs
 there only if the build or packaging files change, because its minutes are
 expensive; a macOS problem can therefore show up after the merge. The Windows job
-also runs if the shared sources or the tests change. Its result is not part of a
-release yet. To build a branch for Windows alone, start the workflow by hand:
+also runs if the shared sources or the tests change.
+
+**Windows is not released yet.** Its job packages and checks
+`Luch-<version>-windows-x64.zip`, but the zip is only in the run's artifact
+`windows-zip`, for 14 days. It is not in the release files, `SHA256SUMS`, the notes
+or the draft; do not add it to a release by hand. To build a branch for Windows
+alone, start the workflow by hand:
 
 ```sh
 gh workflow run build.yml --ref <branch> -f platform=windows
@@ -102,7 +107,7 @@ built here.
 ## Building the packages by hand
 
 The workflow uses the same scripts. They package the last commit (Arch) or the
-given build directory (macOS).
+given build directory (macOS, Windows).
 
 Arch Linux, as a normal user with `base-devel` and `git`; it installs the build
 dependencies with `sudo pacman`:
@@ -122,9 +127,17 @@ cmake --build build
 sh tools/package-macos.sh build dist
 ```
 
-With all three packages in `dist` on Arch, install the two for Arch, then check
-all three and write `SHA256SUMS` and the notes to `release`, which must be new or
-empty:
+Windows, with the tools listed in the [README](../README.md#build-the-zip); the
+zip is only for trying it:
+
+```bat
+pwsh tools/package-windows.ps1 build dist
+pwsh tools/check-windows-package.ps1 dist/Luch-<version>-windows-x64.zip build
+```
+
+With the three packages for Arch and macOS in `dist` on Arch, install the two for
+Arch, then check all three and write `SHA256SUMS` and the notes to `release`,
+which must be new or empty:
 
 ```sh
 sudo pacman -U dist/luch-*.pkg.tar.zst dist/qt6-xdgiconqml-*.pkg.tar.zst
@@ -137,6 +150,7 @@ sh tools/release-files.sh --tag v0.3.2 dist release "$(luch --version)"
   work right on a real screen. The tests run without one.
 - That a real browser receives the link.
 - That macOS lets people open the downloaded app.
+- That Windows offers Luch as a browser, or that a link clicked there reaches it.
 - Other Macs than the runner's macOS version, and older Arch systems. The Arch
   packages fit the Qt of the day they were built.
 - ARM Linux, and distributions other than Arch.

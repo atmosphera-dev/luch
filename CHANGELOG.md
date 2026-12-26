@@ -2,11 +2,14 @@
 
 ## [Unreleased]
 
-### Build
+### Feature
 
-Luch builds for Windows on x64 and passes its tests there. It is not ready to
-use: it finds no browsers yet and cannot become the default browser. There is no
-download for Windows.
+Luch builds as a native program for Windows 11 on x64, with the same picker,
+queue, URL history and bundled plugins as on Linux and macOS. It lists and opens
+the installed browsers, has a tray icon with the settings, and can be chosen as
+the default browser in the settings of Windows. It is a zip that runs from any
+folder. There is no download yet: the program is not signed and has not been tried
+widely. See the README for its limits.
 
 ## [0.3.2] - 2026-12-25
 
