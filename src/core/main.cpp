@@ -142,10 +142,15 @@ int main(int argc, char *argv[])
     if (systemLink)
         argc = 1; // neither we nor Qt may read options from a link
 
+    const auto unregister = Luch::Platform::unregisterAction();
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--set-default") == 0) {
             QCoreApplication app(argc, argv);
             return Luch::Platform::setDefaultHandler();
+        }
+        if (unregister && qstrcmp(argv[i], "--unregister") == 0) {
+            QCoreApplication app(argc, argv);
+            return unregister->run();
         }
         if (qstrcmp(argv[i], "--daemon") == 0)
             return runDaemon(argc, argv);
@@ -208,6 +213,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption setDefaultOption(
         QStringLiteral("set-default"), Luch::Platform::defaultHandlerHelp());
     parser.addOption(setDefaultOption);
+    if (unregister)
+        parser.addOption({QStringLiteral("unregister"), unregister->help});
     QCommandLineOption reportClaimOption(Luch::reportClaimOption());
     reportClaimOption.setFlags(QCommandLineOption::HiddenFromHelp);
     parser.addOption(reportClaimOption);

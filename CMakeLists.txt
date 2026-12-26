@@ -230,6 +230,7 @@ elseif(WIN32)
         src/windows/registration_win.h
         src/windows/runtimepaths_win.cpp
         src/windows/setdefault_win.cpp
+        src/windows/setdefault_win.h
         src/windows/settingswindow_win.cpp
         src/windows/singleinstance_win.cpp
         src/windows/storage_win.cpp

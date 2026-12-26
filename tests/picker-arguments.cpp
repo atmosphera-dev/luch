@@ -137,6 +137,23 @@ private Q_SLOTS:
         QVERIFY(!help.contains("report"));
     }
 
+    // Elsewhere the package or the system takes the registration back.
+    void onlyWindowsHasUnregister()
+    {
+#ifndef Q_OS_WIN
+        QProcess luch;
+        start(luch, {QStringLiteral("--unregister")});
+        QVERIFY(luch.waitForFinished(30000));
+        QCOMPARE(luch.exitCode(), 1);
+        QVERIFY(luch.readAll().contains("unregister"));
+
+        QProcess help;
+        start(help, {QStringLiteral("--help")});
+        QVERIFY(help.waitForFinished(30000));
+        QVERIFY(!help.readAll().contains("unregister"));
+#endif
+    }
+
     void onlyRefusedTargetsEndWithAnError()
     {
         QProcess luch;

@@ -589,8 +589,22 @@ if(WIN32)
     target_link_libraries(test-win-desktop PRIVATE Qt6::Quick Qt6::Test)
     add_dependencies(test-win-desktop luch)
 
-    foreach(name command-line console resources channel native-path
-                 picker-input backdrop desktop)
+    set(luch_registration_sources ../src/windows/registration_win.cpp
+        ../src/windows/registration_win.h
+        ../src/windows/setdefault_win.cpp ../src/windows/setdefault_win.h)
+    add_executable(test-win-registration win-registration.cpp win-registry.h
+        ${luch_registration_sources})
+    add_executable(test-win-set-default win-set-default.cpp win-registry.h
+        ${luch_registration_sources})
+    foreach(name registration set-default)
+        target_compile_definitions(test-win-${name} PRIVATE
+            LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
+        target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
+        add_dependencies(test-win-${name} luch)
+    endforeach()
+
+    foreach(name command-line console resources channel native-path picker-input
+                 backdrop desktop registration set-default)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
@@ -619,8 +633,10 @@ if(WIN32)
     # Without a console window, Qt would report only to a debugger.
     get_property(luch_tests DIRECTORY PROPERTY TESTS)
     foreach(name IN LISTS luch_tests)
+        # No Luch that a test starts registers itself for the account it runs in.
         set_property(TEST ${name} APPEND PROPERTY
-            ENVIRONMENT "QT_QPA_FONTDIR=${CMAKE_SOURCE_DIR}/assets/fonts"
+            ENVIRONMENT "LUCH_REGISTRY_KEY=Software\\Luch-Tests"
+                        "QT_QPA_FONTDIR=${CMAKE_SOURCE_DIR}/assets/fonts"
                         "QT_FORCE_STDERR_LOGGING=1")
         set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<SHELL_PATH:$<TARGET_FILE_DIR:Qt6::Core>>")
