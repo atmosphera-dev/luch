@@ -15,6 +15,7 @@
 #include <aclapi.h>
 #include <sddl.h>
 
+#include <atomic>
 #include <thread>
 
 using namespace Luch;
@@ -51,6 +52,26 @@ private Q_SLOTS:
         QCOMPARE(second.error(), QLockFile::LockFailedError);
         first.unlock();
         QVERIFY(Platform::takeLock(second, 0));
+    }
+
+    // Links opened together are shown in this order.
+    void whoeverWaitsGetsTheLockBeforeALaterProcess()
+    {
+        const QString config = testConfigHome(testProfile.path());
+        QVERIFY(!config.isEmpty());
+        QLockFile owner(Platform::lockPath(QStringLiteral("a")));
+        QVERIFY(Platform::takeLock(owner, 0));
+        QLockFile waiting(owner.fileName());
+        std::atomic_bool taken = false;
+        std::thread earlier([&] { taken = Platform::takeLock(waiting, 10000); });
+        const auto join = qScopeGuard([&earlier] { earlier.join(); });
+        QThread::msleep(1700); // long enough for a wait that gets longer each time
+        QVERIFY(!taken);
+        owner.unlock();
+        QThread::msleep(700); // now a later process starts
+        QLockFile later(owner.fileName());
+        QVERIFY(!Platform::takeLock(later, 0));
+        QVERIFY(taken);
     }
 
     // Not even without waiting for an owner: a tray that starts while the last
