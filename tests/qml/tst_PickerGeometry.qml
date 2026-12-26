@@ -33,6 +33,7 @@ TestCase {
     }
     property QtObject backgroundEffect: QtObject {
         property bool blurAvailable: true
+        property bool trimsWindow: false
         property var appliedRects: []
         function setBlurRects(rects) { appliedRects = rects }
         function setSilhouette(points) {}
@@ -231,6 +232,31 @@ TestCase {
             tryCompare(glass, "bottomDrawer", collapsedDrawer)
             tryCompare(backgroundEffect, "appliedRects", collapsedRects)
         } finally {
+            settings.showDissection = false
+        }
+    }
+
+    function test_a_trimmed_window_stays_when_the_details_open() {
+        backgroundEffect.trimsWindow = true
+        try {
+            const picker = createTemporaryObject(pickerComponent, fixture, { visible: true })
+            verify(picker)
+            const face = findChild(picker.contentItem, "picker-face")
+            const glass = findChild(picker.contentItem, "picker-glass")
+            tryCompare(picker.contentItem, "height", picker.height)
+            const closed = glass.bottomDrawer.height
+            const heights = []
+            picker.heightChanged.connect(() => heights.push(picker.height))
+            for (const open of [true, false]) {
+                settings.showDissection = open
+                tryVerify(() => glass.bottomDrawer.height > closed === open)
+                wait(0)
+                compare(heights, [])
+                compare(face.y + face.height / 2, picker.height / 2)
+                verify(glass.bottomDrawer.y + glass.bottomDrawer.height <= picker.height)
+            }
+        } finally {
+            backgroundEffect.trimsWindow = false
             settings.showDissection = false
         }
     }

@@ -36,6 +36,7 @@ class SolidBackdrop final : public Backdrop
 {
 public:
     bool blurAvailable() const override { return false; }
+    bool trimsWindow() const override { return true; }
 
     void setWindow(QWindow *window) override
     {
