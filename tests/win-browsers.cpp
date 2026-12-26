@@ -11,8 +11,6 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-#include <algorithm>
-
 using namespace Luch;
 
 // Registries of its own below a scratch key, and at the end the real one.
@@ -374,8 +372,8 @@ private Q_SLOTS:
                 withIcon += visible > 0;
             }
             QVERIFY(withIcon > 0);
-            QCOMPARE(QSet<QString>(ids(browsers).cbegin(), ids(browsers).cend()).size(),
-                     browsers.size());
+            QStringList found = ids(browsers);
+            QCOMPARE(found.removeDuplicates(), 0);
 
             Config config;
             QCOMPARE(BrowserRegistry(&config, wanted).rowCount(), browsers.size());
