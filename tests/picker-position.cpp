@@ -1,4 +1,4 @@
-#include "pickerwindow_mac.h"
+#include "centeredwindow.h"
 #include "platform.h"
 
 #include <QCursor>
