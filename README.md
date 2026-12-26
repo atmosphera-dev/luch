@@ -285,6 +285,7 @@ parts of a link as commands.
   plugins make no requests.
 - Nothing is blurred behind the picker. Its background is darker instead, and what is
   behind it still shows through.
+- Touch and pen are not tried yet: a tap next to the picker may not close it.
 - x64 only.
 - Browsers that come only from the Microsoft Store are not listed.
 
