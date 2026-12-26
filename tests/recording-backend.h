@@ -21,6 +21,7 @@ public:
     QString applicationPath; // the one exec that is an application
     QString environmentMark;
     bool commandStarts = true;
+    bool copies = true;
 
     bool isApplication(const QString &exec) const override
     {
@@ -45,7 +46,11 @@ public:
              commandStarts ? QString()
                            : QStringLiteral("Failed to start %1").arg(request.program));
     }
-    void persistClipboard(const QString &text) override { clipboards.append(text); }
+    bool persistClipboard(const QString &text) override
+    {
+        clipboards.append(text);
+        return copies;
+    }
 
     void answerApplication(bool ok, const QString &error = {})
     {

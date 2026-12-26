@@ -1,5 +1,6 @@
 #include "launcher.h"
 #include "launcher_win.h"
+#include "launchrequest.h"
 #include "transport.h"
 
 #include <QGuiApplication>
@@ -44,15 +45,63 @@ void askForText()
     WaitForSingleObject(opened, INFINITE);
 }
 
+// Another program that has the clipboard open and does nothing.
+void holdClipboard(DWORD forMs)
+{
+    const HANDLE opened = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::thread([opened, forMs] {
+        while (!OpenClipboard(nullptr))
+            Sleep(1);
+        SetEvent(opened);
+        Sleep(forMs);
+        CloseClipboard();
+    }).detach();
+    WaitForSingleObject(opened, INFINITE);
+}
+
+// The history asks as soon as the clipboard has changed.
+class AskedBackend final : public LauncherBackend
+{
+public:
+    void open(const LaunchRequest &, const QString &, Done) override {}
+    bool persistClipboard(const QString &text) override
+    {
+        askForText();
+        return m_backend.persistClipboard(text);
+    }
+
+private:
+    WindowsLauncherBackend m_backend;
+};
+
+// Returns 0 if the picker would keep its link and say why.
+int runBlockedCopy(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    WindowsLauncherBackend backend;
+    Launcher launcher(backend);
+    Target target;
+    launcher.setTarget(target, 1);
+    QSignalSpy copied(&launcher, &Launcher::copied);
+    QSignalSpy failed(&launcher, &Launcher::launchFailed);
+    holdClipboard(INFINITE);
+    launcher.copyToClipboard(QStringLiteral("https://blocked.test/"));
+    const bool kept = copied.isEmpty() && failed.size() == 1;
+    TerminateProcess(GetCurrentProcess(), kept ? 0 : 3);
+    return 3;
+}
+
 // The other process: copies like the picker and then ends, or is ended.
 int runCopy(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     const QString end = app.arguments().at(2);
     WindowsLauncherBackend backend;
-    Launcher launcher(backend);
-    if (end == QStringLiteral("asked"))
-        QObject::connect(&launcher, &Launcher::copied, &app, askForText);
+    AskedBackend askedBackend;
+    const bool asked = end == QStringLiteral("asked");
+    Launcher launcher(asked ? static_cast<LauncherBackend &>(askedBackend) : backend);
+    if (end == QStringLiteral("busy"))
+        holdClipboard(700); // Qt alone gives up after 300 ms
     launcher.copyToClipboard(app.arguments().at(3));
     if (end != QStringLiteral("ends"))
         TerminateProcess(GetCurrentProcess(), 0);
@@ -72,6 +121,7 @@ private Q_SLOTS:
         QTest::newRow("ends") << "ends";
         QTest::newRow("killed") << "killed"; // so Qt has no chance to help
         QTest::newRow("asked for the text, then killed") << "asked";
+        QTest::newRow("busy clipboard, then killed") << "busy";
     }
 
     void theTextOutlivesLuch()
@@ -90,12 +140,25 @@ private Q_SLOTS:
         QCOMPARE(luch.exitCode(), 0);
         QTRY_COMPARE(clipboardText(), text); // another program may be using it
     }
+
+    void aCopyThatFailsIsReported()
+    {
+        QProcess luch;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("windows"));
+        luch.setProcessEnvironment(environment);
+        luch.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--blocked-copy")});
+        QVERIFY(luch.waitForFinished());
+        QCOMPARE(luch.exitCode(), 0);
+    }
 };
 
 int main(int argc, char *argv[])
 {
     if (argc == 4 && qstrcmp(argv[1], "--copy") == 0)
         return runCopy(argc, argv);
+    if (argc == 2 && qstrcmp(argv[1], "--blocked-copy") == 0)
+        return runBlockedCopy(argc, argv);
     QCoreApplication app(argc, argv);
     WindowsClipboardTest test;
     return QTest::qExec(&test, argc, argv);

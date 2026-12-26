@@ -231,8 +231,12 @@ void Launcher::copyToClipboard(const QString &text)
     if (text.isEmpty())
         return;
     QGuiApplication::clipboard()->setText(text);
+    if (!m_backend.persistClipboard(text)) {
+        reportFailure(m_targetIdentity, QStringLiteral(
+            "Not copied: another program is using the clipboard. Try again."));
+        return;
+    }
     Q_EMIT copied();
-    m_backend.persistClipboard(text);
 }
 
 } // namespace Luch

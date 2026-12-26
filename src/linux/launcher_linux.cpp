@@ -52,7 +52,7 @@ public:
         openCommand(command, done);
     }
 
-    void persistClipboard(const QString &text) override
+    bool persistClipboard(const QString &text) override
     {
         // Wayland selections die with their owner; wl-copy daemonizes and
         // keeps the selection alive after we exit. Best effort only.
@@ -62,11 +62,12 @@ public:
         command.arguments = {text};
         command.environment = childEnvironment();
         if (command.program.isEmpty())
-            return;
+            return true;
         // The last selection wins, and ours ends with us: wl-copy has to be
         // the later one.
         sendWaylandRequests();
         startDetached(command);
+        return true;
     }
 };
 

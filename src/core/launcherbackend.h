@@ -26,7 +26,9 @@ public:
     // the backend is destroyed first.
     virtual void open(const LaunchRequest &request, const QString &token,
                       Done done) = 0;
-    virtual void persistClipboard(const QString &text) = 0;
+    // After Qt was given the text: makes it outlive Luch, as far as the platform
+    // can. False if it did not even reach the clipboard.
+    virtual bool persistClipboard(const QString &text) = 0;
 };
 
 // Starts the request's command, independent of this process and its terminal.

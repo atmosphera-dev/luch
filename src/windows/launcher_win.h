@@ -16,7 +16,7 @@ public:
 
     bool isApplication(const QString &exec) const override;
     void open(const LaunchRequest &request, const QString &token, Done done) override;
-    void persistClipboard(const QString &text) override;
+    bool persistClipboard(const QString &text) override;
 
 private:
     std::function<void()> m_letBrowserComeUp;

@@ -49,7 +49,7 @@ public:
     }
 
     // The native pasteboard retains Qt's plain text after the picker exits.
-    void persistClipboard(const QString &) override {}
+    bool persistClipboard(const QString &) override { return true; }
 
 private:
     void openBundle(const LaunchRequest &request, Done done)

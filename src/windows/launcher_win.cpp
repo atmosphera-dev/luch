@@ -5,6 +5,10 @@
 #include "platform.h"
 #include "program_win.h"
 
+#include <QClipboard>
+#include <QDeadlineTimer>
+#include <QGuiApplication>
+
 #include <qt_windows.h>
 
 #include <ole2.h>
@@ -50,17 +54,30 @@ void WindowsLauncherBackend::open(const LaunchRequest &request, const QString &,
     openCommand(command, done);
 }
 
-// Until now the clipboard only knows that it can ask this process for the text.
-void WindowsLauncherBackend::persistClipboard(const QString &)
+// Until now the clipboard only knows that it can ask this process for the text, or
+// not even that: Qt gives up if another program has it open for a moment.
+bool WindowsLauncherBackend::persistClipboard(const QString &text)
 {
-    // The clipboard history of Windows asks for it, and keeps the clipboard open until
-    // this thread has answered. So the wait has to let the answer through.
+    if (QGuiApplication::platformName() != QStringLiteral("windows"))
+        return true;
+    QClipboard *const clipboard = QGuiApplication::clipboard();
+    bool taken = clipboard->ownsClipboard();
+    // The clipboard history of Windows asks for the text, and keeps the clipboard open
+    // until this thread has answered. So the wait has to let the answer through.
     HANDLE never = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    for (int i = 0; i < 100 && OleFlushClipboard() == CLIPBRD_E_CANT_OPEN; ++i) {
+    const QDeadlineTimer limit(2000);
+    while (!taken || OleFlushClipboard() == CLIPBRD_E_CANT_OPEN) {
+        if (limit.hasExpired())
+            break;
         DWORD index = 0;
         CoWaitForMultipleHandles(COWAIT_DEFAULT, 20, 1, &never, &index);
+        if (!taken) {
+            clipboard->setText(text);
+            taken = clipboard->ownsClipboard();
+        }
     }
     CloseHandle(never);
+    return taken;
 }
 
 namespace Platform {
