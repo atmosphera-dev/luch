@@ -2,10 +2,12 @@
 
 #include "backgroundeffect.h"
 #include "openrequests.h"
+#include "setdefault_linux.h"
 #include "transport_linux.h"
 #include "xdgactivation.h"
 
 #include <QDebug>
+#include <QDir>
 #include <QIcon>
 #include <QProcess>
 #include <QStandardPaths>
@@ -21,27 +23,37 @@ int setDefaultHandler()
         return 1;
     }
 
-    const QStringList schemes = {QStringLiteral("x-scheme-handler/http"),
-                                 QStringLiteral("x-scheme-handler/https")};
-    QStringList args = {QStringLiteral("default"),
-                        QStringLiteral("luch.desktop")};
-    args += schemes;
-    const int rc = QProcess::execute(xdgMime, args);
-    if (rc != 0) {
+    // xdg-mime cannot save the change if this directory is missing.
+    const QString configDir = QStandardPaths::writableLocation(
+        QStandardPaths::GenericConfigLocation);
+    if (!QDir().mkpath(configDir)) {
         qCritical().noquote()
-            << QStringLiteral("luch: xdg-mime default failed (%1)").arg(rc);
-        return rc;
+            << QStringLiteral("luch: cannot create %1").arg(configDir);
+        return 1;
     }
 
+    const QString self = QStringLiteral("luch.desktop");
+    const QStringList schemes = {QStringLiteral("x-scheme-handler/http"),
+                                 QStringLiteral("x-scheme-handler/https")};
+    const int rc = QProcess::execute(
+        xdgMime, QStringList{QStringLiteral("default"), self} + schemes);
+
+    QStringList handlers;
     for (const QString &scheme : schemes) {
         QProcess query;
         query.start(xdgMime, {QStringLiteral("query"),
                               QStringLiteral("default"), scheme});
         query.waitForFinished();
-        printf("  %s -> %s", qPrintable(scheme),
-               qPrintable(QString::fromUtf8(query.readAllStandardOutput()
-                                                .trimmed())));
-        printf("\n");
+        handlers += QString::fromUtf8(query.readAllStandardOutput().trimmed());
+        printf("  %s -> %s\n", qPrintable(scheme),
+               handlers.last().isEmpty() ? "none" : qPrintable(handlers.last()));
+    }
+    if (!isDefaultHandler(self, handlers)) {
+        if (rc != 0)
+            qCritical().noquote()
+                << QStringLiteral("luch: xdg-mime default failed (%1)").arg(rc);
+        qCritical("luch: Luch is not the default for both http and https");
+        return 1;
     }
     printf("luch is now the default handler for http and https.\n");
     return 0;
