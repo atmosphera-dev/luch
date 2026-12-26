@@ -42,6 +42,8 @@ struct PluginDirectory {
     QString libraries;
 };
 QList<PluginDirectory> installedPluginDirs();
+// Of a plugin's library, with the dot.
+QString pluginSuffix();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
 // Between the switches and Quit. notify tells the user something.

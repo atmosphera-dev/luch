@@ -68,10 +68,10 @@ bool AugmentationPipeline::readManifest(const QString &manifestPath,
     const QString id = obj.value(QStringLiteral("id")).toString();
     const QString base =
         QFileInfo(manifestPath).completeBaseName(); // <id>.json
-    const QString soPath = QDir(libraryDirectory).absoluteFilePath(
-        base + QStringLiteral(".so"));
+    const QString library = QDir(libraryDirectory).absoluteFilePath(
+        base + Platform::pluginSuffix());
     Phase phase;
-    if (id.isEmpty() || id != base || !QFile::exists(soPath)
+    if (id.isEmpty() || id != base || !QFile::exists(library)
         || !phaseFromString(
             obj.value(QStringLiteral("phase")).toString(), phase))
         return false;
@@ -82,7 +82,7 @@ bool AugmentationPipeline::readManifest(const QString &manifestPath,
     manifest.phase = phase;
     manifest.inet =
         obj.value(QStringLiteral("inet")).toBool(); // default false
-    manifest.pluginPath = soPath;
+    manifest.pluginPath = library;
     return true;
 }
 
