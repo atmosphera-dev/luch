@@ -531,6 +531,21 @@ if(WIN32)
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
     endforeach()
 
+    # The packaging scripts need PowerShell 7, which does not come with Windows.
+    find_program(PWSH pwsh)
+    if(PWSH)
+        add_library(test-win-package-probe SHARED win-package-probe.c)
+        target_link_libraries(test-win-package-probe PRIVATE version delayimp)
+        target_link_options(test-win-package-probe PRIVATE /DELAYLOAD:version.dll)
+        add_test(NAME win-package
+            COMMAND "${PWSH}" -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/win-package.ps1"
+                    "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}"
+                    "$<TARGET_FILE:test-win-package-probe>")
+        set_tests_properties(win-package PROPERTIES TIMEOUT 120)
+    else()
+        message(STATUS "No PowerShell 7: the packaging scripts are not tested")
+    endif()
+
     # The programs find Qt's libraries, and the offscreen platform finds fonts.
     # Without a console window, Qt would report only to a debugger.
     get_property(luch_tests DIRECTORY PROPERTY TESTS)
