@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <io.h>
+#include <utility>
 
 namespace Luch {
 
@@ -35,6 +36,19 @@ std::optional<QString> singleArgument(QStringView commandLine)
     return link.sliced(1).toString();
 }
 
+namespace {
+bool consoleAttached = false; // by us
+} // namespace
+
+void leaveConsole()
+{
+    if (!std::exchange(consoleAttached, false))
+        return;
+    [[maybe_unused]] const auto *output = std::freopen("NUL", "w", stdout);
+    [[maybe_unused]] const auto *errors = std::freopen("NUL", "w", stderr);
+    FreeConsole();
+}
+
 namespace Platform {
 
 namespace {
@@ -58,6 +72,7 @@ void attachConsole()
         return;
     if (!AttachConsole(ATTACH_PARENT_PROCESS))
         return;
+    consoleAttached = true;
     [[maybe_unused]] const auto *output = std::freopen("CONOUT$", "w", stdout);
     [[maybe_unused]] const auto *errors = std::freopen("CONOUT$", "w", stderr);
     std::setvbuf(stderr, nullptr, _IONBF, 0);

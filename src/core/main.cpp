@@ -67,7 +67,7 @@ int runDaemon(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("Luch"));
     QCoreApplication::setOrganizationName(QStringLiteral("luch"));
     relayOpenRequests(*requests, app);
-    return Luch::runTray(*requests);
+    return Luch::runTray(*requests, Luch::TrayStart::Daemon);
 }
 
 // `luch --settings`: the settings UI directly — the escape hatch for
@@ -233,7 +233,7 @@ int main(int argc, char *argv[])
             parser.showHelp(2);
         case Luch::StartMode::Tray:
             relayOpenRequests(*requests, app);
-            return Luch::runTray(*requests);
+            return Luch::runTray(*requests, Luch::TrayStart::AppOpened);
         case Luch::StartMode::Picker:
             raw = requests->waitForFirst();
             if (raw.isEmpty())
