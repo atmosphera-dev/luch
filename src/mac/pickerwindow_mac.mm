@@ -2,24 +2,17 @@
 #import <CoreGraphics/CoreGraphics.h>
 
 #include "pickerwindow_mac.h"
+#include "centeredwindow.h"
 #include "platform.h"
 
-#include <QCursor>
 #include <QGuiApplication>
 #include <QQuickWindow>
-#include <QScreen>
 
 #include <utility>
 
 #include <unistd.h>
 
 namespace Luch {
-
-QPoint centeredPosition(const QRect &screen, const QSize &window)
-{
-    return screen.topLeft() + QPoint((screen.width() - window.width()) / 2,
-                                     (screen.height() - window.height()) / 2);
-}
 
 std::optional<DesktopEvent> classifyPickerInput(bool modifiersChanged, bool commandWasDown,
                                              bool commandIsDown)
@@ -86,21 +79,6 @@ private:
     id m_activation = nil;
 };
 
-void centerOnScreen(QQuickWindow *window)
-{
-    if (const QScreen *screen = window->screen())
-        window->setPosition(centeredPosition(screen->geometry(), window->size()));
-}
-
-void centerOnCursorScreen(QQuickWindow *window)
-{
-    QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
-    if (!screen)
-        screen = QGuiApplication::primaryScreen();
-    window->setScreen(screen);
-    centerOnScreen(window);
-}
-
 void applyOverlayStyle(NSWindow *window)
 {
     window.collectionBehavior =
@@ -123,15 +101,13 @@ void configurePickerWindow(QQuickWindow *window)
 
     // The picker is laid out after it is shown and grows with its details
     // panel. It stays centered, as with layer-shell on Linux.
-    const auto recenter = [window] { centerOnScreen(window); };
-    QObject::connect(window, &QWindow::widthChanged, window, recenter);
-    QObject::connect(window, &QWindow::heightChanged, window, recenter);
+    keepCentered(*window);
 }
 
 void showPickerWindow(QQuickWindow *window)
 {
     if (!window->isVisible())
-        centerOnCursorScreen(window);
+        centerOnCursorScreen(*window);
     if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
         window->show();
         return;

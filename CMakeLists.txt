@@ -173,6 +173,8 @@ elseif(APPLE)
         OBJCXX_STANDARD 20
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/mac/Info.plist.in")
     target_sources(luch PRIVATE
+        src/core/centeredwindow.cpp
+        src/core/centeredwindow.h
         src/mac/backdrop_mac.mm
         src/mac/browserregistry_mac.mm
         src/mac/bundleiconprovider.mm

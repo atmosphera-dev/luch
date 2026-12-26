@@ -47,6 +47,15 @@ else()
     set(luch_runtime_sources ../src/posix/runtimepaths_posix.cpp)
     set(luch_channel_source ../src/posix/channel_posix.cpp)
 endif()
+if(APPLE)
+    set(luch_picker_platform_sources
+        ../src/core/centeredwindow.cpp ../src/mac/pickerwindow_mac.mm)
+elseif(WIN32)
+    set(luch_picker_platform_sources
+        ../src/windows/pickerwindow_win.cpp)
+else()
+    set(luch_picker_platform_sources ../src/linux/pickerwindow_linux.cpp)
+endif()
 set(luch_json_sources ../src/core/atomicjson.cpp ../src/core/storage.h
     ${luch_storage_source})
 set(luch_settings_sources ${luch_json_sources}
@@ -229,7 +238,8 @@ add_test(NAME empty-focus-token COMMAND test-empty-focus-token)
 # The platform's own parts behind the shared interfaces.
 add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
 add_executable(test-picker-window picker-window.cpp
-    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h)
+    ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
+    ${luch_picker_platform_sources})
 add_executable(test-picker-focus picker-focus.cpp recording-backend.h
     ../src/core/focusloss.h
     ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h ${luch_launcher_sources})
@@ -250,7 +260,6 @@ target_link_libraries(test-plugin-restrictions PRIVATE Qt6::Core Qt6::Test)
 if(APPLE)
     target_sources(test-launcher-commands PRIVATE
         ../src/mac/launcher_mac.mm ../src/mac/openrequests_mac.mm)
-    target_sources(test-picker-window PRIVATE ../src/mac/pickerwindow_mac.mm)
     target_sources(test-target-forwarding PRIVATE ../src/mac/singleinstance_mac.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/mac/networksandbox_mac.cpp)
     foreach(target test-launcher-commands test-picker-window)
@@ -261,12 +270,10 @@ if(APPLE)
 elseif(WIN32)
     target_sources(test-launcher-commands PRIVATE
         ../src/windows/launcher_win.cpp ../src/windows/openrequests_win.cpp)
-    target_sources(test-picker-window PRIVATE ../src/windows/pickerwindow_win.cpp)
     target_sources(test-target-forwarding PRIVATE ../src/windows/singleinstance_win.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/windows/networksandbox_win.cpp)
 else()
     target_sources(test-launcher-commands PRIVATE ../src/linux/launcher_linux.cpp)
-    target_sources(test-picker-window PRIVATE ../src/linux/pickerwindow_linux.cpp)
     target_sources(test-target-forwarding PRIVATE ../src/linux/singleinstance_dbus.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/linux/networksandbox_linux.cpp)
     foreach(target test-launcher-commands test-picker-window)
@@ -433,6 +440,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         PROPERTIES TIMEOUT 60)
 endif()
 
+# Where Luch itself chooses the place of the picker.
+if(APPLE)
+    add_executable(test-picker-position picker-position.cpp
+        ../src/core/centeredwindow.h ${luch_picker_platform_sources})
+    target_include_directories(test-picker-position PRIVATE ../src/core)
+    target_link_libraries(test-picker-position PRIVATE Qt6::Quick)
+    set_target_properties(test-picker-position PROPERTIES OBJCXX_STANDARD 20)
+    target_link_libraries(test-picker-position PRIVATE
+        "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
+    add_test(NAME picker-position COMMAND test-picker-position)
+endif()
+
 if(APPLE)
     add_test(NAME mac-bundle-inspect
         COMMAND "${CMAKE_COMMAND}" "-DLUCH=$<TARGET_FILE:luch>"
@@ -450,7 +469,7 @@ if(APPLE)
         ../src/core/focustoken.h
         ../src/core/launcherbackend.cpp ../src/core/launchrequest.cpp
         ../src/core/pickerwindow.cpp ../src/core/pickerwindow.h
-        ../src/mac/pickerwindow_mac.mm
+        ${luch_picker_platform_sources}
         ../src/mac/browserregistry_mac.mm
         ../src/mac/bundleiconprovider.mm
         ../src/mac/launcher_mac.mm
@@ -462,16 +481,8 @@ if(APPLE)
     add_test(NAME mac-browsers COMMAND test-mac-browsers "${CMAKE_SOURCE_DIR}/ui")
     set_tests_properties(mac-browsers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    add_executable(test-mac-picker-position mac-picker-position.cpp
-        ../src/mac/pickerwindow_mac.mm)
-    set_target_properties(test-mac-picker-position PROPERTIES OBJCXX_STANDARD 20)
-    target_include_directories(test-mac-picker-position PRIVATE ../src/core ../src/mac)
-    target_link_libraries(test-mac-picker-position PRIVATE
-        Qt6::Quick "${APPKIT_FRAMEWORK}" "${COREGRAPHICS_FRAMEWORK}")
-    add_test(NAME mac-picker-position COMMAND test-mac-picker-position)
-
     add_executable(test-mac-user-input mac-user-input.cpp
-        ../src/mac/pickerwindow_mac.mm)
+        ${luch_picker_platform_sources})
     set_target_properties(test-mac-user-input PROPERTIES OBJCXX_STANDARD 20)
     target_include_directories(test-mac-user-input PRIVATE ../src/core ../src/mac)
     target_link_libraries(test-mac-user-input PRIVATE
