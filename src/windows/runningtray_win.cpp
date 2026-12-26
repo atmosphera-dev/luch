@@ -10,22 +10,11 @@
 #include <QLocalSocket>
 #include <QThread>
 
-#include <qt_windows.h>
-
 namespace Luch {
 
 namespace {
 
 const QString kOpenSettings = QStringLiteral("open settings");
-
-// The user has just started this process, so it may come to the front. The tray
-// may not, unless we pass that on.
-void passForegroundTo(const QLocalSocket &tray)
-{
-    ULONG process = 0;
-    if (GetNamedPipeServerProcessId(reinterpret_cast<HANDLE>(tray.socketDescriptor()), &process))
-        AllowSetForegroundWindow(process);
-}
 
 // What became of one attempt to reach the tray.
 Handoff askTray(int limitMs)
@@ -35,14 +24,13 @@ Handoff askTray(int limitMs)
     if (!tray.waitForConnected(limitMs))
         return Handoff::Closed;
     switch (Platform::identifyOwner(tray)) {
-    case Platform::ChannelOwner::ThisUser:
+    case Platform::ChannelOwner::ThisUser: // which may come to the front now
         break;
     case Platform::ChannelOwner::SomebodyElse:
         return Handoff::Unanswered;
     case Platform::ChannelOwner::Gone:
         return Handoff::Closed;
     }
-    passForegroundTo(tray);
     const Handoff handoff = handOver(tray, kOpenSettings.toUtf8() + '\n', limitMs);
     tray.abort(); // waits for nothing
     return handoff;

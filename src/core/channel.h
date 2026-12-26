@@ -14,6 +14,7 @@ bool channelHasOneServer();
 
 enum class ChannelOwner { ThisUser, SomebodyElse, Gone };
 // Who listens on the other end. A link is only for a process of this user.
+// That one may then come to the front in place of this process.
 ChannelOwner identifyOwner(const QLocalSocket &connection);
 
 } // namespace Luch::Platform
