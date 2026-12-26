@@ -207,6 +207,7 @@ elseif(WIN32)
         src/windows/appiconprovider_win.cpp
         src/windows/appiconprovider_win.h
         src/windows/backdrop_win.cpp
+        src/windows/backdrop_win.h
         src/windows/browserregistry_win.cpp
         src/windows/channel_win.cpp
         src/windows/commandline_win.cpp

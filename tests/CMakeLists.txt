@@ -546,12 +546,19 @@ if(WIN32)
         ../src/windows/desktopwatch_win.cpp ../src/windows/desktopwatch_win.h)
     target_link_libraries(test-win-picker-input PRIVATE Qt6::Quick Qt6::Test)
 
+    add_executable(test-win-backdrop win-backdrop.cpp ../src/core/backdrop.h
+        ../src/windows/backdrop_win.cpp ../src/windows/backdrop_win.h)
+    target_link_libraries(test-win-backdrop PRIVATE Qt6::Quick Qt6::Test)
+
     foreach(name command-line console resources channel native-path
-                 picker-input)
+                 picker-input backdrop)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
     endforeach()
+
+    set_tests_properties(win-backdrop PROPERTIES
+        ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
     # The programs find Qt's libraries, and the offscreen platform finds fonts.
     # Without a console window, Qt would report only to a debugger.
