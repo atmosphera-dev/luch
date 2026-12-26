@@ -236,6 +236,7 @@ else()
     foreach(target test-launcher-commands test-picker-window)
         target_link_libraries(${target} PRIVATE LayerShellQt::Interface)
     endforeach()
+    target_link_libraries(test-launcher-commands PRIVATE Qt6::WaylandClient)
     target_link_libraries(test-target-forwarding PRIVATE Qt6::DBus)
     target_compile_definitions(test-target-forwarding PRIVATE LUCH_TEST_DBUS)
     target_link_libraries(test-plugin-restrictions PRIVATE PkgConfig::SECCOMP)
@@ -339,6 +340,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(xdg-activation PROPERTIES
         ENVIRONMENT QT_QPA_PLATFORM=offscreen TIMEOUT 60)
 
+    # Qt's own Wayland clipboard against a private compositor end.
+    find_package(Threads REQUIRED)
+    add_executable(test-clipboard-order clipboard-order.cpp
+        ${luch_launcher_sources} ../src/linux/launcher_linux.cpp)
+    target_include_directories(test-clipboard-order PRIVATE ../src ../src/core)
+    target_link_libraries(test-clipboard-order PRIVATE
+        LayerShellQt::Interface Qt6::Gui Qt6::Test Qt6::WaylandClient
+        PkgConfig::WAYLAND_SERVER Threads::Threads)
+    add_test(NAME clipboard-order COMMAND test-clipboard-order)
+    set_tests_properties(clipboard-order PROPERTIES TIMEOUT 60 ENVIRONMENT
+        "QT_QPA_PLATFORM=wayland;QT_WAYLAND_DONT_CHECK_SHELL_INTEGRATION=1")
+
     add_executable(test-launch-routing launch-routing.cpp
         ../src/core/launchrequest.cpp ../src/linux/launchroute.cpp)
     target_include_directories(test-launch-routing PRIVATE ../src/core ../src/linux)
@@ -346,7 +359,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME launch-routing COMMAND test-launch-routing)
 
     # Fake browsers on a private session bus and in scratch profile directories.
-    find_package(Threads REQUIRED)
     add_executable(test-transport-protocols transport-protocols.cpp recording-backend.h
         ${luch_launcher_sources}
         ../src/linux/chromiumsocket.cpp ../src/linux/chromiumsocket.h

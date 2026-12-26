@@ -3,7 +3,11 @@
 #include "platform.h"
 
 #include <LayerShellQt/Shell>
+#include <QGuiApplication>
 #include <QStandardPaths>
+#include <QtGui/qguiapplication_platform.h>
+
+#include <wayland-client-core.h>
 
 namespace Luch {
 
@@ -12,6 +16,14 @@ namespace {
 constexpr auto shellIntegration = "QT_WAYLAND_SHELL_INTEGRATION";
 bool hadShellIntegration = false;
 QString priorShellIntegration;
+
+// Qt sends its requests only when it gets back to the event loop.
+void sendWaylandRequests()
+{
+    if (const auto *wayland =
+            qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
+        wl_display_flush(wayland->display());
+}
 
 class LinuxLauncherBackend final : public LauncherBackend
 {
@@ -49,8 +61,12 @@ public:
             QStandardPaths::findExecutable(QStringLiteral("wl-copy"));
         command.arguments = {text};
         command.environment = childEnvironment();
-        if (!command.program.isEmpty())
-            startDetached(command);
+        if (command.program.isEmpty())
+            return;
+        // The last selection wins, and ours ends with us: wl-copy has to be
+        // the later one.
+        sendWaylandRequests();
+        startDetached(command);
     }
 };
 
