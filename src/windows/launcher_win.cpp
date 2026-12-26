@@ -7,6 +7,8 @@
 
 #include <qt_windows.h>
 
+#include <ole2.h>
+
 #include <utility>
 
 namespace Luch {
@@ -48,9 +50,11 @@ void WindowsLauncherBackend::open(const LaunchRequest &request, const QString &,
     openCommand(command, done);
 }
 
-// Left to Qt for now.
+// Until now the clipboard only knows that it can ask this process for the text.
+// If another program is using the clipboard, Qt does the same when Luch ends.
 void WindowsLauncherBackend::persistClipboard(const QString &)
 {
+    OleFlushClipboard();
 }
 
 namespace Platform {

@@ -535,6 +535,9 @@ if(WIN32)
         ${luch_launcher_sources} ${luch_launch_sources})
     add_executable(test-win-launcher win-launcher.cpp win-recorded-launch.h
         ../src/core/emptyfocustoken.h ${luch_launcher_sources} ${luch_launch_sources})
+    add_executable(test-win-clipboard win-clipboard.cpp
+        ${luch_launcher_sources} ${luch_launch_sources})
+    target_link_libraries(test-win-clipboard PRIVATE Qt6::Gui Qt6::Test)
     foreach(name program launcher)
         target_compile_definitions(test-win-${name} PRIVATE
             LINK_RECORDER="$<TARGET_FILE:test-win-link-recorder>")
@@ -542,7 +545,7 @@ if(WIN32)
         add_dependencies(test-win-${name} test-win-link-recorder)
     endforeach()
 
-    foreach(name command-line console resources channel native-path program launcher)
+    foreach(name command-line console resources channel native-path program launcher clipboard)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
