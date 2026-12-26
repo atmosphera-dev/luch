@@ -26,6 +26,12 @@ QList<PluginDirectory> installedPluginDirs()
              contents.filePath(QStringLiteral("PlugIns/luch"))}};
 }
 
+// Plugins for macOS have the same name as on Linux.
+QString pluginSuffix()
+{
+    return QStringLiteral(".so");
+}
+
 QIcon trayIcon()
 {
     // 18 pt, the menu bar's icon height, at 1x and 2x. As a mask it becomes a

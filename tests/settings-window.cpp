@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -14,6 +15,7 @@ class SettingsWindowTest : public QObject
         // macOS keeps configuration below the home directory instead.
         env.insert(QStringLiteral("HOME"), configHome);
         env.insert(QStringLiteral("CFFIXED_USER_HOME"), configHome);
+        env.insert(QStringLiteral("USERPROFILE"), QDir::toNativeSeparators(configHome));
         // The software renderer needs no GPU and logs the same frame line.
         env.insert(QStringLiteral("QT_QUICK_BACKEND"), QStringLiteral("software"));
         env.insert(QStringLiteral("QT_LOGGING_RULES"),
@@ -44,7 +46,11 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(rendered() || luch.state() == QProcess::NotRunning, 30000);
         const bool showedWindow = rendered();
         const bool stayedOpen = luch.state() == QProcess::Running;
+#ifdef Q_OS_WIN
+        luch.kill(); // only a window on the screen can be asked to close
+#else
         luch.terminate();
+#endif
         if (luch.state() != QProcess::NotRunning && !luch.waitForFinished())
             luch.kill();
         luch.waitForFinished();

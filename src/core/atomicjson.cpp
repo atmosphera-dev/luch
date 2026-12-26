@@ -1,17 +1,13 @@
 #include "atomicjson.h"
 
+#include "storage.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QUuid>
-
-#include <cerrno>
-#include <cstring>
-
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace Luch {
 
@@ -20,11 +16,6 @@ namespace {
 QByteArray toBytes(const QJsonObject &document)
 {
     return QJsonDocument(document).toJson(QJsonDocument::Indented);
-}
-
-QString systemError(int code)
-{
-    return QString::fromLocal8Bit(std::strerror(code));
 }
 
 JsonRead failedRead(const QString &path, const QString &reason)
@@ -54,8 +45,9 @@ bool writeNewSyncedFile(const QString &path, const QByteArray &bytes,
         error = QStringLiteral("%1: %2").arg(path, file.errorString());
         return false;
     }
-    if (::fsync(file.handle()) != 0) {
-        error = QStringLiteral("%1: %2").arg(path, systemError(errno));
+    QString reason;
+    if (!Platform::syncFile(file, reason)) {
+        error = QStringLiteral("%1: %2").arg(path, reason);
         return false;
     }
     return true;
@@ -65,13 +57,14 @@ bool writeNewSyncedFile(const QString &path, const QByteArray &bytes,
 
 JsonRead readJsonObject(const QString &path)
 {
-    // lstat, because a dangling link is an entry and not an absent file.
-    struct stat entry;
-    if (::lstat(QFile::encodeName(path).constData(), &entry) != 0) {
-        const int code = errno;
-        if (code == ENOENT)
-            return {};
-        return failedRead(path, systemError(code));
+    QString reason;
+    switch (Platform::entryState(path, reason)) {
+    case Platform::EntryState::Missing:
+        return {};
+    case Platform::EntryState::Unknown:
+        return failedRead(path, reason);
+    case Platform::EntryState::Present:
+        break;
     }
 
     QFile file(path);
@@ -116,16 +109,17 @@ JsonCreate createJsonIfAbsent(const QString &path, const QJsonObject &document,
         path, QUuid::createUuid().toString(QUuid::WithoutBraces));
     JsonCreate outcome = JsonCreate::Failed;
     if (writeNewSyncedFile(temporary, toBytes(document), error)) {
-        // Unlike a rename, link() refuses to replace an existing name.
-        if (::link(QFile::encodeName(temporary).constData(),
-                   QFile::encodeName(path).constData()) == 0) {
+        QString reason;
+        switch (Platform::createLink(temporary, path, reason)) {
+        case Platform::LinkResult::Created:
             outcome = JsonCreate::Created;
-        } else {
-            const int code = errno;
-            if (code == EEXIST)
-                outcome = JsonCreate::AlreadyExists;
-            else
-                error = QStringLiteral("%1: %2").arg(path, systemError(code));
+            break;
+        case Platform::LinkResult::NameTaken:
+            outcome = JsonCreate::AlreadyExists;
+            break;
+        case Platform::LinkResult::Failed:
+            error = QStringLiteral("%1: %2").arg(path, reason);
+            break;
         }
     }
     QFile::remove(temporary);

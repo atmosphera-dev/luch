@@ -9,9 +9,9 @@ Loader {
     readonly property bool found: backend?.found ?? false
     readonly property var backend: item
 
-    source: Qt.platform.os === "osx"
-        ? Qt.resolvedUrl("MacIconResolver.qml")
-        : Qt.resolvedUrl("XdgIconResolver.qml")
+    source: Qt.platform.os === "linux"
+        ? Qt.resolvedUrl("XdgIconResolver.qml")
+        : Qt.resolvedUrl("AppIconResolver.qml")
 
     Binding {
         target: resolver.backend

@@ -34,6 +34,9 @@ int main(int argc, char **argv)
 #ifdef Q_OS_MACOS
     const QString installed = QDir::cleanPath(QCoreApplication::applicationDirPath()
                                               + QStringLiteral("/../Resources/lists"));
+#elif defined(Q_OS_WIN)
+    const QString installed =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/lists");
 #else
     const QString installed = QStringLiteral(LUCH_INSTALLED_LISTS_DIR);
 #endif

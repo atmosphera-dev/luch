@@ -1,5 +1,6 @@
 #include "atomicjson.h"
 #include "config.h"
+#include "file-faults.h"
 #include "settings.h"
 #include "test-config-home.h"
 
@@ -13,12 +14,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include <csignal>
 #include <thread>
 #include <vector>
-
-#include <sys/resource.h>
-#include <unistd.h>
 
 using namespace Luch;
 
@@ -212,17 +209,18 @@ private Q_SLOTS:
 
     void unreadableFileIsNotTakenForMissing()
     {
-        if (::geteuid() == 0)
-            QFAIL("root ignores file permissions; run this test as a normal user");
+        if (const QString why = permissionsDoNotCount(); !why.isEmpty())
+            QFAIL(qPrintable(why));
         const QByteArray original(R"({"maxHops":17})");
         writeFile(Settings::settingsPath(), original);
-        QVERIFY(QFile::setPermissions(Settings::settingsPath(), QFileDevice::Permissions{}));
-        Settings settings;
-        QVERIFY(!settings.errorString().isEmpty());
-        settings.setLogPayload(true);
-        QVERIFY(!settings.logPayload());
-        QVERIFY(QFile::setPermissions(Settings::settingsPath(),
-                                      QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        {
+            const UnreadableFile unreadable(Settings::settingsPath());
+            QVERIFY(unreadable.isActive());
+            Settings settings;
+            QVERIFY(!settings.errorString().isEmpty());
+            settings.setLogPayload(true);
+            QVERIFY(!settings.logPayload());
+        }
         QCOMPARE(readFile(Settings::settingsPath()), original);
     }
 
@@ -230,7 +228,7 @@ private Q_SLOTS:
     {
         QVERIFY(QDir().mkpath(inConfig(QString())));
         const QString absent = inConfig(QStringLiteral("absent.json"));
-        QVERIFY(QFile::link(absent, Settings::settingsPath()));
+        QVERIFY(makeSymbolicLink(absent, Settings::settingsPath()));
         Settings settings;
         QVERIFY(!settings.errorString().isEmpty());
         QVERIFY(!settings.save());
@@ -240,8 +238,8 @@ private Q_SLOTS:
 
     void failedWriteKeepsTheValueAndTheFile()
     {
-        if (::geteuid() == 0)
-            QFAIL("root ignores file permissions; run this test as a normal user");
+        if (const QString why = permissionsDoNotCount(); !why.isEmpty())
+            QFAIL(qPrintable(why));
         Settings settings;
         QVERIFY(settings.save());
         const QByteArray original = readFile(Settings::settingsPath());
@@ -311,25 +309,21 @@ private Q_SLOTS:
     // A full disk, as far as the writers can tell.
     void shortWriteLeavesNothingBehind()
     {
-        const QString existing = inConfig(QStringLiteral("existing.json"));
-        const QString fresh = inConfig(QStringLiteral("fresh.json"));
+        FullDisk disk(inConfig(QString()));
+        QVERIFY2(disk.error().isEmpty(), qPrintable(disk.error()));
+        const QString existing = QDir(disk.path()).filePath(QStringLiteral("existing.json"));
+        const QString fresh = QDir(disk.path()).filePath(QStringLiteral("fresh.json"));
         const QByteArray original("{\"keep\":true}");
         writeFile(existing, original);
         const QJsonObject large{
             {QStringLiteral("text"), QString(4096, QLatin1Char('x'))}};
 
-        rlimit previous{};
-        QCOMPARE(::getrlimit(RLIMIT_FSIZE, &previous), 0);
-        const auto previousHandler = std::signal(SIGXFSZ, SIG_IGN);
-        rlimit limited = previous;
-        limited.rlim_cur = 64;
-        QCOMPARE(::setrlimit(RLIMIT_FSIZE, &limited), 0);
+        QVERIFY(disk.fill());
         QString writeError;
         QString createError;
         const bool written = writeJsonAtomically(existing, large, writeError);
         const JsonCreate created = createJsonIfAbsent(fresh, large, createError);
-        ::setrlimit(RLIMIT_FSIZE, &previous);
-        std::signal(SIGXFSZ, previousHandler);
+        disk.release();
 
         QVERIFY(!written);
         QVERIFY(!writeError.isEmpty());
@@ -338,6 +332,37 @@ private Q_SLOTS:
         QCOMPARE(readFile(existing), original);
         QCOMPARE(filesBeside(existing), QStringList{QStringLiteral("existing.json")});
     }
+
+#ifdef Q_OS_WIN
+    // Qt can use such paths, so our own steps have to as well.
+    void aPathMayBeLongerThanWindowsUsuallyAllows()
+    {
+        const QString path = inConfig(QStringLiteral("%1/%1/%1/new.json")
+                                          .arg(QString(90, QLatin1Char('d'))));
+        QVERIFY(path.size() > 260);
+        QCOMPARE(readJsonObject(path).state, JsonRead::Missing);
+        const QJsonObject first{{QStringLiteral("creator"), 1}};
+        QString error;
+        QCOMPARE(createJsonIfAbsent(path, first, error), JsonCreate::Created);
+        QCOMPARE(createJsonIfAbsent(path, {}, error), JsonCreate::AlreadyExists);
+        QCOMPARE(readJsonObject(path).document, first);
+    }
+
+    // FAT, for example on a USB stick, needs the other way to create a file.
+    void aDiskWithoutHardLinksKeepsTheFirstFile()
+    {
+        const SmallDisk disk;
+        QVERIFY2(disk.isMounted(), qPrintable(disk.error()));
+        const QString path = disk.path() + QStringLiteral("/new.json");
+        const QJsonObject first{{QStringLiteral("creator"), 1}};
+        QString error;
+        QCOMPARE(createJsonIfAbsent(path, first, error), JsonCreate::Created);
+        QCOMPARE(createJsonIfAbsent(path, {{QStringLiteral("creator"), 2}}, error),
+                 JsonCreate::AlreadyExists);
+        QCOMPARE(readJsonObject(path).document, first);
+        QCOMPARE(filesBeside(path), QStringList{QStringLiteral("new.json")});
+    }
+#endif
 
     void onlyOneConcurrentCreatorWins()
     {

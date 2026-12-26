@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Build
+
+Luch builds for Windows on x64 and passes its tests there. It is not ready to
+use: it finds no browsers yet and cannot become the default browser. There is no
+download for Windows.
+
 ## [0.3.2] - 2026-12-25
 
 ### Fix

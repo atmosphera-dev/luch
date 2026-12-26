@@ -5,7 +5,18 @@
 
 #include <functional>
 
+class QByteArray;
+class QProcess;
+
 namespace Luch {
+
+namespace Platform {
+// Before the start: what ends the programs of our terminal must not reach it.
+void detachFromTerminal(QProcess &picker);
+// Writes to the standard output, if there is one, and closes that for good.
+// Whoever reads it may be gone, which does no harm.
+void writeLastOutput(const QByteArray &text);
+} // namespace Platform
 
 // Internal, not in --help: asks a picker to call reportClaim().
 QString reportClaimOption();

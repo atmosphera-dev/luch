@@ -2,11 +2,13 @@
 # empty home, so the user's settings, plugins and lists do not matter.
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
+file(TO_NATIVE_PATH "${WORK}" profile)
 
 function(inspect_link link)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E env --unset=LUCH_PLUGINS_DIR --unset=LUCH_LISTS_DIR
-                "HOME=${WORK}" "CFFIXED_USER_HOME=${WORK}" "${LUCH}" --inspect "${link}"
+                "HOME=${WORK}" "CFFIXED_USER_HOME=${WORK}" "USERPROFILE=${profile}"
+                "${LUCH}" --inspect "${link}"
         RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors)
     if(NOT status EQUAL 0)
         message(FATAL_ERROR "Bundle inspection failed: ${errors}")

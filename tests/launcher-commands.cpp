@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -28,24 +29,33 @@ public:
 
 } // namespace
 
+// Stands in for a browser: this program, started as `--browser <file> ...`, reports
+// how it was started.
+int runBrowser(const QStringList &arguments)
+{
+    QStringList report{QDir::currentPath(), qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),
+                       qEnvironmentVariable("QT_WAYLAND_SHELL_INTEGRATION")};
+    report += arguments.sliced(3);
+    // Under its final name only once it is complete.
+    QFile file(arguments.at(2) + QStringLiteral(".part"));
+    const QByteArray text = report.join(QLatin1Char('\n')).toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size())
+        return 1;
+    file.close();
+    return file.rename(arguments.at(2)) ? 0 : 1;
+}
+
 // The platform's own backend, starting real commands.
 class LauncherCommandsTest : public QObject
 {
     Q_OBJECT
 
 private Q_SLOTS:
-    // A script reports what it was started with.
     void commandReceivesTheCapturedRequest()
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString captured = dir.filePath(QStringLiteral("captured"));
-        QFile script(dir.filePath(QStringLiteral("browser")));
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("printf '%s\\n' \"$PWD\" \"$XDG_ACTIVATION_TOKEN\""
-                     " \"$QT_WAYLAND_SHELL_INTEGRATION\" \"$@\" > \"$0.part\"\n"
-                     "mv \"$0.part\" \"${0%/*}/captured\"\n");
-        script.close();
+        const QString captured = dir.filePath(QStringLiteral("captured by the browser"));
 
         const QString previousDirectory = QDir::currentPath();
         const auto restore = qScopeGuard([&] { QDir::setCurrent(previousDirectory); });
@@ -64,19 +74,20 @@ private Q_SLOTS:
         QVERIFY(QDir::setCurrent(dir.path()));
         const QString intended = QDir::currentPath();
         QVERIFY(launcher.launch(
-            QStringLiteral("sh \"%1\" --flag %u").arg(script.fileName())));
+            QStringLiteral("\"%1\" --browser \"%2\" --flag %u")
+                .arg(QCoreApplication::applicationFilePath(), captured)));
         QVERIFY(QDir::setCurrent(QDir::rootPath()));
         QTRY_COMPARE(launched.size(), 1);
         QTRY_VERIFY(QFile::exists(captured));
         QFile result(captured);
         QVERIFY(result.open(QIODevice::ReadOnly));
-#ifdef Q_OS_MACOS
-        const QString token; // macOS has none
-#else
+#ifdef Q_OS_LINUX
         const QString token = QStringLiteral("the-token");
+#else
+        const QString token; // only Wayland has them
 #endif
         QCOMPARE(QString::fromUtf8(result.readAll()).split(QLatin1Char('\n')),
-                 (QStringList{intended, token, "original", "--flag", target.raw, ""}));
+                 (QStringList{intended, token, "original", "--flag", target.raw}));
     }
 
     void missingProgramIsReported()
@@ -95,5 +106,14 @@ private Q_SLOTS:
     }
 };
 
-QTEST_MAIN(LauncherCommandsTest)
+int main(int argc, char *argv[])
+{
+    if (argc > 3 && qstrcmp(argv[1], "--browser") == 0) {
+        QCoreApplication app(argc, argv);
+        return runBrowser(app.arguments());
+    }
+    QGuiApplication app(argc, argv);
+    LauncherCommandsTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "launcher-commands.moc"

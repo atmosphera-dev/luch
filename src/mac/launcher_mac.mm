@@ -3,13 +3,12 @@
 
 #include "platform.h"
 
-#include "focustoken.h"
+#include "emptyfocustoken.h"
 #include "launcherbackend.h"
 #include "launchrequest.h"
 
 #include <QFileInfo>
 #include <QPointer>
-#include <QTimer>
 
 #include <utility>
 
@@ -87,31 +86,12 @@ private:
     QObject m_completionContext;
 };
 
-// macOS needs no token, so every request is answered with an empty one.
-class MacFocusTokenRequester final : public FocusTokenRequester
-{
-public:
-    void requestToken(quint64 serial, QWindow *, const QString &) override
-    {
-        m_pending = serial;
-        QTimer::singleShot(0, this, [this, serial] {
-            if (m_pending != serial)
-                return;
-            m_pending = 0;
-            Q_EMIT tokenReady(serial, {});
-        });
-    }
-    void cancel() override { m_pending = 0; }
-
-private:
-    quint64 m_pending = 0; // 0 when nothing is pending
-};
-
 } // namespace
 
+// macOS has no focus tokens.
 std::unique_ptr<FocusTokenRequester> createFocusTokenRequester()
 {
-    return std::make_unique<MacFocusTokenRequester>();
+    return std::make_unique<EmptyFocusTokenRequester>();
 }
 
 std::unique_ptr<LauncherBackend> createLauncherBackend()

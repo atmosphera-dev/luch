@@ -1,9 +1,10 @@
+#include <QDir>
 #include <QDirIterator>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
 
-// Runs `luch --daemon` itself: on macOS a second one leaves, on Linux it stays.
+// Runs `luch --daemon` itself: on Linux a second one stays, elsewhere it leaves.
 class TrayProcessTest : public QObject
 {
     Q_OBJECT
@@ -13,6 +14,7 @@ class TrayProcessTest : public QObject
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert(QStringLiteral("HOME"), home);
         env.insert(QStringLiteral("CFFIXED_USER_HOME"), home);
+        env.insert(QStringLiteral("USERPROFILE"), QDir::toNativeSeparators(home));
         env.insert(QStringLiteral("XDG_RUNTIME_DIR"), home);
         env.insert(QStringLiteral("XDG_CONFIG_HOME"), config);
         tray.setProcessEnvironment(env);
@@ -40,11 +42,12 @@ private Q_SLOTS:
 
         QProcess second;
         start(second, home.path(), otherConfig.path());
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         QVERIFY(second.waitForFinished());
         QCOMPARE(second.exitStatus(), QProcess::NormalExit);
         QCOMPARE(second.exitCode(), 0);
-        QCOMPARE(second.readAllStandardOutput(), QByteArray("Luch is already running.\n"));
+        QCOMPARE(second.readAllStandardOutput().trimmed(),
+                 QByteArray("Luch is already running."));
 #else
         QTRY_VERIFY_WITH_TIMEOUT(settingsStored(otherConfig.path()), 30000);
         QCOMPARE(second.state(), QProcess::Running);

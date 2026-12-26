@@ -83,6 +83,11 @@ QList<PluginDirectory> installedPluginDirs()
     return {{path, path}};
 }
 
+QString pluginSuffix()
+{
+    return QStringLiteral(".so");
+}
+
 QIcon trayIcon()
 {
     return QIcon::fromTheme(QStringLiteral("luch"));

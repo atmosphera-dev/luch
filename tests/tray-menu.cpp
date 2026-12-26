@@ -23,6 +23,9 @@ class TrayMenuTest : public QObject
     const QStringList platformEntries{QStringLiteral("Make Luch the default browser"),
                                       QStringLiteral("-")};
     const QString quitText = QStringLiteral("Quit Luch");
+#elif defined(Q_OS_WIN)
+    const QStringList platformEntries;
+    const QString quitText = QStringLiteral("Quit Luch");
 #else
     const QStringList platformEntries;
     const QString quitText = QStringLiteral("Quit");

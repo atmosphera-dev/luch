@@ -3,6 +3,7 @@
 #include <QStringList>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "config.h"
 #include "desktopwatch.h"
@@ -25,6 +26,11 @@ class Transport;
 
 namespace Platform {
 
+// First in main: output reaches the terminal that Luch was started from.
+void attachConsole();
+// The link the system started Luch with, if that is all the command line is for.
+// Nothing in it is an option, whatever it looks like.
+std::optional<QString> systemLink();
 void preAppInit();
 int setDefaultHandler();
 QString defaultHandlerHelp();
@@ -42,6 +48,8 @@ struct PluginDirectory {
     QString libraries;
 };
 QList<PluginDirectory> installedPluginDirs();
+// Of a plugin's library, with the dot.
+QString pluginSuffix();
 QList<BrowserEntry> scanBrowsers(const QStringList &mimeMatches);
 QIcon trayIcon();
 // Between the switches and Quit. notify tells the user something.
