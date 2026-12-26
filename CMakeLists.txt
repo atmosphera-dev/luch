@@ -96,6 +96,7 @@ if(UNIX)
     target_sources(luch PRIVATE
         src/posix/channel_posix.cpp
         src/posix/commandline_posix.cpp
+        src/posix/linkorder_posix.cpp
         src/posix/pickerprocess_posix.cpp
         src/posix/runtimepaths_posix.cpp
         src/posix/storage_posix.cpp)
@@ -225,6 +226,8 @@ elseif(WIN32)
         src/windows/installedbrowsers_win.h
         src/windows/launcher_win.cpp
         src/windows/launcher_win.h
+        src/windows/linkorder_win.cpp
+        src/windows/linkorder_win.h
         src/windows/luch.manifest
         src/windows/nativepath_win.cpp
         src/windows/nativepath_win.h

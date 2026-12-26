@@ -31,6 +31,11 @@ void attachConsole();
 // The link the system started Luch with, if that is all the command line is for.
 // Nothing in it is an option, whatever it looks like.
 std::optional<QString> systemLink();
+// Where each link from the system starts a process: before such a process looks for
+// the picker, it waits until the earlier ones have left the order. Every process has
+// to leave it, once its link has a place or if it has none.
+void awaitEarlierLinks();
+void leaveLinkOrder();
 void preAppInit();
 int setDefaultHandler();
 QString defaultHandlerHelp();

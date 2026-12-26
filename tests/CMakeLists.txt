@@ -583,6 +583,11 @@ if(WIN32)
         ${luch_channel_source} ${luch_runtime_sources})
     target_link_libraries(test-win-channel PRIVATE Qt6::Network Qt6::Test)
 
+    add_executable(test-win-link-order win-link-order.cpp
+        ../src/windows/linkorder_win.cpp ../src/windows/linkorder_win.h
+        ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
+    target_link_libraries(test-win-link-order PRIVATE Qt6::Gui Qt6::Test)
+
     # Has its own answers about the channel.
     add_executable(test-win-running-tray win-running-tray.cpp
         ../src/core/lineexchange.cpp ../src/core/lineexchange.h
@@ -661,7 +666,7 @@ if(WIN32)
 
     foreach(name command-line console resources channel native-path picker-input
                  backdrop desktop registration set-default running-tray tray program
-                 launcher clipboard app-icon browsers)
+                 launcher clipboard app-icon browsers link-order)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)

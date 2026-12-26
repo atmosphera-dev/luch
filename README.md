@@ -285,7 +285,6 @@ parts of a link as commands.
   plugins make no requests.
 - Nothing is blurred behind the picker. Its background is darker instead, and what is
   behind it still shows through.
-- Links that an app opens at the same moment can be queued in another order.
 - x64 only.
 - Browsers that come only from the Microsoft Store are not listed.
 

@@ -141,6 +141,8 @@ int main(int argc, char *argv[])
     const std::optional<QString> systemLink = Luch::Platform::systemLink();
     if (systemLink)
         argc = 1; // neither we nor Qt may read options from a link
+    else
+        Luch::Platform::leaveLinkOrder();
 
     const auto unregister = Luch::Platform::unregisterAction();
     for (int i = 1; i < argc; ++i) {
@@ -252,9 +254,12 @@ int main(int argc, char *argv[])
     Luch::Target target;
     int exitWithoutPicker = 2;
     const auto claimSettled = [&parser, &reportClaimOption] {
+        Luch::Platform::leaveLinkOrder();
         if (parser.isSet(reportClaimOption))
             Luch::reportClaim();
     };
+    if (systemLink)
+        Luch::Platform::awaitEarlierLinks();
     for (;;) {
         QString parseError;
         if (Luch::Target::parse(raw, target, &parseError)) {
