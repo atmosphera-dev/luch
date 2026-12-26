@@ -209,6 +209,8 @@ elseif(WIN32)
         src/windows/channel_win.cpp
         src/windows/commandline_win.cpp
         src/windows/commandline_win.h
+        src/windows/installedbrowsers_win.cpp
+        src/windows/installedbrowsers_win.h
         src/windows/launcher_win.cpp
         src/windows/launcher_win.h
         src/windows/luch.manifest
@@ -233,6 +235,7 @@ elseif(WIN32)
         src/windows/useridentity_win.h)
     qt_add_resources(luch "windows-tray" PREFIX "/Luch"
         FILES assets/luch-32.png assets/luch-48.png assets/luch-64.png)
+    target_link_libraries(luch PRIVATE shlwapi)
     set(luch_icon_resolver ui/AppIconResolver.qml)
 else()
     message(FATAL_ERROR "Luch supports Linux, macOS and Windows")

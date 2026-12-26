@@ -545,14 +545,23 @@ if(WIN32)
     target_compile_definitions(test-win-app-icon PRIVATE
         LUCH_EXECUTABLE="$<TARGET_FILE:luch>" UI_DIRECTORY="${CMAKE_SOURCE_DIR}/ui")
     add_dependencies(test-win-app-icon luch)
-    foreach(name program launcher app-icon)
+    add_executable(test-win-browsers win-browsers.cpp win-made-icon.h win-recorded-launch.h
+        ${luch_json_sources} ${luch_launcher_sources} ${luch_launch_sources}
+        ../src/core/browserregistry.cpp ../src/core/browserregistry.h
+        ../src/core/config.cpp ../src/core/config.h
+        ../src/windows/appicon_win.cpp ../src/windows/appicon_win.h
+        ../src/windows/appiconprovider_win.cpp ../src/windows/appiconprovider_win.h
+        ../src/windows/browserregistry_win.cpp
+        ../src/windows/installedbrowsers_win.cpp ../src/windows/installedbrowsers_win.h)
+    target_link_libraries(test-win-browsers PRIVATE Qt6::Quick shlwapi)
+    foreach(name program launcher app-icon browsers)
         target_compile_definitions(test-win-${name} PRIVATE
             LINK_RECORDER="$<TARGET_FILE:test-win-link-recorder>")
         target_link_libraries(test-win-${name} PRIVATE Qt6::Gui Qt6::Test)
         add_dependencies(test-win-${name} test-win-link-recorder)
     endforeach()
 
-    foreach(name command-line console resources channel native-path program launcher clipboard app-icon)
+    foreach(name command-line console resources channel native-path program launcher clipboard app-icon browsers)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)
