@@ -9,6 +9,8 @@
 
 #include <qt_windows.h>
 
+#include <thread>
+
 using namespace Luch;
 
 namespace {
@@ -27,14 +29,32 @@ QString clipboardText()
     return QString::fromWCharArray(text);
 }
 
+// As the clipboard history of Windows: has the clipboard open before this returns,
+// and closes it when it has the text, which the thread of the caller has to give.
+void askForText()
+{
+    const HANDLE opened = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::thread([opened] {
+        while (!OpenClipboard(nullptr))
+            Sleep(1);
+        SetEvent(opened);
+        GetClipboardData(CF_UNICODETEXT);
+        CloseClipboard();
+    }).detach();
+    WaitForSingleObject(opened, INFINITE);
+}
+
 // The other process: copies like the picker and then ends, or is ended.
 int runCopy(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    const QString end = app.arguments().at(2);
     WindowsLauncherBackend backend;
     Launcher launcher(backend);
+    if (end == QStringLiteral("asked"))
+        QObject::connect(&launcher, &Launcher::copied, &app, askForText);
     launcher.copyToClipboard(app.arguments().at(3));
-    if (app.arguments().at(2) == QStringLiteral("killed"))
+    if (end != QStringLiteral("ends"))
         TerminateProcess(GetCurrentProcess(), 0);
     return 0;
 }
@@ -51,6 +71,7 @@ private Q_SLOTS:
         QTest::addColumn<QString>("end");
         QTest::newRow("ends") << "ends";
         QTest::newRow("killed") << "killed"; // so Qt has no chance to help
+        QTest::newRow("asked for the text, then killed") << "asked";
     }
 
     void theTextOutlivesLuch()

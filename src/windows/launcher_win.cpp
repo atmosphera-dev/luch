@@ -51,10 +51,16 @@ void WindowsLauncherBackend::open(const LaunchRequest &request, const QString &,
 }
 
 // Until now the clipboard only knows that it can ask this process for the text.
-// If another program is using the clipboard, Qt does the same when Luch ends.
 void WindowsLauncherBackend::persistClipboard(const QString &)
 {
-    OleFlushClipboard();
+    // The clipboard history of Windows asks for it, and keeps the clipboard open until
+    // this thread has answered. So the wait has to let the answer through.
+    const HANDLE never = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    for (int i = 0; i < 100 && OleFlushClipboard() == CLIPBRD_E_CANT_OPEN; ++i) {
+        DWORD index = 0;
+        CoWaitForMultipleHandles(COWAIT_DEFAULT, 20, 1, &never, &index);
+    }
+    CloseHandle(never);
 }
 
 namespace Platform {
