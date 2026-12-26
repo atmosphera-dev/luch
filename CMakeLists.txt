@@ -31,6 +31,7 @@ qt_add_executable(luch
     src/core/config.h
     src/core/delivery.h
     src/core/desktopwatch.h
+    src/core/emptyfocustoken.h
     src/core/focusloss.h
     src/core/focustoken.h
     src/core/launcher.cpp

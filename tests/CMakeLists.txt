@@ -184,6 +184,12 @@ target_include_directories(test-launcher-requests PRIVATE ../src/core)
 target_link_libraries(test-launcher-requests PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME launcher-requests COMMAND test-launcher-requests)
 
+add_executable(test-empty-focus-token empty-focus-token.cpp
+    ../src/core/emptyfocustoken.h ../src/core/focustoken.h)
+target_include_directories(test-empty-focus-token PRIVATE ../src/core)
+target_link_libraries(test-empty-focus-token PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME empty-focus-token COMMAND test-empty-focus-token)
+
 # The platform's own parts behind the shared interfaces.
 add_executable(test-launcher-commands launcher-commands.cpp ${luch_launcher_sources})
 add_executable(test-picker-window picker-window.cpp
