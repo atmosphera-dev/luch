@@ -47,14 +47,14 @@ bool takeLock(QLockFile &lock, int waitMs)
 {
     QDir().mkpath(QFileInfo(lock.fileName()).path());
     // While its last owner deletes the file, Windows denies the access to it.
-    // Only for a moment, so an access that stays denied has another reason.
+    // Only for a moment, so an access that stays denied has another reason. That
+    // moment is not part of the wait for an owner.
     const QDeadlineTimer deletion(500);
     const QDeadlineTimer limit(waitMs);
     for (;;) {
         if (lock.tryLock(int(limit.remainingTime())))
             return true;
-        if (lock.error() != QLockFile::PermissionError || deletion.hasExpired()
-            || limit.hasExpired())
+        if (lock.error() != QLockFile::PermissionError || deletion.hasExpired())
             return false;
         QThread::msleep(5);
     }
