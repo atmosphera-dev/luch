@@ -208,6 +208,7 @@ elseif(WIN32)
         src/windows/commandline_win.cpp
         src/windows/commandline_win.h
         src/windows/launcher_win.cpp
+        src/windows/launcher_win.h
         src/windows/luch.manifest
         src/windows/nativepath_win.cpp
         src/windows/nativepath_win.h

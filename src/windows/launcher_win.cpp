@@ -1,42 +1,59 @@
-#include "platform.h"
+#include "launcher_win.h"
 
 #include "emptyfocustoken.h"
-#include "launcherbackend.h"
 #include "launchrequest.h"
+#include "platform.h"
 #include "program_win.h"
 
-namespace Luch::Platform {
+#include <qt_windows.h>
 
-namespace {
+#include <utility>
 
-class WindowsLauncherBackend final : public LauncherBackend
+namespace Luch {
+
+void letOthersComeUp()
 {
-public:
-    bool isApplication(const QString &exec) const override { return isProgram(exec); }
+    // Naming the browser would take the right away from the picker, which needs it
+    // again for the next link.
+    AllowSetForegroundWindow(ASFW_ANY);
+}
 
-    void open(const LaunchRequest &request, const QString &, Done done) override
-    {
-        // Looked up here, so that Windows starts the file that was checked.
-        LaunchRequest command = request;
-        command.program = findProgram(request.program);
-        const bool found = !command.program.isEmpty();
-        const QString refusal = reasonToRefuse(found ? command.program : request.program);
-        if (!refusal.isEmpty()) {
-            done(false, refusal);
-            return;
-        }
-        if (!found) {
-            done(false, QStringLiteral("Failed to start %1").arg(request.program));
-            return;
-        }
-        openCommand(command, done);
+WindowsLauncherBackend::WindowsLauncherBackend(std::function<void()> letBrowserComeUp)
+    : m_letBrowserComeUp(std::move(letBrowserComeUp))
+{
+}
+
+bool WindowsLauncherBackend::isApplication(const QString &exec) const
+{
+    return isProgram(exec);
+}
+
+void WindowsLauncherBackend::open(const LaunchRequest &request, const QString &, Done done)
+{
+    // Looked up here, so that Windows starts the file that was checked.
+    LaunchRequest command = request;
+    command.program = findProgram(request.program);
+    const bool found = !command.program.isEmpty();
+    const QString refusal = reasonToRefuse(found ? command.program : request.program);
+    if (!refusal.isEmpty()) {
+        done(false, refusal);
+        return;
     }
+    if (!found) {
+        done(false, QStringLiteral("Failed to start %1").arg(request.program));
+        return;
+    }
+    if (request.activate)
+        m_letBrowserComeUp();
+    openCommand(command, done);
+}
 
-    // Left to Qt for now.
-    void persistClipboard(const QString &) override {}
-};
+// Left to Qt for now.
+void WindowsLauncherBackend::persistClipboard(const QString &)
+{
+}
 
-} // namespace
+namespace Platform {
 
 // Windows has no focus tokens.
 std::unique_ptr<FocusTokenRequester> createFocusTokenRequester()
@@ -49,4 +66,5 @@ std::unique_ptr<LauncherBackend> createLauncherBackend()
     return std::make_unique<WindowsLauncherBackend>();
 }
 
-} // namespace Luch::Platform
+} // namespace Platform
+} // namespace Luch
