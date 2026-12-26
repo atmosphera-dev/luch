@@ -46,6 +46,8 @@ qt_add_executable(luch
     src/core/launcherbackend.h
     src/core/launchrequest.cpp
     src/core/launchrequest.h
+    src/core/lineexchange.cpp
+    src/core/lineexchange.h
     src/core/main.cpp
     src/core/networksandbox.h
     src/core/openrequests.cpp
