@@ -22,11 +22,13 @@ TestCase {
     SignalSpy { id: monogramChanges; signalName: "visibleChanged" }
 
     function localFile(path) {
-        return decodeURIComponent(Qt.resolvedUrl(path).toString().slice("file://".length))
+        // A Windows path has no slash before its drive.
+        return decodeURIComponent(Qt.resolvedUrl(path).toString())
+            .replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, "")
     }
 
-    // On macOS the paths go through the app icon provider, which this test
-    // does not have, so all of them fail to load there.
+    // On macOS and Windows the paths go through the app icon provider, which
+    // this test does not have, so all of them fail to load there.
     function test_monogram_when_icon_cannot_load() {
         for (const name of ["", "/missing/Browser.app", localFile("tst_IconResolver.qml")]) {
             const icon = createTemporaryObject(browserIconComponent, this, { iconName: name })
@@ -35,6 +37,31 @@ TestCase {
             verify(monogram)
             tryCompare(monogram, "visible", true, 5000, `No letter for "${name}"`)
         }
+    }
+
+    Component {
+        id: appIconComponent
+        UI.AppIconResolver {}
+    }
+
+    function test_app_icons_need_an_absolute_path_data() {
+        return [
+            { tag: "macOS", name: "/Applications/A b.app", found: true },
+            { tag: "Windows", name: "C:\\A b\\c.exe", found: true },
+            { tag: "Windows, slashes", name: "d:/a/c.exe", found: true },
+            { tag: "network share", name: "\\\\host\\c.exe", found: true },
+            { tag: "name only", name: "firefox", found: false },
+            { tag: "drive without a path", name: "C:c.exe", found: false },
+            { tag: "nothing", name: "", found: false }
+        ]
+    }
+
+    function test_app_icons_need_an_absolute_path(row) {
+        const resolver = createTemporaryObject(appIconComponent, this, { name: row.name })
+        verify(resolver)
+        compare(resolver.found, row.found)
+        compare(decodeURIComponent(resolver.path.toString()),
+                row.found ? "image://appicon/" + row.name : "")
     }
 
     function test_iconAndFallback() {
