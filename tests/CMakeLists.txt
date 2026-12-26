@@ -41,6 +41,10 @@ if(WIN32)
     set(luch_runtime_sources ../src/windows/runtimepaths_win.cpp
         ../src/windows/useridentity_win.cpp ../src/windows/useridentity_win.h)
     set(luch_channel_source ../src/windows/channel_win.cpp)
+    set(luch_running_tray_sources
+        ../src/core/lineexchange.cpp ../src/core/lineexchange.h
+        ../src/windows/runningtray_win.cpp ../src/windows/runningtray_win.h
+        ${luch_channel_source} ${luch_runtime_sources})
     set(luch_registration_sources
         ../src/windows/registration_win.cpp ../src/windows/registration_win.h
         ../src/windows/setdefault_win.cpp ../src/windows/setdefault_win.h)
@@ -251,8 +255,11 @@ if(APPLE)
     endforeach()
 elseif(WIN32)
     target_sources(test-launcher-commands PRIVATE
-        ../src/windows/launcher_win.cpp ../src/windows/openrequests_win.cpp
-        ../src/windows/registration_win.cpp ../src/windows/registration_win.h)
+        ../src/windows/commandline_win.cpp ../src/windows/launcher_win.cpp
+        ../src/windows/openrequests_win.cpp
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h
+        ${luch_running_tray_sources})
+    target_link_libraries(test-launcher-commands PRIVATE Qt6::Network)
     target_sources(test-picker-window PRIVATE ../src/windows/pickerwindow_win.cpp)
     target_sources(test-target-forwarding PRIVATE ../src/windows/singleinstance_win.cpp)
     target_sources(test-plugin-restrictions PRIVATE ../src/windows/networksandbox_win.cpp)
@@ -525,6 +532,12 @@ if(WIN32)
         ${luch_channel_source} ${luch_runtime_sources})
     target_link_libraries(test-win-channel PRIVATE Qt6::Network Qt6::Test)
 
+    # Has its own answers about the channel.
+    add_executable(test-win-running-tray win-running-tray.cpp
+        ../src/core/lineexchange.cpp ../src/core/lineexchange.h
+        ../src/windows/runningtray_win.cpp ../src/windows/runningtray_win.h)
+    target_link_libraries(test-win-running-tray PRIVATE Qt6::Network Qt6::Test)
+
     add_executable(test-win-native-path win-native-path.cpp
         ../src/windows/nativepath_win.cpp ../src/windows/nativepath_win.h)
     target_link_libraries(test-win-native-path PRIVATE Qt6::Core Qt6::Test)
@@ -534,7 +547,10 @@ if(WIN32)
     add_executable(test-win-set-default win-set-default.cpp win-registry.h
         ${luch_registration_sources})
     add_executable(test-win-tray win-tray.cpp win-registry.h
-        ../src/windows/registration_win.cpp ../src/windows/registration_win.h)
+        ../src/core/traylock.cpp
+        ../src/windows/registration_win.cpp ../src/windows/registration_win.h
+        ${luch_running_tray_sources})
+    target_link_libraries(test-win-tray PRIVATE Qt6::Network)
     foreach(name registration set-default tray)
         target_compile_definitions(test-win-${name} PRIVATE
             LUCH_EXECUTABLE="$<TARGET_FILE:luch>")
@@ -543,7 +559,7 @@ if(WIN32)
     endforeach()
 
     foreach(name command-line console resources channel native-path registration set-default
-                 tray)
+                 running-tray tray)
         target_include_directories(test-win-${name} PRIVATE ../src/core ../src/windows)
         add_test(NAME win-${name} COMMAND test-win-${name})
         set_tests_properties(win-${name} PROPERTIES TIMEOUT 120)

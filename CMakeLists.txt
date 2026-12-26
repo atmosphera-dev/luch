@@ -223,6 +223,8 @@ elseif(WIN32)
         src/windows/platform_win.cpp
         src/windows/registration_win.cpp
         src/windows/registration_win.h
+        src/windows/runningtray_win.cpp
+        src/windows/runningtray_win.h
         src/windows/runtimepaths_win.cpp
         src/windows/setdefault_win.cpp
         src/windows/setdefault_win.h

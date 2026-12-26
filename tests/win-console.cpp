@@ -1,9 +1,15 @@
+#include "win-registry.h"
+
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <qt_windows.h>
+
+#include <algorithm>
+#include <array>
 
 // Luch is a windowed program. Started from a prompt it still has to answer there,
 // and output that goes to a file has to end up in the file.
@@ -85,6 +91,42 @@ private Q_SLOTS:
                                                   : QString();
         };
         QTRY_COMPARE_WITH_TIMEOUT(text(), m_answer, 30000);
+    }
+
+    // Closing the terminal would end every program that is still connected to it.
+    void theTrayLeavesThePrompt()
+    {
+        const TestRegistry registry;
+        const QTemporaryDir home;
+        const QByteArray profile = qgetenv("USERPROFILE");
+        qputenv("USERPROFILE", QDir::toNativeSeparators(home.path()).toLocal8Bit());
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        const auto restore = qScopeGuard([&profile] { qputenv("USERPROFILE", profile); });
+
+        // Straight from this program, which has the console.
+        std::wstring line = quotedLuch().toStdWString();
+        STARTUPINFOW startup{};
+        startup.cb = sizeof startup;
+        PROCESS_INFORMATION tray{};
+        QVERIFY(CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
+                               &startup, &tray));
+        const auto end = qScopeGuard([&tray] {
+            TerminateProcess(tray.hProcess, 0);
+            WaitForSingleObject(tray.hProcess, 30000);
+            CloseHandle(tray.hThread);
+            CloseHandle(tray.hProcess);
+        });
+        const auto isConnected = [&tray] {
+            std::array<DWORD, 64> processes{};
+            const DWORD count = GetConsoleProcessList(processes.data(), DWORD(processes.size()));
+            return std::find(processes.begin(), processes.begin() + count, tray.dwProcessId)
+                != processes.begin() + count;
+        };
+        // It leaves the terminal before it registers itself.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            registry.hasKey(QStringLiteral("Software\\RegisteredApplications")), 30000);
+        QCOMPARE(WaitForSingleObject(tray.hProcess, 0), DWORD(WAIT_TIMEOUT));
+        QVERIFY(!isConnected());
     }
 };
 
