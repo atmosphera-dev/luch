@@ -267,6 +267,7 @@ Unregistration unregisterProgram(const QString &root)
             failed(value.key, status);
     }
     for (const QString &top : present) {
+        const qsizetype errorsBefore = result.errors.size();
         for (const QString &key : keysBelow(top, values)) {
             const QString path = inRoot(root, key);
             if (!keyState(path).empty)
@@ -277,7 +278,7 @@ Unregistration unregisterProgram(const QString &root)
         }
         if (!keyState(inRoot(root, top)).exists)
             result.removed.append(top);
-        else if (result.errors.isEmpty())
+        else if (result.errors.size() == errorsBefore)
             result.kept.append(top);
     }
     if (changed || !result.removed.isEmpty())

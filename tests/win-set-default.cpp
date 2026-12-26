@@ -113,7 +113,7 @@ private Q_SLOTS:
         QVERIFY(lines.indexOf(QStringLiteral("  gone")) < lines.indexOf(QStringLiteral("  there")));
         const QStringList asDefault = unregistrationReport(done, true);
         QCOMPARE(asDefault.size(), lines.size() + 1);
-        QVERIFY(asDefault.join(QLatin1Char(' ')).contains(QStringLiteral("choose another one")));
+        QVERIFY(asDefault.join(QLatin1Char(' ')).contains(QStringLiteral("choose another app")));
     }
 
     // The real question to Windows. This program changes no answer.

@@ -71,11 +71,14 @@ bool openDefaultAppsSettings()
     return ShellExecuteExW(&request);
 }
 
+bool isLuch(const QString &handler)
+{
+    return handler.compare(kLinkProgId, Qt::CaseInsensitive) == 0;
+}
+
 bool namesLuch(const QStringList &handlers)
 {
-    return std::all_of(handlers.cbegin(), handlers.cend(), [](const QString &handler) {
-        return handler.compare(kLinkProgId, Qt::CaseInsensitive) == 0;
-    });
+    return std::all_of(handlers.cbegin(), handlers.cend(), isLuch);
 }
 
 QStringList webHandlers(const DefaultApps &apps)
@@ -89,7 +92,8 @@ QStringList webHandlers(const DefaultApps &apps)
 int unregisterLuch()
 {
     const QString root = registryRoot();
-    const bool wasDefault = namesLuch(webHandlers(windowsDefaultApps()));
+    const QStringList handlers = webHandlers(windowsDefaultApps());
+    const bool wasDefault = std::any_of(handlers.cbegin(), handlers.cend(), isLuch);
     const Unregistration done = unregisterProgram(root);
     for (const QString &line : unregistrationReport(done, wasDefault))
         printf("%s\n", qPrintable(line));
@@ -152,7 +156,7 @@ QStringList unregistrationReport(const Unregistration &done, bool wasDefault)
     list(QStringLiteral("Removed from HKEY_CURRENT_USER:"), done.removed);
     list(QStringLiteral("Kept, because it holds something that Luch did not write:"), done.kept);
     if (wasDefault)
-        lines.append(QStringLiteral("Luch was the default browser: choose another one in "
+        lines.append(QStringLiteral("Luch opened web links by default: choose another app in "
                                     "Settings, Apps, Default apps."));
     if (!done.removed.isEmpty())
         lines.append(QStringLiteral("The tray registers Luch again the next time it starts."));
