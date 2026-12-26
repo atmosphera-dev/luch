@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include <QDebug>
 #include <QEvent>
 #include <QGenericPlugin>
 #include <QKeyEvent>
@@ -20,6 +21,7 @@ private:
             // Posted: the window has to take the focus first.
             QCoreApplication::postEvent(
                 watched, new QKeyEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier));
+            qInfo("escape-key: pressed");
         }
         return false;
     }

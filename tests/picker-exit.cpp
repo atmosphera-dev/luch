@@ -33,6 +33,8 @@ private Q_SLOTS:
         const QByteArray log = luch.readAll();
         QVERIFY2(ended, log.constData());
         QCOMPARE(luch.exitStatus(), QProcess::NormalExit);
+        // A picker that cannot load ends with 1 too, but never gets the key.
+        QVERIFY2(log.contains("escape-key: pressed"), log.constData());
         QCOMPARE(luch.exitCode(), 1); // dismissed, nothing opened
         // A binding that outlives its object reports the null it reads.
         QVERIFY2(!log.contains("TypeError"), log.constData());
