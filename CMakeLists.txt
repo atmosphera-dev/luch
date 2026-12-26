@@ -12,6 +12,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
+if(WIN32)
+    # For the sources of every target; the resource compiler has no /utf-8.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+    add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
+endif()
+
 set(LUCH_QT_VERSION 6.5)
 if(APPLE)
     set(LUCH_QT_VERSION 6.6) # QEvent::DevicePixelRatioChange
@@ -184,8 +190,42 @@ elseif(APPLE)
     qt_add_resources(luch "mac-tray" PREFIX "/Luch"
         FILES assets/luch-tray-18.png assets/luch-tray-36.png)
     set(luch_icon_resolver ui/AppIconResolver.qml)
+elseif(WIN32)
+    enable_language(RC)
+    configure_file(src/windows/luch.rc.in luch.rc @ONLY)
+    # Windowed, so that a link opens no console.
+    set_target_properties(luch PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_sources(luch PRIVATE
+        "${CMAKE_CURRENT_BINARY_DIR}/luch.rc"
+        src/windows/appiconprovider_win.cpp
+        src/windows/appiconprovider_win.h
+        src/windows/backdrop_win.cpp
+        src/windows/browserregistry_win.cpp
+        src/windows/channel_win.cpp
+        src/windows/commandline_win.cpp
+        src/windows/commandline_win.h
+        src/windows/launcher_win.cpp
+        src/windows/luch.manifest
+        src/windows/networksandbox_win.cpp
+        src/windows/openrequests_win.cpp
+        src/windows/pickerprocess_win.cpp
+        src/windows/pickerwindow_win.cpp
+        src/windows/platform_win.cpp
+        src/windows/registration_win.cpp
+        src/windows/registration_win.h
+        src/windows/runtimepaths_win.cpp
+        src/windows/setdefault_win.cpp
+        src/windows/settingswindow_win.cpp
+        src/windows/singleinstance_win.cpp
+        src/windows/storage_win.cpp
+        src/windows/tray_win.cpp
+        src/windows/useridentity_win.cpp
+        src/windows/useridentity_win.h)
+    qt_add_resources(luch "windows-tray" PREFIX "/Luch"
+        FILES assets/luch-32.png assets/luch-48.png assets/luch-64.png)
+    set(luch_icon_resolver ui/AppIconResolver.qml)
 else()
-    message(FATAL_ERROR "Luch supports Linux and macOS")
+    message(FATAL_ERROR "Luch supports Linux, macOS and Windows")
 endif()
 
 qt_add_qml_module(luch
@@ -242,6 +282,8 @@ set_target_properties(luch-urlclean-engine PROPERTIES
 target_include_directories(luch-urlclean-engine PUBLIC src/core)
 if(APPLE)
     target_sources(luch-urlclean-engine PRIVATE src/mac/listsdir_mac.cpp)
+elseif(WIN32)
+    target_sources(luch-urlclean-engine PRIVATE src/windows/listsdir_win.cpp)
 else()
     target_sources(luch-urlclean-engine PRIVATE src/linux/listsdir_linux.cpp)
     set(LUCH_INSTALLED_LISTS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/luch/lists")
@@ -251,7 +293,7 @@ endif()
 target_link_libraries(luch-urlclean-engine PUBLIC Qt6::Core)
 
 # Stage plugins over the URL-cleaning engine: each calls one stage of
-# luch-urlclean-engine and ships as a runtime-loadable .so and JSON manifest.
+# luch-urlclean-engine and ships as a runtime-loadable library and JSON manifest.
 add_library(luch-plugin-debounce MODULE
     src/plugins/debounce/debounceplugin.cpp
     src/plugins/debounce/debounceplugin.h
@@ -304,6 +346,22 @@ if(APPLE)
     luch_bundle_plugin(debounce src/plugins/debounce/debounceplugin.json)
     luch_bundle_plugin(brave-clean-url src/plugins/brave-clean-url/bravecleanurlplugin.json)
     install(TARGETS luch BUNDLE DESTINATION ".")
+elseif(WIN32)
+    # Luch runs from any folder, with what it needs beside it. The build
+    # directory has the same layout.
+    foreach(list clean-urls.json debounce.json public_suffix_list.dat query-filter.json)
+        configure_file("assets/lists/${list}" "lists/${list}" COPYONLY)
+    endforeach()
+
+    function(luch_place_plugin id manifest)
+        configure_file("${manifest}" "luch-plugins/${id}.json" COPYONLY)
+        set_target_properties(luch-plugin-${id} PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:luch>/luch-plugins")
+        add_dependencies(luch luch-plugin-${id})
+    endfunction()
+
+    luch_place_plugin(debounce src/plugins/debounce/debounceplugin.json)
+    luch_place_plugin(brave-clean-url src/plugins/brave-clean-url/bravecleanurlplugin.json)
 else()
 install(TARGETS luch RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(DIRECTORY assets/lists/

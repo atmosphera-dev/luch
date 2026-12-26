@@ -14,9 +14,13 @@
 #include <thread>
 #include <utility>
 
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#ifdef Q_OS_WIN
+#    include <qt_windows.h>
+#else
+#    include <fcntl.h>
+#    include <sys/stat.h>
+#    include <unistd.h>
+#endif
 
 using namespace Luch;
 
@@ -61,6 +65,101 @@ QByteArray serveOne(QLocalServer &server, const QByteArray &answer)
     return received;
 }
 
+#ifdef Q_OS_WIN
+// Another process that holds the lock. Its file names a process that does not
+// exist, so everybody who tries the lock wants to remove it. For that QLockFile
+// creates a second file beside it, which shows here. The removal fails, because
+// the file is open.
+class HeldLock
+{
+public:
+    explicit HeldLock(const QString &path)
+        : m_path(QDir::toNativeSeparators(path).toStdWString())
+        , m_removal(QFileInfo(path).fileName() + QStringLiteral(".rmlock"))
+    {
+        const auto directory = QDir::toNativeSeparators(QFileInfo(path).path()).toStdWString();
+        m_directory = CreateFileW(directory.c_str(), FILE_LIST_DIRECTORY,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                  OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+                                  nullptr);
+        m_change.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        m_file = CreateFileW(m_path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                             nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const QByteArray nobody("2147483644\nnobody\n\n\n\n");
+        DWORD written = 0;
+        m_held = m_file != INVALID_HANDLE_VALUE
+            && WriteFile(m_file, nobody.constData(), DWORD(nobody.size()), &written, nullptr)
+            && watch();
+    }
+
+    ~HeldLock()
+    {
+        release();
+        DWORD ignored = 0;
+        if (CancelIoEx(m_directory, &m_change))
+            GetOverlappedResult(m_directory, &m_change, &ignored, TRUE);
+        CloseHandle(m_directory);
+        CloseHandle(m_change.hEvent);
+    }
+
+    bool isHeld() const { return m_held; }
+
+    // True once somebody has tried the lock, and tried it again after that.
+    bool waitForWaiter()
+    {
+        return QTest::qWaitFor([this] { return tries() >= 2; }, 30000);
+    }
+
+    void release()
+    {
+        if (!std::exchange(m_held, false))
+            return;
+        CloseHandle(m_file);
+        // Unless a waiter was faster.
+        while (!DeleteFileW(m_path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND)
+            Sleep(1);
+    }
+
+private:
+    Q_DISABLE_COPY(HeldLock)
+
+    bool watch()
+    {
+        return ReadDirectoryChangesW(m_directory, m_changes, sizeof m_changes, FALSE,
+                                     FILE_NOTIFY_CHANGE_FILE_NAME, nullptr, &m_change, nullptr);
+    }
+
+    int tries()
+    {
+        DWORD size = 0;
+        while (GetOverlappedResult(m_directory, &m_change, &size, FALSE)) {
+            for (DWORD at = 0; size > 0;) {
+                const auto *change =
+                    reinterpret_cast<const FILE_NOTIFY_INFORMATION *>(m_changes + at);
+                const auto name = QString::fromWCharArray(
+                    change->FileName, change->FileNameLength / sizeof(wchar_t));
+                if (change->Action == FILE_ACTION_ADDED && name == m_removal)
+                    ++m_tries;
+                if (change->NextEntryOffset == 0)
+                    break;
+                at += change->NextEntryOffset;
+            }
+            if (!watch())
+                break;
+        }
+        return m_tries;
+    }
+
+    std::wstring m_path;
+    QString m_removal;
+    HANDLE m_directory = INVALID_HANDLE_VALUE;
+    HANDLE m_file = INVALID_HANDLE_VALUE;
+    OVERLAPPED m_change{};
+    alignas(DWORD) char m_changes[4096];
+    int m_tries = 0;
+    bool m_held = false;
+};
+#else
 // Another process that holds the lock. QLockFile reads the lock file to see
 // whether its owner is alive, so a pipe in its place shows who wants the lock
 // and holds them there.
@@ -111,6 +210,7 @@ private:
     bool m_held;
     int m_pipe = -1;
 };
+#endif
 
 } // namespace
 
@@ -128,11 +228,12 @@ class SocketHandoffTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
-        QVERIFY(!testConfigHome(m_home).isEmpty());
+        const QString config = testConfigHome(m_home);
+        QVERIFY(!config.isEmpty());
         qputenv("XDG_RUNTIME_DIR", QFile::encodeName(m_home.path()));
         m_socket = Platform::channelName();
         m_lock = Platform::lockPath(QStringLiteral("luch.sock"));
-        QVERIFY(m_lock.startsWith(m_home.path()));
+        QVERIFY(m_lock.startsWith(m_home.path()) || m_lock.startsWith(config));
         QVERIFY(QDir().mkpath(QFileInfo(m_lock).path()));
     }
 
@@ -150,17 +251,22 @@ private Q_SLOTS:
     // whatever its socket looked like before.
     void aClaimWaitsForTheOneInProgress()
     {
+#ifdef Q_OS_WIN
+        const bool leftBehind = false; // a pipe ends with its process
+#else
+        const bool leftBehind = true;
         QFile leftover(m_socket); // nobody answers here
         QVERIFY(leftover.open(QIODevice::WriteOnly));
         leftover.close();
+#endif
         HeldLock other(m_lock);
         QVERIFY(other.isHeld());
         bool keptHere = true;
         std::thread second([&] { keptHere = SingleInstance().tryClaim(link()); });
         const bool waiting = other.waitForWaiter();
-        const bool untouched = channelExists(m_socket);
+        const bool untouched = channelExists(m_socket) == leftBehind;
         QLocalServer owner;
-        QFile::remove(m_socket);
+        QLocalServer::removeServer(m_socket);
         const bool listening = owner.listen(m_socket);
         other.release();
         serveOne(owner, kAnswer);
@@ -236,6 +342,30 @@ private Q_SLOTS:
         }
     }
 
+#ifdef Q_OS_WIN
+    // A pipe can report the answer and the end before it reports that the link
+    // was written. Here it never does, because the owner stops reading.
+    void anAnswerCountsBeforeTheWriteIsDone()
+    {
+        QSemaphore listening;
+        std::thread owner([&] {
+            QLocalServer server;
+            const bool ready = server.listen(m_socket);
+            listening.release();
+            if (!ready || !server.waitForNewConnection(30000))
+                return;
+            QLocalSocket *const client = server.nextPendingConnection();
+            client->setReadBufferSize(1);
+            client->write(kAnswer);
+            client->waitForBytesWritten();
+        });
+        listening.acquire();
+        const bool keptHere = SingleInstance().tryClaim(longLink(), 30000);
+        owner.join();
+        QVERIFY(!keptHere);
+    }
+#endif
+
     // The line fits into the socket, so sending it proves nothing.
     void aHungOwnerDoesNotKeepTheLink()
     {
@@ -282,17 +412,20 @@ private Q_SLOTS:
         QVERIFY(owner.tryClaim(link()));
         QLocalSocket client;
         QStringList arrived;
+        qint64 read = 0;
         connect(&owner, &SingleInstance::targetArrived, this, [&](const QString &url) {
-            arrived << url;
-            // Not told before the link has a place here.
+            // Not told before the link has a place here. The links before this one
+            // have theirs, and their answers can be here already.
             client.waitForReadyRead(0);
-            QCOMPARE(client.bytesAvailable(), 0);
+            QVERIFY(read + client.bytesAvailable() <= arrived.size() * kAnswer.size());
+            arrived << url;
         });
         client.connectToServer(m_socket);
         QVERIFY(client.waitForConnected());
         client.write("https://one.test/\nhttps://two.test/\nhttps://thr");
         QTRY_COMPARE(client.bytesAvailable(), 2 * kAnswer.size());
         QCOMPARE(client.readAll(), kAnswer + kAnswer);
+        read = 2 * kAnswer.size();
         client.write("ee.test/\n");
         QTRY_COMPARE(client.bytesAvailable(), kAnswer.size());
         QCOMPARE(client.readAll(), kAnswer);
@@ -334,8 +467,11 @@ private Q_SLOTS:
         client.connectToServer(m_socket);
         QVERIFY(client.waitForConnected());
         if (accepted)
-            QCoreApplication::processEvents();
+            QTRY_VERIFY(owner.findChild<QLocalSocket *>());
         client.write("https://late.test/\n");
+#ifdef Q_OS_WIN
+        if (accepted) // a pipe holds nothing that nobody reads
+#endif
         QVERIFY(client.waitForBytesWritten());
         owner.leave();
         QVERIFY(!channelExists(m_socket));

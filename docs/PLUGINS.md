@@ -2,14 +2,14 @@
 
 [Back to the README](../README.md#plugins-and-settings)
 
-Luch loads native `.so` plugins through `QPluginLoader`. They run as a
+Luch loads native plugins (`.so`, on Windows `.dll`) through `QPluginLoader`. They run as a
 sequential chain over three phases, **Unwrap -> Clean -> Detect**, and each run
 adds a slice of data to the target's payload.
 
 ## Discovery and manifests
 
-Install a pair named `<id>.so` and `<id>.json` in a discovery directory. The
-manifest's `id` must match both file names:
+Install a pair named `<id>.so` (or `<id>.dll`) and `<id>.json` in a discovery
+directory. The manifest's `id` must match both file names:
 
 ```json
 {
@@ -40,6 +40,14 @@ On macOS:
 | 1 | `$LUCH_PLUGINS_DIR`, if set |
 | 2 | `~/Library/Application Support/luch/plugins/` |
 | 3 | inside `Luch.app` |
+
+On Windows:
+
+| Order | Directory |
+| --- | --- |
+| 1 | `%LUCH_PLUGINS_DIR%`, if set |
+| 2 | `%LOCALAPPDATA%\luch\plugins` |
+| 3 | `luch-plugins` beside `luch.exe` |
 
 Discovery order does not affect execution order: Unwrap, then Clean, then
 Detect. Within Unwrap, offline plugins run before online ones; otherwise the

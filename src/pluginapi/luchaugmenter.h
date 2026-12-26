@@ -7,7 +7,7 @@
 // structs.
 //
 // Contract:
-//  - Manifest = sidecar <id>.json next to the .so:
+//  - Manifest = sidecar <id>.json next to the .so (.dll on Windows):
 //    {"id","title","description","phase","inet"}.
 //    "phase" ∈ {"unwrap","clean","detect"} — the closed, system-owned
 //    phase ladder; unknown/missing → invalid manifest. "inet"

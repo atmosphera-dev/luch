@@ -1,0 +1,73 @@
+#include "commandline_win.h"
+
+#include "platform.h"
+
+#include <qt_windows.h>
+
+#include <cstdio>
+#include <io.h>
+
+namespace Luch {
+
+std::optional<QString> singleArgument(QStringView commandLine)
+{
+    const auto isBlank = [](QChar character) {
+        return character == u' ' || character == u'\t';
+    };
+    // The program ends at the first blank outside of quotes.
+    qsizetype at = 0;
+    bool quoted = false;
+    for (; at < commandLine.size() && (quoted || !isBlank(commandLine.at(at))); ++at) {
+        if (commandLine.at(at) == u'"')
+            quoted = !quoted;
+    }
+    while (at < commandLine.size() && isBlank(commandLine.at(at)))
+        ++at;
+
+    const QStringView rest = commandLine.sliced(at);
+    if (!rest.startsWith(kSingleArgument))
+        return std::nullopt;
+    const QStringView link = rest.sliced(kSingleArgument.size());
+    if (link.isEmpty())
+        return QString();
+    if (!isBlank(link.front()))
+        return std::nullopt; // another, longer option
+    return link.sliced(1).toString();
+}
+
+namespace Platform {
+
+namespace {
+
+// Asks the C library and not GetStdHandle(), which can name a handle that this
+// process never got.
+bool isOpen(std::FILE *stream)
+{
+    const int descriptor = _fileno(stream);
+    return descriptor >= 0 && _get_osfhandle(descriptor) >= 0;
+}
+
+} // namespace
+
+// Luch is a windowed program, so that a link opens no console. In return Windows
+// does not connect it to the one it is started from.
+void attachConsole()
+{
+    // Output that goes to a file or a pipe stays as it is.
+    if (isOpen(stdout) || isOpen(stderr))
+        return;
+    if (!AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    [[maybe_unused]] const auto *output = std::freopen("CONOUT$", "w", stdout);
+    [[maybe_unused]] const auto *errors = std::freopen("CONOUT$", "w", stderr);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+}
+
+std::optional<QString> systemLink()
+{
+    // Not from argv: it has lost the quotes, and splits at spaces.
+    return singleArgument(QStringView(GetCommandLineW()));
+}
+
+} // namespace Platform
+} // namespace Luch

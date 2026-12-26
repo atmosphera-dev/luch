@@ -21,6 +21,7 @@ class PickerArgumentsTest : public QObject
         auto env = QProcessEnvironment::systemEnvironment();
         env.insert(QStringLiteral("HOME"), home);
         env.insert(QStringLiteral("CFFIXED_USER_HOME"), home);
+        env.insert(QStringLiteral("USERPROFILE"), QDir::toNativeSeparators(home));
         env.insert(QStringLiteral("XDG_CONFIG_HOME"), home + QStringLiteral("/Library/Preferences"));
         env.insert(QStringLiteral("XDG_RUNTIME_DIR"), home);
         env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"),
@@ -64,10 +65,13 @@ private Q_SLOTS:
         QVERIFY(m_home.isValid());
         const QDir home(m_home.path());
         QVERIFY(home.mkpath(QStringLiteral("Library/Application Support")));
-        QVERIFY(home.mkpath(QStringLiteral("Library/Preferences/luch")));
-        QFile settings(home.filePath(QStringLiteral("Library/Preferences/luch/settings.json")));
-        QVERIFY(settings.open(QIODevice::WriteOnly));
-        QVERIFY(settings.write(R"({"logPayload":true})") > 0);
+        for (const QString &directory : {QStringLiteral("Library/Preferences/luch"),
+                                         QStringLiteral("AppData/Local/luch")}) {
+            QVERIFY(home.mkpath(directory));
+            QFile settings(home.filePath(directory + QStringLiteral("/settings.json")));
+            QVERIFY(settings.open(QIODevice::WriteOnly));
+            QVERIFY(settings.write(R"({"logPayload":true})") > 0);
+        }
     }
 
     void everyTargetEntersOnePickerInOrder()
