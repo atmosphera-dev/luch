@@ -117,6 +117,19 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(text(), QStringLiteral("luch: --inspect needs a target"), 30000);
     }
 
+    void theOtherStreamStaysAtThePrompt()
+    {
+        const QString message = QStringLiteral("--inspect needs a target");
+        QVERIFY(!screenText().contains(message));
+        QVERIFY(runAtPrompt(quotedLuch() + QStringLiteral(" --inspect >NUL")));
+        QTRY_VERIFY2_WITH_TIMEOUT(screenText().contains(message), qPrintable(screenText()), 30000);
+
+        const auto answers = [this] { return screenText().count(m_answer); };
+        const auto before = answers();
+        QVERIFY(runAtPrompt(quotedLuch() + QStringLiteral(" --version 2>NUL")));
+        QTRY_COMPARE_WITH_TIMEOUT(answers(), before + 1, 30000);
+    }
+
     // Closing the terminal would end every program that is still connected to it.
     void theTrayLeavesThePrompt()
     {

@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <io.h>
+#include <tuple>
 #include <utility>
 
 namespace Luch {
@@ -42,16 +43,21 @@ std::optional<QString> singleArgument(QStringView commandLine)
 }
 
 namespace {
-bool consoleAttached = false; // by us
+// Connected to the console by us.
+bool ownOutput = false;
+bool ownErrors = false;
 } // namespace
 
 void leaveConsole()
 {
-    if (!std::exchange(consoleAttached, false))
-        return;
-    [[maybe_unused]] const auto *output = std::freopen("NUL", "w", stdout);
-    [[maybe_unused]] const auto *errors = std::freopen("NUL", "w", stderr);
-    FreeConsole();
+    const bool output = std::exchange(ownOutput, false);
+    const bool errors = std::exchange(ownErrors, false);
+    if (output)
+        std::ignore = std::freopen("NUL", "w", stdout);
+    if (errors)
+        std::ignore = std::freopen("NUL", "w", stderr);
+    if (output || errors)
+        FreeConsole();
 }
 
 namespace Platform {
@@ -63,7 +69,7 @@ namespace {
 bool isOpen(std::FILE *stream)
 {
     const int descriptor = _fileno(stream);
-    return descriptor >= 0 && _get_osfhandle(descriptor) >= 0;
+    return descriptor >= 0 && _get_osfhandle(descriptor) > 0;
 }
 
 } // namespace
@@ -76,14 +82,18 @@ void attachConsole()
     // to the debugger if there is no console, whether stderr is open or not.
     if (isOpen(stderr))
         qputenv("QT_ASSUME_STDERR_HAS_CONSOLE", "1");
-    if (isOpen(stdout) || isOpen(stderr))
+    const bool needsOutput = !isOpen(stdout);
+    const bool needsErrors = !isOpen(stderr);
+    if ((!needsOutput && !needsErrors) || !AttachConsole(ATTACH_PARENT_PROCESS))
         return;
-    if (!AttachConsole(ATTACH_PARENT_PROCESS))
-        return;
-    consoleAttached = true;
-    [[maybe_unused]] const auto *output = std::freopen("CONOUT$", "w", stdout);
-    [[maybe_unused]] const auto *errors = std::freopen("CONOUT$", "w", stderr);
-    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    ownOutput = needsOutput;
+    ownErrors = needsErrors;
+    if (needsOutput)
+        std::ignore = std::freopen("CONOUT$", "w", stdout);
+    if (needsErrors) {
+        std::ignore = std::freopen("CONOUT$", "w", stderr);
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+    }
 }
 
 std::optional<QString> systemLink()
