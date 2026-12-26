@@ -213,10 +213,11 @@ zip and starts Luch from it a few times; its windows appear for a moment.
 ### Unpack and start
 
 1. Unpack the zip to a folder where it can stay, for example
-   `%LOCALAPPDATA%\Programs`. Everything is in one folder, `Luch`. There is
-   nothing to install, and you do not need to be an administrator.
-2. Open `luch.exe` in it. The program is not signed, so Windows may stop a
-   downloaded copy with "Windows protected your PC".
+   `C:\Users\<you>\AppData\Local\Programs`. "Extract All" does not accept
+   `%LOCALAPPDATA%`, so write the path out. Everything is in one folder, `Luch`.
+   There is nothing to install, and you do not need to be an administrator.
+2. Open `luch.exe` in it; Explorer usually shows it as `luch`. The program is not
+   signed, so Windows may stop a downloaded copy with "Windows protected your PC".
 3. If you trust the copy, click "More info", then "Run anyway".
 
 Luch opens no window. Its icon is in the notification area of the taskbar, maybe
@@ -232,13 +233,18 @@ come back by itself after a restart.
 Windows lets only you choose the default browser. "Make Luch the default browser"
 in the menu registers Luch for your account and opens the settings of Windows;
 press "Set default" for Luch there. You can also open Settings > Apps > Default
-apps > Luch yourself. HTML files are chosen on the same page.
+apps > Luch yourself. The button also chooses Luch for `.htm` and `.html` files, not
+for `.xhtml`; you can change each of them on the same page.
+
+With the first link and the first HTML file, Windows may ask once more which app to
+use: choose Luch and "Always".
 
 `luch.exe --set-default` does the same. It succeeds only if Luch is the default
 for both `http` and `https`, so it fails the first time: choose Luch, then run it
 again to check.
 
-If you move the folder, open `luch.exe` once in its new place.
+If you move the folder, open `luch.exe` once in its new place. Until then, links
+open nothing.
 
 ### Use it
 
@@ -277,7 +283,8 @@ parts of a link as commands.
 - There is no network filter for plugins. Offline plugins run on their own
   worker, but Windows does not stop them from using the network. The bundled
   plugins make no requests.
-- Nothing is blurred behind the picker; it has a solid background.
+- Nothing is blurred behind the picker. Its background is darker instead, and what is
+  behind it still shows through.
 - x64 only.
 - Browsers that come only from the Microsoft Store are not listed.
 
