@@ -1,16 +1,16 @@
 #include "traylock.h"
 
+#include "runtimepaths.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QLockFile>
-#include <QStandardPaths>
 
 namespace Luch {
 
 QString trayLockPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
-        + QStringLiteral("/luch-tray.lock");
+    return Platform::lockPath(QStringLiteral("luch-tray"));
 }
 
 bool claimTray(QLockFile &lock)

@@ -1,3 +1,5 @@
+#include "channel-state.h"
+#include "runtimepaths.h"
 #include "singleinstance.h"
 #include "target.h"
 
@@ -12,7 +14,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
-#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -49,11 +50,7 @@ bool busNameTaken()
 
 bool ownsRequestedRoute()
 {
-    return usesSocketRoute()
-        ? QFile::exists(QStandardPaths::writableLocation(
-                            QStandardPaths::RuntimeLocation)
-                        + QStringLiteral("/luch.sock"))
-        : busNameTaken();
+    return usesSocketRoute() ? channelExists(Platform::channelName()) : busNameTaken();
 }
 
 // The process that is already running. Prints what each forwarded argument

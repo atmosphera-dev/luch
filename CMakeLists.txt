@@ -26,6 +26,7 @@ qt_add_executable(luch
     src/core/backdrop.h
     src/core/browserregistry.cpp
     src/core/browserregistry.h
+    src/core/channel.h
     src/core/config.cpp
     src/core/config.h
     src/core/delivery.h
@@ -51,6 +52,7 @@ qt_add_executable(luch
     src/core/platform.h
     src/core/queue.cpp
     src/core/queue.h
+    src/core/runtimepaths.h
     src/core/settings.cpp
     src/core/settings.h
     src/core/settingswindow.cpp
@@ -83,7 +85,9 @@ qt_add_executable(luch
 # What Linux and macOS share.
 if(UNIX)
     target_sources(luch PRIVATE
+        src/posix/channel_posix.cpp
         src/posix/pickerprocess_posix.cpp
+        src/posix/runtimepaths_posix.cpp
         src/posix/storage_posix.cpp)
 endif()
 

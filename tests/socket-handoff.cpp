@@ -1,4 +1,6 @@
+#include "channel-state.h"
 #include "platform.h"
+#include "runtimepaths.h"
 #include "singleinstance.h"
 #include "target.h"
 #include "test-config-home.h"
@@ -121,17 +123,17 @@ class SocketHandoffTest : public QObject
     // default temporary directory there takes 48.
     QTemporaryDir m_home{QDir::tempPath() + QStringLiteral("/XXXXXX")};
     QString m_socket;
+    QString m_lock;
 
 private Q_SLOTS:
     void initTestCase()
     {
         QVERIFY(!testConfigHome(m_home).isEmpty());
         qputenv("XDG_RUNTIME_DIR", QFile::encodeName(m_home.path()));
-        const QString directory =
-            QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-        QVERIFY(directory.startsWith(m_home.path()));
-        QVERIFY(QDir().mkpath(directory));
-        m_socket = directory + QStringLiteral("/luch.sock");
+        m_socket = Platform::channelName();
+        m_lock = Platform::lockPath(QStringLiteral("luch.sock"));
+        QVERIFY(m_lock.startsWith(m_home.path()));
+        QVERIFY(QDir().mkpath(QFileInfo(m_lock).path()));
     }
 
     void aLinkThatWasNotSentStaysHere()
@@ -141,7 +143,7 @@ private Q_SLOTS:
         QVERIFY(SingleInstance().tryClaim(longLink(), 1000));
         // The other one may recover, so its socket is not taken away.
         QVERIFY(hung.isListening());
-        QVERIFY(QFile::exists(m_socket));
+        QVERIFY(channelExists(m_socket));
     }
 
     // Another process holds the lock until it listens: that one is the owner,
@@ -151,12 +153,12 @@ private Q_SLOTS:
         QFile leftover(m_socket); // nobody answers here
         QVERIFY(leftover.open(QIODevice::WriteOnly));
         leftover.close();
-        HeldLock other(m_socket + QStringLiteral(".lock"));
+        HeldLock other(m_lock);
         QVERIFY(other.isHeld());
         bool keptHere = true;
         std::thread second([&] { keptHere = SingleInstance().tryClaim(link()); });
         const bool waiting = other.waitForWaiter();
-        const bool untouched = QFile::exists(m_socket);
+        const bool untouched = channelExists(m_socket);
         QLocalServer owner;
         QFile::remove(m_socket);
         const bool listening = owner.listen(m_socket);
@@ -181,18 +183,18 @@ private Q_SLOTS:
             leave.acquire();
         });
         claimed.acquire();
-        HeldLock other(m_socket + QStringLiteral(".lock"));
+        HeldLock other(m_lock);
         const bool locked = other.isHeld();
         leave.release();
         const bool waiting = other.waitForWaiter();
-        const bool kept = QFile::exists(m_socket);
+        const bool kept = channelExists(m_socket);
         other.release();
         owner.join();
         QVERIFY(keptHere);
         QVERIFY(locked);
         QVERIFY(waiting);
         QVERIFY(kept);
-        QVERIFY(!QFile::exists(m_socket));
+        QVERIFY(!channelExists(m_socket));
     }
 
     void aLongLinkArrivesWhole()
@@ -240,7 +242,7 @@ private Q_SLOTS:
         QLocalServer hung;
         QVERIFY2(hung.listen(m_socket), qPrintable(hung.errorString()));
         QVERIFY(SingleInstance().tryClaim(link(), 1000));
-        QVERIFY(QFile::exists(m_socket));
+        QVERIFY(channelExists(m_socket));
     }
 
     void anOwnerThatExitsWithoutAnAnswerLeavesTheLink_data()
@@ -336,7 +338,7 @@ private Q_SLOTS:
         client.write("https://late.test/\n");
         QVERIFY(client.waitForBytesWritten());
         owner.leave();
-        QVERIFY(!QFile::exists(m_socket));
+        QVERIFY(!channelExists(m_socket));
         QTRY_COMPARE(client.state(), QLocalSocket::UnconnectedState);
         QCOMPARE(client.readAll(), QByteArray());
         QCOMPARE(arrived.size(), 0);

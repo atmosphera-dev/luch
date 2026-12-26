@@ -1,13 +1,14 @@
 #include "singleinstance.h"
 
+#include "channel.h"
 #include "platform.h"
+#include "runtimepaths.h"
 #include "target.h"
 
 #include <QDeadlineTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
-#include <QStandardPaths>
 
 #include <utility>
 
@@ -18,16 +19,10 @@ namespace {
 // process that died is taken over at once.
 constexpr int kLockWaitMs = 5000;
 
-QString socketPath()
-{
-    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
-        + QStringLiteral("/luch.sock");
-}
-
 // Held while the socket changes hands.
-QString lockPath()
+QString channelLock()
 {
-    return socketPath() + QStringLiteral(".lock");
+    return Platform::lockPath(QStringLiteral("luch.sock"));
 }
 
 // The socket carries one target per line. A link can hold line breaks of its
@@ -82,8 +77,8 @@ void SingleInstance::leave()
         return;
     // Closing removes the socket by name. Without the lock that could be the
     // one of the next owner.
-    QLockFile lock(lockPath());
-    lock.tryLock(kLockWaitMs);
+    QLockFile lock(channelLock());
+    Platform::takeLock(lock, kLockWaitMs);
     m_server->close();
     // Closes the connections too, which tells their senders.
     delete std::exchange(m_server, nullptr);
@@ -106,6 +101,14 @@ bool SingleInstance::tryClaim(const Target &target, int answerLimitMs)
         QLocalSocket owner;
         if (claimSocket(owner))
             return true;
+        switch (Platform::identifyOwner(owner)) {
+        case Platform::ChannelOwner::ThisUser:
+            break;
+        case Platform::ChannelOwner::SomebodyElse:
+            return true; // it does not get to see the link
+        case Platform::ChannelOwner::Gone:
+            continue;
+        }
         switch (handOver(owner, socketLine(argument), answerLimitMs)) {
         case Handoff::Received:
             return false;
@@ -123,21 +126,24 @@ bool SingleInstance::tryClaim(const Target &target, int answerLimitMs)
 // that nobody answers on while we hold the lock was left behind.
 bool SingleInstance::claimSocket(QLocalSocket &owner)
 {
-    QLockFile lock(lockPath());
-    const bool locked = lock.tryLock(kLockWaitMs);
-    owner.connectToServer(socketPath());
+    QLockFile lock(channelLock());
+    const bool locked = Platform::takeLock(lock, kLockWaitMs);
+    owner.connectToServer(Platform::channelName());
     if (owner.waitForConnected(1000))
         return false;
     if (locked)
-        QLocalServer::removeServer(socketPath());
-    listenOnSocket(); // if not, run standalone rather than drop the target
+        QLocalServer::removeServer(Platform::channelName());
+    // If it does not listen, run standalone rather than drop the target.
+    if (locked || Platform::channelHasOneServer())
+        listenOnSocket();
     return true;
 }
 
 void SingleInstance::listenOnSocket()
 {
     m_server = new QLocalServer(this);
-    if (!m_server->listen(socketPath())) {
+    Platform::protectChannel(*m_server);
+    if (!m_server->listen(Platform::channelName())) {
         delete m_server;
         m_server = nullptr;
         return;

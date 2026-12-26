@@ -38,6 +38,9 @@ set(luch_json_sources ../src/core/atomicjson.cpp ../src/core/storage.h
     ../src/posix/storage_posix.cpp)
 set(luch_settings_sources ${luch_json_sources}
     ../src/core/settings.cpp ../src/core/settings.h)
+set(luch_channel_sources
+    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp
+    ../src/posix/channel_posix.cpp ../src/posix/runtimepaths_posix.cpp)
 set(luch_launcher_sources ../src/core/focustoken.h
     ../src/core/launcher.cpp ../src/core/launcher.h
     ../src/core/launcherbackend.cpp ../src/core/launchrequest.cpp
@@ -81,7 +84,8 @@ target_include_directories(test-start-mode PRIVATE ../src/core)
 target_link_libraries(test-start-mode PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME start-mode COMMAND test-start-mode)
 
-add_executable(test-tray-lock tray-lock.cpp ../src/core/traylock.cpp)
+add_executable(test-tray-lock tray-lock.cpp ../src/core/traylock.cpp
+    ../src/posix/runtimepaths_posix.cpp)
 target_include_directories(test-tray-lock PRIVATE ../src/core)
 target_link_libraries(test-tray-lock PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tray-lock COMMAND test-tray-lock)
@@ -190,8 +194,8 @@ add_executable(test-picker-focus picker-focus.cpp recording-backend.h
 target_include_directories(test-picker-focus PRIVATE ../src/core)
 target_link_libraries(test-picker-focus PRIVATE Qt6::Quick Qt6::Test)
 add_test(NAME picker-focus COMMAND test-picker-focus)
-add_executable(test-target-forwarding target-forwarding.cpp
-    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
+add_executable(test-target-forwarding target-forwarding.cpp channel-state.h
+    ${luch_channel_sources})
 add_executable(test-plugin-restrictions plugin-restrictions.cpp
     ../src/core/augmentationpipeline.cpp ../src/core/augmentationpipeline.h
     ../src/core/worker/inetworker.cpp ../src/core/worker/inetworker.h
@@ -243,12 +247,18 @@ add_test(NAME target-forwarding-socket COMMAND test-target-forwarding)
 set_tests_properties(target-forwarding-socket PROPERTIES
     ENVIRONMENT "LUCH_TEST_ROUTE=socket")
 
-add_executable(test-socket-handoff socket-handoff.cpp
-    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
+add_executable(test-socket-handoff socket-handoff.cpp channel-state.h
+    ${luch_channel_sources})
 target_include_directories(test-socket-handoff PRIVATE ../src/core)
 target_link_libraries(test-socket-handoff PRIVATE Qt6::Network Qt6::Test)
 add_test(NAME socket-handoff COMMAND test-socket-handoff)
 set_tests_properties(socket-handoff PROPERTIES TIMEOUT 60)
+
+add_executable(test-channel-owner channel-owner.cpp
+    ../src/core/singleinstance.cpp ../src/core/singleinstance.h ../src/core/target.cpp)
+target_include_directories(test-channel-owner PRIVATE ../src/core)
+target_link_libraries(test-channel-owner PRIVATE Qt6::Network Qt6::Test)
+add_test(NAME channel-owner COMMAND test-channel-owner)
 
 set_tests_properties(setting-toggle tray-menu settings-reopen PROPERTIES
     ENVIRONMENT QT_QPA_PLATFORM=offscreen)
