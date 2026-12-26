@@ -271,6 +271,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME browser-precedence COMMAND test-browser-precedence)
 
     add_executable(test-set-default set-default.cpp)
+    target_include_directories(test-set-default PRIVATE ../src/linux)
     target_compile_definitions(test-set-default PRIVATE
         LUCH_EXECUTABLE="$<TARGET_FILE:luch>"
         XDG_MIME_STAND_IN="${CMAKE_CURRENT_SOURCE_DIR}/xdg-mime-stand-in.sh")

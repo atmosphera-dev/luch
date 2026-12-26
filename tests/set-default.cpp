@@ -1,3 +1,5 @@
+#include "setdefault_linux.h"
+
 #include <QDir>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -65,6 +67,18 @@ private Q_SLOTS:
         m_environment.insert(QStringLiteral("HOME"), m_home->path());
         m_environment.insert(QStringLiteral("PATH"), path(QStringLiteral("bin")));
         m_environment.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
+    }
+
+    void everySchemeDecides()
+    {
+        const QString luch = QStringLiteral("luch.desktop");
+        const QString other = QStringLiteral("other.desktop");
+        QVERIFY(Luch::isDefaultHandler(luch, {luch, luch}));
+        QVERIFY(!Luch::isDefaultHandler(luch, {luch, other}));
+        QVERIFY(!Luch::isDefaultHandler(luch, {other, luch}));
+        QVERIFY(!Luch::isDefaultHandler(luch, {other, other}));
+        QVERIFY(!Luch::isDefaultHandler(luch, {luch, QString()}));
+        QVERIFY(!Luch::isDefaultHandler(luch, {}));
     }
 
     void replacesTheOtherDefault()
