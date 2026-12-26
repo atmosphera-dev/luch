@@ -20,8 +20,8 @@ const QString kOpenSettings = QStringLiteral("open settings");
 Handoff askTray(int limitMs)
 {
     QLocalSocket tray;
-    tray.connectToServer(trayChannelName());
-    if (!tray.waitForConnected(limitMs))
+    if (Platform::connectToOwner(tray, trayChannelName(), limitMs)
+        != Platform::Connection::Made)
         return Handoff::Closed;
     switch (Platform::identifyOwner(tray)) {
     case Platform::ChannelOwner::ThisUser: // which may come to the front now

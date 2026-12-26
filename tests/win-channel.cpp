@@ -117,6 +117,43 @@ private Q_SLOTS:
         QVERIFY(userOfProcess(4) != ownUser()); // Windows itself
     }
 
+    // What a server could do in our name.
+    void aServerOnlyLearnsWhoConnects()
+    {
+        QLocalServer server;
+        Platform::protectChannel(server);
+        QVERIFY2(server.listen(Platform::channelName()), qPrintable(server.errorString()));
+        QLocalSocket client;
+        QCOMPARE(Platform::connectToOwner(client, Platform::channelName(), 1000),
+                 Platform::Connection::Made);
+        QCOMPARE(Platform::identifyOwner(client), Platform::ChannelOwner::ThisUser);
+        QVERIFY(server.waitForNewConnection(30000));
+        QLocalSocket *const connection = server.nextPendingConnection();
+        client.write("a\n"); // Windows asks for something to be read first
+        QTRY_VERIFY(connection->canReadLine());
+        connection->readLine();
+        QVERIFY(ImpersonateNamedPipeClient(
+            reinterpret_cast<HANDLE>(connection->socketDescriptor())));
+        HANDLE token = nullptr;
+        const bool opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &token);
+        RevertToSelf();
+        QVERIFY(opened);
+        SECURITY_IMPERSONATION_LEVEL level{};
+        DWORD size = 0;
+        const bool known = GetTokenInformation(token, TokenImpersonationLevel, &level,
+                                               sizeof level, &size);
+        CloseHandle(token);
+        QVERIFY(known);
+        QCOMPARE(int(level), int(SecurityIdentification));
+    }
+
+    void nobodyListens()
+    {
+        QLocalSocket client;
+        QCOMPARE(Platform::connectToOwner(client, Platform::channelName(), 1000),
+                 Platform::Connection::NoServer);
+    }
+
     void theOwnerIsIdentifiedWhileItLives()
     {
         QLocalServer server;

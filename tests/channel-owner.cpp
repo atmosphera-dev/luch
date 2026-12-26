@@ -51,6 +51,16 @@ bool Platform::channelHasOneServer()
     return fake.oneServer;
 }
 
+Platform::Connection Platform::connectToOwner(QLocalSocket &socket, const QString &name,
+                                              int waitMs)
+{
+    socket.connectToServer(name);
+    if (socket.waitForConnected(waitMs))
+        return Connection::Made;
+    return socket.error() == QLocalSocket::ServerNotFoundError ? Connection::NoServer
+                                                               : Connection::Refused;
+}
+
 Platform::ChannelOwner Platform::identifyOwner(const QLocalSocket &)
 {
     return fake.owner();

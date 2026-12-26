@@ -36,12 +36,12 @@ QByteArray socketLine(QString argument)
 }
 
 // Whether to become the owner after connecting to one has failed.
-bool channelIsFree(bool locked, QLocalSocket::LocalSocketError failure)
+bool channelIsFree(bool locked, Platform::Connection connection)
 {
     if (Platform::channelHasOneServer())
         return true; // otherwise listening fails
     // A server that has no room for another connection is still the owner.
-    return locked && failure == QLocalSocket::ServerNotFoundError;
+    return locked && connection == Platform::Connection::NoServer;
 }
 } // namespace
 
@@ -115,13 +115,13 @@ bool SingleInstance::claimSocket(QLocalSocket &owner)
 {
     QLockFile lock(channelLock());
     const bool locked = Platform::takeLock(lock, kLockWaitMs);
-    owner.connectToServer(Platform::channelName());
-    if (owner.waitForConnected(1000))
+    const auto connection = Platform::connectToOwner(owner, Platform::channelName(), 1000);
+    if (connection == Platform::Connection::Made)
         return false;
     if (locked)
         QLocalServer::removeServer(Platform::channelName());
     // If it does not listen, run standalone rather than drop the target.
-    if (channelIsFree(locked, owner.error()))
+    if (channelIsFree(locked, connection))
         listenOnSocket();
     return true;
 }
