@@ -4,9 +4,24 @@
 #include <QScopeGuard>
 
 #include <qt_windows.h>
+#include <aclapi.h>
 #include <sddl.h>
 
 namespace Luch {
+
+namespace {
+
+QString sidText(PSID sid)
+{
+    LPWSTR text = nullptr;
+    if (!ConvertSidToStringSidW(sid, &text))
+        return {};
+    const QString result = QString::fromWCharArray(text);
+    LocalFree(text);
+    return result;
+}
+
+} // namespace
 
 QString userOfProcess(quint32 processId)
 {
@@ -27,12 +42,19 @@ QString userOfProcess(quint32 processId)
     if (size == 0 || !GetTokenInformation(token, TokenUser, buffer.data(), size, &size))
         return {};
 
-    LPWSTR text = nullptr;
-    const auto *user = reinterpret_cast<const TOKEN_USER *>(buffer.constData());
-    if (!ConvertSidToStringSidW(user->User.Sid, &text))
+    return sidText(reinterpret_cast<const TOKEN_USER *>(buffer.constData())->User.Sid);
+}
+
+QString ownerOfPipe(void *pipe)
+{
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR security = nullptr;
+    if (GetSecurityInfo(pipe, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr,
+                        nullptr, nullptr, &security)
+        != ERROR_SUCCESS)
         return {};
-    const QString sid = QString::fromWCharArray(text);
-    LocalFree(text);
+    const QString sid = sidText(owner);
+    LocalFree(security);
     return sid;
 }
 

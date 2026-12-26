@@ -128,6 +128,27 @@ private Q_SLOTS:
         QCOMPARE(Platform::identifyOwner(client), Platform::ChannelOwner::ThisUser);
     }
 
+    // As from another user, but made by this process.
+    void aPipeOfAnotherOwnerIsNotTrusted()
+    {
+        SECURITY_ATTRIBUTES access{sizeof access, nullptr, FALSE};
+        QVERIFY(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            L"O:BAD:(A;;GA;;;WD)", SDDL_REVISION_1, &access.lpSecurityDescriptor, nullptr));
+        const auto release = qScopeGuard([&access] { LocalFree(access.lpSecurityDescriptor); });
+        const QString name = QStringLiteral("\\\\.\\pipe\\") + Platform::channelName();
+        const HANDLE pipe = CreateNamedPipeW(
+            name.toStdWString().c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+            PIPE_TYPE_BYTE, 1, 0, 0, 0, &access);
+        if (pipe == INVALID_HANDLE_VALUE && !qEnvironmentVariableIsSet("CI"))
+            QSKIP("Only an administrator can make a pipe for the administrators.");
+        QVERIFY(pipe != INVALID_HANDLE_VALUE);
+        const auto close = qScopeGuard([pipe] { CloseHandle(pipe); });
+        QLocalSocket client;
+        client.connectToServer(Platform::channelName());
+        QVERIFY(client.waitForConnected());
+        QCOMPARE(Platform::identifyOwner(client), Platform::ChannelOwner::SomebodyElse);
+    }
+
     void onlyThisUserMayConnect()
     {
         QLocalServer server;

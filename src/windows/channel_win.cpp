@@ -22,12 +22,15 @@ bool channelHasOneServer()
 
 ChannelOwner identifyOwner(const QLocalSocket &connection)
 {
-    // Another user could have taken the name first, to collect links.
+    // Another user could have taken the name first, to collect links. The process alone
+    // proves nothing: it only made the pipe, and its number can belong to another one by
+    // now. It has to be ours too, so that a Luch without the rights of an administrator
+    // does not pass links to one that has them.
     const auto pipe = reinterpret_cast<HANDLE>(connection.socketDescriptor());
     ULONG process = 0;
     if (GetNamedPipeServerProcessId(pipe, &process)) {
         const QString user = userOfProcess(process);
-        if (!user.isEmpty() && user == ownUser()) {
+        if (!user.isEmpty() && user == ownUser() && ownerOfPipe(pipe) == user) {
             // The user's click gave this process the right to come to the front.
             // It is the owner that shows the link.
             AllowSetForegroundWindow(process);
