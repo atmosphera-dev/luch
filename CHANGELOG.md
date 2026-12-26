@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.2] - 2026-12-25
 
 ### Fix
 
@@ -10,6 +10,15 @@ creates a missing configuration directory, without which nothing was saved.
 
 On macOS, links opened together keep their order. Before, the first one could
 come up last while Luch was in the menu bar or its settings window was open.
+
+- fix: report success only if Luch is the default (`98eccb3`)
+- fix: keep the order of links opened together (`f343215`)
+- fix: go on if a picker cannot be started without a signal (`0845a2b`)
+
+### Build
+
+Every merge to `main` is built, tested and packaged for Linux and macOS, and a
+version tag prepares the release; see `docs/RELEASING.md`.
 
 ## [0.3.1] - 2026-12-25
 
