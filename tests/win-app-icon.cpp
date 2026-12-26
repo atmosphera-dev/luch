@@ -9,6 +9,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <limits>
+
 using namespace Luch;
 
 class WindowsAppIconTest : public QObject
@@ -105,6 +107,8 @@ private Q_SLOTS:
         QCOMPARE(middle(loadIcon({m_icoFile, 0}, 48)), QColor(Qt::magenta));
         QVERIFY(loadIcon({m_program, 2}, 48).isNull());
         QVERIFY(loadIcon({m_program, -6}, 48).isNull());
+        QVERIFY(loadIcon({m_program, -0x10005}, 48).isNull()); // not number 5
+        QVERIFY(loadIcon({m_program, std::numeric_limits<int>::min()}, 48).isNull());
         QVERIFY(loadIcon({QStringLiteral(LINK_RECORDER)}, 48).isNull());
         QVERIFY(loadIcon({m_folder.filePath(QStringLiteral("missing.exe"))}, 48).isNull());
         QVERIFY(loadIcon({QStringLiteral("shell32.dll")}, 48).isNull());

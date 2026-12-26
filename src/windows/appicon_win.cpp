@@ -69,6 +69,8 @@ namespace {
 
 QImage decodePicture(QByteArrayView data)
 {
+    if (data.isEmpty())
+        return {};
     constexpr DWORD version = 0x00030000;
     const HICON icon = CreateIconFromResourceEx(
         reinterpret_cast<PBYTE>(const_cast<char *>(data.data())), DWORD(data.size()), TRUE,
@@ -120,8 +122,12 @@ BOOL CALLBACK countIcon(HMODULE program, LPCWSTR type, LPWSTR name, LONG_PTR par
 
 HRSRC findIcon(HMODULE program, int index)
 {
-    if (index < 0)
-        return FindResourceW(program, MAKEINTRESOURCEW(-index), RT_GROUP_ICON);
+    if (index < 0) {
+        const qint64 number = -qint64(index);
+        return number <= 0xffff
+            ? FindResourceW(program, MAKEINTRESOURCEW(WORD(number)), RT_GROUP_ICON)
+            : nullptr;
+    }
     IconSearch search{index};
     EnumResourceNamesW(program, RT_GROUP_ICON, countIcon, reinterpret_cast<LONG_PTR>(&search));
     return search.found;
