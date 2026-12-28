@@ -35,7 +35,11 @@ public:
     // Only the tray does this, so that opening a link never changes the registry.
     void trayStarted() override
     {
-        m_channel = listenAsTray([this] { Q_EMIT openedAgain(); });
+        // Later: the second start waits for the answer, and not for the window, which
+        // it would show itself if that took too long.
+        m_channel = listenAsTray([this] {
+            QMetaObject::invokeMethod(this, &OpenRequests::openedAgain, Qt::QueuedConnection);
+        });
         // Before the lock is free: the next tray must not share the pipe with us,
         // and whoever asks now has to become it.
         connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { m_channel.reset(); });
