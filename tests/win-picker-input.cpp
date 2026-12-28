@@ -34,9 +34,10 @@ private Q_SLOTS:
         QFETCH(Input, expected);
         QVERIFY(classifyPickerMessage(WM_KEYDOWN, key) == expected);
         QVERIFY(classifyPickerMessage(WM_SYSKEYDOWN, key) == expected); // with Alt
-        // Alt+Tab switches when Alt goes up: that must not undo the above.
-        QVERIFY(!classifyPickerMessage(WM_KEYUP, key));
-        QVERIFY(!classifyPickerMessage(WM_SYSKEYUP, key));
+        // Only Alt says something when it goes up: the user has stayed.
+        const Input up = key == VK_MENU ? Input(DesktopEvent::PickerInput) : Input();
+        QVERIFY(classifyPickerMessage(WM_KEYUP, key) == up);
+        QVERIFY(classifyPickerMessage(WM_SYSKEYUP, key) == up);
     }
 
     void otherMessages()

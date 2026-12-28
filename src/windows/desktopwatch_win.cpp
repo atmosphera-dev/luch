@@ -31,6 +31,11 @@ std::optional<DesktopEvent> classifyPickerMessage(unsigned message, quintptr key
         default:
             return DesktopEvent::PickerInput;
         }
+    case WM_KEYUP:
+    case WM_SYSKEYUP:
+        // Alt+Tab takes the front when Tab goes down. If Alt comes up here, it was for
+        // nothing, and does not explain a browser that comes to the front later.
+        return key == VK_MENU ? std::optional(DesktopEvent::PickerInput) : std::nullopt;
     case WM_POINTERDOWN: // a finger or a pen
         return DesktopEvent::PickerInput;
     default:
