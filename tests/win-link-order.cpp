@@ -20,6 +20,8 @@ using namespace Luch;
 
 namespace {
 
+constexpr int kAnyLeadMs = 3600000;
+
 void say(const char *word)
 {
     std::printf("%s\n", word);
@@ -32,7 +34,7 @@ int runLink(int limitMs)
     say("started");
     std::string line;
     std::getline(std::cin, line);
-    say(awaitEarlierStarts(limitMs) ? "its turn" : "gave up");
+    say(awaitEarlierStarts(limitMs, kAnyLeadMs) ? "its turn" : "gave up");
     std::getline(std::cin, line);
     Platform::leaveLinkOrder();
     say("left");
@@ -73,6 +75,15 @@ private Q_SLOTS:
         QVERIFY(!startedBefore({2, 5}, {9, 1}));
         QVERIFY(startedBefore({2, 5}, {9, 5}));
         QVERIFY(!startedBefore({2, 5}, {2, 5}));
+    }
+
+    void aStartThatHadItsTimeIsNotAwaited()
+    {
+        const ProcessStart later{7, 100'000'000};
+        QVERIFY(isAwaited({3, 100'000'000}, later, 0));
+        QVERIFY(isAwaited({3, 80'000'000}, later, 2000));
+        QVERIFY(!isAwaited({3, 79'999'999}, later, 2000));
+        QVERIFY(isAwaited({3, 0}, later, kAnyLeadMs));
     }
 
     // An administrator's Luch may have made the mark of one that is not.
@@ -187,7 +198,7 @@ int main(int argc, char **argv)
     if (arguments.contains(QStringLiteral("--link")))
         return runLink(arguments.last().toInt());
     if (arguments.contains(QStringLiteral("--impatient"))) {
-        say(awaitEarlierStarts(100) ? "its turn" : "gave up");
+        say(awaitEarlierStarts(100, kAnyLeadMs) ? "its turn" : "gave up");
         return 0;
     }
     Platform::leaveLinkOrder(); // the test itself has the same program

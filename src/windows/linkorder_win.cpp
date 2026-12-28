@@ -21,8 +21,8 @@ namespace Luch {
 
 namespace {
 
-// On a busy computer a start takes seconds. One that hangs costs this once, for the
-// next link.
+// On a busy computer a start takes seconds. One that hangs delays only the links that
+// are opened within this time.
 constexpr int kOrderWaitMs = 10000;
 
 // Set once the process has left the order. Whoever needs it first creates it, and
@@ -65,7 +65,7 @@ struct EarlierStart {
 };
 
 // Those of our program in this session, the first one first. To be closed.
-QList<EarlierStart> earlierStarts()
+QList<EarlierStart> earlierStarts(int leadMs)
 {
     QList<EarlierStart> found;
     const HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -89,7 +89,7 @@ QList<EarlierStart> earlierStarts()
         if (!process)
             continue; // it has ended, or is none of ours
         const ProcessStart start{entry.th32ProcessID, startTime(process)};
-        if (start.time != 0 && startedBefore(start, self))
+        if (start.time != 0 && startedBefore(start, self) && isAwaited(start, self, leadMs))
             found.append({start, process});
         else
             CloseHandle(process);
@@ -123,11 +123,17 @@ bool startedBefore(const ProcessStart &a, const ProcessStart &b)
     return a.time != b.time ? a.time < b.time : a.id < b.id;
 }
 
-bool awaitEarlierStarts(int limitMs)
+bool isAwaited(const ProcessStart &earlier, const ProcessStart &later, int leadMs)
+{
+    constexpr quint64 unitsPerMs = 10000; // Windows counts in 100 ns
+    return later.time - earlier.time <= quint64(leadMs) * unitsPerMs;
+}
+
+bool awaitEarlierStarts(int limitMs, int leadMs)
 {
     ownMark();
     bool allLeft = true;
-    for (const EarlierStart &earlier : earlierStarts()) {
+    for (const EarlierStart &earlier : earlierStarts(leadMs)) {
         allLeft &= awaitStart(earlier, limitMs);
         CloseHandle(earlier.process);
     }
@@ -136,7 +142,7 @@ bool awaitEarlierStarts(int limitMs)
 
 void Platform::awaitEarlierLinks()
 {
-    awaitEarlierStarts(kOrderWaitMs);
+    awaitEarlierStarts(kOrderWaitMs, kOrderWaitMs);
 }
 
 void Platform::leaveLinkOrder()

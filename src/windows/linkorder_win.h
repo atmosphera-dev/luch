@@ -11,10 +11,13 @@ struct ProcessStart {
     quint64 time = 0; // when Windows started it
 };
 bool startedBefore(const ProcessStart &a, const ProcessStart &b);
+// Whether a later start still counts with an earlier one: not if that had more than
+// leadMs before it, and so all the time it needs.
+bool isAwaited(const ProcessStart &earlier, const ProcessStart &later, int leadMs);
 
 // Waits until each Luch of this session that was started before this process has
 // left the order or ended, the first one first. One that takes longer than the limit
 // is not waited for any more, by nobody. False if there was one.
-bool awaitEarlierStarts(int limitMs);
+bool awaitEarlierStarts(int limitMs, int leadMs);
 
 } // namespace Luch
