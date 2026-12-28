@@ -173,7 +173,8 @@ plugins you trust.
 ## Settings
 
 Plugin settings are in `~/.config/luch/settings.json` (honors
-`XDG_CONFIG_HOME`), on macOS in `~/Library/Preferences/luch/settings.json`:
+`XDG_CONFIG_HOME`), on macOS in `~/Library/Preferences/luch/settings.json`, on
+Windows in `%LOCALAPPDATA%\luch\settings.json`:
 
 ```json
 {
@@ -213,7 +214,8 @@ without an entry here. The daemon copies them into `settings.json` when it start
 Both return an empty slice for HTML files. They read their lists from
 `$LUCH_LISTS_DIR` if set, else from `~/.config/luch/lists/` if it exists, else
 from the installed `<datadir>/luch/lists`. On macOS, the last two are
-`~/Library/Preferences/luch/lists/` and the copy in `Luch.app`. The lists are in
+`~/Library/Preferences/luch/lists/` and the copy in `Luch.app`; on Windows,
+`%LOCALAPPDATA%\luch\lists` and `lists` beside `luch.exe`. The lists are in
 [`assets/lists/`](../assets/lists/) (MPL-2.0); refresh them with
 [`tools/update-lists.sh`](../tools/update-lists.sh).
 

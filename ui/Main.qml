@@ -41,7 +41,10 @@ Window {
                                             || (redVerdict && !redDissectionDismissed)
     readonly property int drawerInset: Math.round(faceWidth * .105)
     readonly property real sideReserve: history.implicitWidth + edgePad
-    readonly property real verticalReserve: Math.max(lightsDrawer.height, anatomyDrawer.height) + edgePad
+    // Windows shows the last picture at the new place of a window until the next one is
+    // drawn. With room for the open details from the start, the window stays where it is.
+    readonly property real detailsRoom: backgroundEffect.trimsWindow ? anatomyDrawer.openHeight : 0
+    readonly property real verticalReserve: Math.max(lightsDrawer.height, anatomyDrawer.height, detailsRoom) + edgePad
     width: faceWidth + 2 * sideReserve
     height: mainFace.height + 2 * verticalReserve
 
@@ -208,8 +211,12 @@ Window {
         visible: true
         anchors.horizontalCenter: mainFace.horizontalCenter
         anchors.top: mainFace.bottom
-        readonly property int padTop: root.anatomyExpanded ? root.drawerPad : 0
-        readonly property int padBottom: root.anatomyExpanded ? pickerMetrics.px(6) : 0
+        readonly property int openPadTop: root.drawerPad
+        readonly property int openPadBottom: pickerMetrics.px(6)
+        readonly property int padTop: root.anatomyExpanded ? openPadTop : 0
+        readonly property int padBottom: root.anatomyExpanded ? openPadBottom : 0
+        readonly property real openHeight: anatomy.openHeight + openPadTop + openPadBottom
+                                           + pickerMetrics.drawerContactAllowance
         readonly property int padH: root.anatomyExpanded ? root.drawerPad : 0
         width: mainFace.width - 2 * root.drawerInset
         height: anatomy.implicitHeight + padTop + padBottom + pickerMetrics.drawerContactAllowance

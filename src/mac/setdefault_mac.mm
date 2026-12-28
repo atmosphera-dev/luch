@@ -204,6 +204,12 @@ QString Platform::defaultHandlerHelp()
     return QStringLiteral("Register Luch.app as the default http/https handler, then exit.");
 }
 
+// macOS forgets an app that is deleted.
+std::optional<Platform::CommandLineAction> Platform::unregisterAction()
+{
+    return std::nullopt;
+}
+
 int Platform::setDefaultHandler()
 {
     @autoreleasepool {

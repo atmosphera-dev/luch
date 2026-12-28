@@ -4,7 +4,8 @@
 
 namespace Luch {
 
-// The icon of a program, by its absolute path.
+// The icon of a program by its absolute path, or one of several in a file as the
+// registry names it, "C:\browser.exe,2".
 class AppIconProvider final : public QQuickImageProvider
 {
 public:

@@ -1,4 +1,4 @@
-#include "defaultbrowserentry_mac.h"
+#include "defaultbrowserentry.h"
 
 #include <QMenu>
 #include <QtTest>
@@ -59,7 +59,7 @@ private Q_SLOTS:
         QCOMPARE(entry->text(), done);
         QVERIFY(!entry->isEnabled());
 
-        // Changed in System Settings: seen when the menu opens.
+        // Changed in the settings of the system: seen when the menu opens.
         isDefault = false;
         Q_EMIT menu.aboutToShow();
         QCOMPARE(entry->text(), make);
@@ -89,4 +89,4 @@ private Q_SLOTS:
 };
 
 QTEST_MAIN(DefaultEntryTest)
-#include "mac-default-entry.moc"
+#include "default-entry.moc"

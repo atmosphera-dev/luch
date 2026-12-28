@@ -65,6 +65,11 @@ QString defaultHandlerHelp()
                           "via xdg-mime, then exit.");
 }
 
+std::optional<CommandLineAction> unregisterAction()
+{
+    return std::nullopt;
+}
+
 std::unique_ptr<OpenRequests> createOpenRequests(QCoreApplication &)
 {
     return std::make_unique<OpenRequests>();

@@ -533,6 +533,19 @@ private Q_SLOTS:
         QCOMPARE(picker.log, (QStringList{"show a", "hide", "finished 0"}));
     }
 
+    void aFailedCopyKeepsTheLink()
+    {
+        Picker picker({"a"});
+        picker.launcher.copies = false;
+        QSignalSpy failed(&picker.launcher, &Launcher::launchFailed);
+        picker.launcher.copyToClipboard(QStringLiteral("https://a.example/"));
+        Picker::step();
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(failed.first().first().toULongLong(), picker.queue.currentId());
+        QCOMPARE(picker.queue.currentRaw(), QStringLiteral("a"));
+        QCOMPARE(picker.log, QStringList{"show a"});
+    }
+
     void keysReachingAHiddenPickerDoNothing()
     {
         Picker picker({"a"});

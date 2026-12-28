@@ -40,7 +40,7 @@ qt_license_ids() {
 add_qt_licenses() {
     licenses=$app/Contents/Resources/licenses/qt
     mkdir -p "$licenses"
-    cp "$repo"/src/mac/qt-licenses/*.txt "$licenses/"
+    cp "$repo"/packaging/qt-licenses/*.txt "$licenses/"
     for module in qtbase qtdeclarative qtsvg; do
         cp "$qt/sbom/$module-$qt_version.spdx" "$licenses/"
     done

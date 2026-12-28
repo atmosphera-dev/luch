@@ -18,12 +18,38 @@
 
 namespace Luch {
 
-int runTray(OpenRequests &requests)
+namespace {
+
+// In place of a tray that does not react. Ends when the window is closed.
+int showSettingsHere()
+{
+    Settings settings;
+    SettingsWindow window(settings);
+    return window.show() ? QApplication::exec() : 1;
+}
+
+} // namespace
+
+int runTray(OpenRequests &requests, TrayStart start)
 {
     QLockFile lock(trayLockPath());
+    bool tookOver = false;
     if (Platform::oneTrayPerUser() && !claimTray(lock)) {
-        printf("Luch is already running.\n");
-        return 0;
+        const RunningTray running = start == TrayStart::AppOpened
+            ? requests.openRunningTray([&lock] { return claimTray(lock); })
+            : RunningTray::Opened;
+        switch (running) {
+        case RunningTray::Opened:
+            printf("Luch is already running.\n");
+            return 0;
+        case RunningTray::Unanswered:
+            printf("Luch is already running, but does not answer.\n");
+            std::fflush(stdout);
+            return showSettingsHere();
+        case RunningTray::Ended:
+            tookOver = true;
+            break;
+        }
     }
 
     Settings settings;
@@ -52,9 +78,15 @@ int runTray(OpenRequests &requests)
     SettingsWindow settingsWindow(settings);
     QObject::connect(&requests, &OpenRequests::openedAgain, &tray,
                      [&settingsWindow] { settingsWindow.show(); });
+    if (Platform::trayClickOpensSettings())
+        openOnClick(tray, [&settingsWindow] { settingsWindow.show(); });
     const auto appMenu = Platform::createTrayAppMenu([&settingsWindow] { settingsWindow.close(); });
     // Closing the settings leaves the tray running.
     QApplication::setQuitOnLastWindowClosed(false);
+    requests.trayStarted();
+    // The user started Luch a second time, and would wonder about a mere icon.
+    if (tookOver)
+        settingsWindow.show();
     return QApplication::exec();
 }
 

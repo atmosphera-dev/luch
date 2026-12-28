@@ -18,7 +18,7 @@ bool claimTray(QLockFile &lock)
     QDir().mkpath(QFileInfo(lock.fileName()).path());
     // The tray can run for weeks, so age says nothing about its lock.
     lock.setStaleLockTime(0);
-    return lock.tryLock(0) || lock.error() != QLockFile::LockFailedError;
+    return Platform::takeLock(lock, 0) || lock.error() != QLockFile::LockFailedError;
 }
 
 } // namespace Luch

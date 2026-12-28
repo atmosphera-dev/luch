@@ -2,11 +2,27 @@
 
 ## [Unreleased]
 
-### Build
+### Feature
 
-Luch builds for Windows on x64 and passes its tests there. It is not ready to
-use: it finds no browsers yet and cannot become the default browser. There is no
-download for Windows.
+Luch builds as a native program for Windows 11 on x64, with the same picker,
+queue, URL history and bundled plugins as on Linux and macOS. It lists and opens
+the installed browsers, has a tray icon with the settings, and can be chosen as
+the default browser in the settings of Windows. It is a zip that runs from any
+folder. There is no download yet: the program is not signed and has not been tried
+widely. See the README for its limits.
+
+### Fix
+
+Tracking parameters are also removed from links that name a port, such as
+`http://host:8088/?utm_source=x`, or an IPv6 address. A rule applies on
+every port unless it names one itself. The port stays in the link. Links without
+a slash behind the host, such as `http://example.com?utm_source=x`, are cleaned
+too.
+
+On Linux, a copied link no longer gets lost if the system is busy just when the
+picker hands it to `wl-copy`.
+
+Closing the picker no longer logs a QML TypeError about `blurAvailable`.
 
 ## [0.3.2] - 2026-12-25
 

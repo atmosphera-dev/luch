@@ -15,4 +15,8 @@ inline constexpr QStringView kSingleArgument = u"--single-argument";
 // The switch only counts directly behind the program.
 std::optional<QString> singleArgument(QStringView commandLine);
 
+// Undoes attachConsole(): closing the console ends every program that is
+// connected to it. What is written later goes nowhere.
+void leaveConsole();
+
 } // namespace Luch

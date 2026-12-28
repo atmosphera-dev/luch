@@ -32,6 +32,10 @@ using namespace Luch;
 
 namespace {
 
+// A machine that stands still for a while must not look like an owner that hangs:
+// a process that gets no answer opens its link itself.
+constexpr int kPatienceMs = 120000;
+
 bool usesSocketRoute()
 {
     return qEnvironmentVariable("LUCH_TEST_ROUTE") == QLatin1String("socket");
@@ -91,7 +95,7 @@ int runSender(const QString &encoded)
     QString error;
     if (!Target::parse(argument, target, &error))
         return 2;
-    return SingleInstance().tryClaim(target) ? 3 : 0;
+    return SingleInstance().tryClaim(target, kPatienceMs) ? 3 : 0;
 }
 
 // One of several processes started at once. Every link that ends up here is
@@ -105,7 +109,7 @@ int runContender(QCoreApplication &app, const QString &url)
     QString error;
     if (!Target::parse(url, own, &error))
         return 2;
-    if (!single.tryClaim(own))
+    if (!single.tryClaim(own, kPatienceMs))
         return 0;
     printLine(own.forwardingArgument().toUtf8());
     return app.exec();
@@ -308,14 +312,14 @@ private Q_SLOTS:
                     return process->state() != QProcess::NotRunning;
                 });
             };
-            QTRY_COMPARE_WITH_TIMEOUT(running(), 1, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(running(), 1, kPatienceMs);
             QStringList received;
             QTRY_COMPARE_WITH_TIMEOUT(([&] {
                 for (const auto &process : contenders)
                     while (process->canReadLine())
                         received << QString::fromUtf8(process->readLine()).trimmed();
                 return received.size();
-            }()), urls.size(), 30000);
+            }()), urls.size(), kPatienceMs);
             received.sort();
             QCOMPARE(received, urls);
             QCOMPARE(running(), 1);

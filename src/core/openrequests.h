@@ -8,7 +8,15 @@
 
 namespace Luch {
 
-enum class LaunchReason { Shell, Finder, OpenRequest };
+// AppOpened: the user opened the app itself, for example from Finder or Explorer.
+enum class LaunchReason { Shell, AppOpened, OpenRequest };
+
+// What became of a tray that ran already when the user opened Luch again.
+enum class RunningTray {
+    Opened,    // it shows its settings
+    Ended,     // this process is the tray now
+    Unanswered // it is there but does not react
+};
 
 class OpenRequests : public QObject
 {
@@ -21,6 +29,15 @@ public:
     QString waitForFirst();
     void submit(const QString &target);
     void beginDelivery();
+    // This process is the tray now, and shows its settings on openedAgain.
+    virtual void trayStarted() {}
+    // Another process is the tray. Asks it to show its settings, where the system
+    // does not do that itself. takeItsPlace returns true once it has ended.
+    virtual RunningTray openRunningTray(const std::function<bool()> &takeItsPlace)
+    {
+        Q_UNUSED(takeItsPlace);
+        return RunningTray::Opened;
+    }
 
 Q_SIGNALS:
     void requestBuffered();

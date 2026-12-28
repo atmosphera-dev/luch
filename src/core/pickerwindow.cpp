@@ -54,8 +54,8 @@ void PickerWindow::restore()
 {
     if (!m_shown)
         return;
-    m_takingBack = !m_wasActive;
-    Platform::showPickerWindow(m_window);
+    Platform::reclaimFront();
+    askForFocus();
 }
 
 void PickerWindow::takeFocus()
@@ -63,7 +63,14 @@ void PickerWindow::takeFocus()
     if (m_wasActive)
         return;
     m_userLeaving = false; // earlier input does not cause the next loss
-    restore();
+    if (m_shown)
+        askForFocus();
+}
+
+void PickerWindow::askForFocus()
+{
+    m_takingBack = !m_wasActive;
+    Platform::showPickerWindow(m_window);
 }
 
 void PickerWindow::dismiss()

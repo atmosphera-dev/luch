@@ -51,6 +51,16 @@ bool Platform::channelHasOneServer()
     return fake.oneServer;
 }
 
+Platform::Connection Platform::connectToOwner(QLocalSocket &socket, const QString &name,
+                                              int waitMs)
+{
+    socket.connectToServer(name);
+    if (socket.waitForConnected(waitMs))
+        return Connection::Made;
+    return socket.error() == QLocalSocket::ServerNotFoundError ? Connection::NoServer
+                                                               : Connection::Refused;
+}
+
 Platform::ChannelOwner Platform::identifyOwner(const QLocalSocket &)
 {
     return fake.owner();
@@ -111,6 +121,19 @@ private Q_SLOTS:
         QVERIFY(next.tryClaim(link(), 30000));
         QVERIFY(!previous.isListening());
         QVERIFY(somebodyListens());
+    }
+
+    void ownersThatKeepGoingAwayDoNotKeepTheLink()
+    {
+        QLocalServer foreign;
+        QVERIFY2(foreign.listen(Platform::channelName()), qPrintable(foreign.errorString()));
+        int asked = 0;
+        fake.owner = [&asked] {
+            ++asked;
+            return Platform::ChannelOwner::Gone;
+        };
+        QVERIFY(SingleInstance().tryClaim(link(), 200));
+        QVERIFY(asked > 0);
     }
 
     void withoutTheLockOnlyASingleServerMayListen_data()

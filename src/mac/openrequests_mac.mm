@@ -22,7 +22,7 @@ LaunchReason classifyMacLaunch(bool launchServices, bool defaultLaunch,
         return LaunchReason::OpenRequest;
     if (!launchServices)
         return LaunchReason::Shell;
-    return defaultLaunch || openApplicationEvent ? LaunchReason::Finder
+    return defaultLaunch || openApplicationEvent ? LaunchReason::AppOpened
                                                  : LaunchReason::OpenRequest;
 }
 

@@ -17,9 +17,9 @@ bool checkLaunchReason()
     using Luch::classifyMacLaunch;
     return classifyMacLaunch(false, true, true, false) == LaunchReason::Shell
         && classifyMacLaunch(false, false, false, false) == LaunchReason::Shell
-        && classifyMacLaunch(true, true, true, false) == LaunchReason::Finder
-        && classifyMacLaunch(true, true, false, false) == LaunchReason::Finder
-        && classifyMacLaunch(true, false, true, false) == LaunchReason::Finder
+        && classifyMacLaunch(true, true, true, false) == LaunchReason::AppOpened
+        && classifyMacLaunch(true, true, false, false) == LaunchReason::AppOpened
+        && classifyMacLaunch(true, false, true, false) == LaunchReason::AppOpened
         && classifyMacLaunch(true, false, false, false) == LaunchReason::OpenRequest
         && classifyMacLaunch(true, true, true, true) == LaunchReason::OpenRequest
         && classifyMacLaunch(true, false, true, true) == LaunchReason::OpenRequest;

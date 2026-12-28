@@ -29,6 +29,8 @@ class WindowsCommandLineTest : public QObject
         env.insert(QStringLiteral("USERPROFILE"), QDir::toNativeSeparators(home.path()));
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         env.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
+        // In case one of the options does work.
+        env.insert(QStringLiteral("LUCH_REGISTRY_KEY"), QStringLiteral("Software\\Luch-Tests"));
         luch.setProcessEnvironment(env);
         luch.setProgram(QStringLiteral(LUCH_EXECUTABLE));
     }
@@ -90,7 +92,8 @@ private Q_SLOTS:
         QFETCH(std::optional<QString>, link);
         for (const char *program : {"luch.exe", "\"C:\\Program Files\\Luch\\luch.exe\"",
                                     "C:\\\"Program Files\"\\luch.exe",
-                                    "\"C:\\a --single-argument b\\luch.exe\""})
+                                    "\"C:\\a --single-argument b\\luch.exe\"",
+                                    " \t\"C:\\a b\\luch.exe\""})
             QCOMPARE(singleArgument(QString::fromLatin1(program) + behindTheProgram), link);
     }
 
@@ -112,7 +115,7 @@ private Q_SLOTS:
     void aLinkCannotAddOptions_data()
     {
         QTest::addColumn<QString>("link");
-        QTest::newRow("Luch") << "https://a.test/\" --set-default --version --settings";
+        QTest::newRow("Luch") << "https://a.test/\" --set-default --unregister --version --settings";
         QTest::newRow("Qt") << "https://a.test/\" -platform nonsense -platformpluginpath C:\\x";
         QTest::newRow("other scripts")
             << QStringLiteral("https://a.test/\u043b\u0443\u0447 \u516c\u53f8");
@@ -139,7 +142,7 @@ private Q_SLOTS:
     void anOptionInPlaceOfALinkIsRefused_data()
     {
         QTest::addColumn<QString>("link");
-        for (const char *option : {"--version", "--set-default", "--daemon", ""})
+        for (const char *option : {"--version", "--set-default", "--unregister", "--daemon", ""})
             QTest::addRow("'%s'", option) << QString::fromLatin1(option);
     }
 
