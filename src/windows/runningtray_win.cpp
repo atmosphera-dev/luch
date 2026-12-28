@@ -40,7 +40,7 @@ Handoff askTray(int limitMs)
 
 QString trayChannelName()
 {
-    return Platform::channelName() + QStringLiteral("-tray");
+    return Platform::channelBase() + QStringLiteral("-tray");
 }
 
 std::unique_ptr<QLocalServer> listenAsTray(const std::function<void()> &open)

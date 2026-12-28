@@ -41,6 +41,15 @@ private Q_SLOTS:
         QVERIFY(Platform::lockPath(QStringLiteral("b")) != lock.filePath());
     }
 
+    // The administrator's picker would start programs with these rights.
+    void anAdministratorHasAChannelOfItsOwn()
+    {
+        const QString suffix = QStringLiteral("-admin");
+        QCOMPARE(Platform::channelName().endsWith(suffix), isElevated());
+        QVERIFY(!Platform::channelBase().contains(suffix));
+        QVERIFY(Platform::channelName().startsWith(Platform::channelBase()));
+    }
+
     void theLockCreatesItsDirectoryAndKeepsOthersOut()
     {
         const QString config = testConfigHome(testProfile.path());

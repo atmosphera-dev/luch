@@ -17,7 +17,12 @@ QString runtimePath(const QString &name)
 
 QString channelName()
 {
-    return runtimePath(QStringLiteral("luch.sock"));
+    return channelBase() + QStringLiteral(".sock");
+}
+
+QString channelBase()
+{
+    return runtimePath(QStringLiteral("luch"));
 }
 
 QString lockPath(const QString &name)

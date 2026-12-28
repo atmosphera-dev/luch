@@ -9,6 +9,8 @@ namespace Luch::Platform {
 
 // The local socket on which the owner of the picker takes links.
 QString channelName();
+// What the names of all sockets of this user begin with.
+QString channelBase();
 
 // The lock file that belongs to name.
 QString lockPath(const QString &name);

@@ -13,5 +13,7 @@ QString ownerOfPipe(void *pipe);
 
 QString ownUser();
 quint32 ownSession();
+// Whether this process has the rights of an administrator.
+bool isElevated();
 
 } // namespace Luch

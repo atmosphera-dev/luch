@@ -17,7 +17,7 @@ namespace {
 std::function<Platform::ChannelOwner()> owner; // stands in for Windows
 } // namespace
 
-QString Platform::channelName()
+QString Platform::channelBase()
 {
     return QStringLiteral("luch-test-%1").arg(QCoreApplication::applicationPid());
 }

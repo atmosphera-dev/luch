@@ -30,6 +30,13 @@ QString userAndSession()
 
 QString channelName()
 {
+    // Links from a normal program must not reach a picker with the rights of an
+    // administrator, which would start programs that have them too.
+    return channelBase() + (isElevated() ? QStringLiteral("-admin") : QString());
+}
+
+QString channelBase()
+{
     // All users share the names of pipes. The directory is part of the name, so
     // processes that share the pipe also share its lock.
     const QByteArray directory = QCryptographicHash::hash(
